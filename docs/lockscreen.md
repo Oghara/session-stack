@@ -11,7 +11,9 @@ Initial login is a separate component in the full package.
 
 Install Hyprlock, jq, DejaVu fonts, Python GObject bindings and UPower using your
 distribution's packages. The launcher also uses Bash, coreutils, util-linux and
-procps-ng. For development, Qt Declarative supplies `qmllint` and `qmltestrunner`.
+procps-ng. Sleep preparation uses systemd's `systemd-cat` to send the background
+lock client's output to the journal. For development, Qt Declarative supplies
+`qmllint` and `qmltestrunner`.
 
 The [QuickShell package recipe](../packaging/quickshell-session-stack/README.md)
 includes the upstream monitor teardown fix. Build and inspect it before
@@ -139,3 +141,7 @@ configuration. Set `SESSION_STACK_AUTH_METHODS=password-face` in that command
 if appropriate. `prepare-sleep` waits for compositor security and biometric
 shutdown; it does not suspend the PC. This package does not install idle timers,
 sleep policy, keybindings or services automatically.
+
+Sleep preparation returns once the lock is ready, even when its caller captures
+output. The lock client stays running until unlock. Read its logs with
+`journalctl -t session-stack-lock`.

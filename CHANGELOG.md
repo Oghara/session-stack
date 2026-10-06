@@ -2,6 +2,9 @@
 
 ## Current release
 
+- Fixed sleep preparation timing out when its caller captures output. The
+  background lock now logs to the journal without holding the caller's pipes
+  open until unlock. Compositor and biometric readiness checks still apply.
 - Native QuickShell lockscreen with optional greetd login, account selection and
   desktop session selection.
 - Password, Face ID and fingerprint support, with separate settings for lock

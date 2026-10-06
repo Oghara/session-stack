@@ -311,7 +311,11 @@ case "${1:-lock}" in
         exit 0
         ;;
     --prepare-sleep)
-        "$script_path" lock &
+        # Keep the persistent lock off the sleep coordinator's captured pipes.
+        # Otherwise it waits for unlock even after preparation has succeeded.
+        require_command systemd-cat
+        systemd-cat --identifier=session-stack-lock "$script_path" lock \
+            </dev/null >/dev/null 2>&1 &
 
         SECONDS=0
         while (( SECONDS < prepare_sleep_budget_seconds )); do
