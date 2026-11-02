@@ -9,6 +9,9 @@ headers and a C compiler. Follow the
 [lockscreen prerequisites](lockscreen.md#dependencies-and-setup) for Qt and fonts.
 Howrs or fprintd are optional and require enrolled accounts.
 
+The live launcher checks QuickShell's Qt compatibility before starting it. A
+failed or timed-out check exits to the configured ReGreet recovery command.
+
 Run `./session-stack login-preview` before installing the greeter. Its demo
 accounts and sessions are fictional. It never connects to greetd or launches a
 desktop. Live mode refuses the demo inventory.

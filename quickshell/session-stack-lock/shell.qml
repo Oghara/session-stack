@@ -127,6 +127,18 @@ ShellRoot {
         shouldRun: auth.lidMonitorShouldRun
     }
 
+    LockSleepMonitor {
+        id: sleepMonitor
+        shouldRun: root.realLock && !auth.accepted
+        onStateRead: state => auth.handleSleepEvent(state)
+        onFailed: {
+            if (root.realLock && !auth.accepted) {
+                console.error("Sleep monitor unavailable; handing the lock to Hyprlock recovery");
+                Qt.exit(1);
+            }
+        }
+    }
+
     LockAuthController {
         id: auth
         requestedMode: root.requestedMode
@@ -231,7 +243,8 @@ ShellRoot {
         }
 
         function prepareForSleep(): string {
-            return auth.pauseForSleep() ? "paused" : "stopping";
+            const paused = auth.pauseForSleep();
+            return paused && (!root.realLock || sleepMonitor.ready) ? "paused" : "stopping";
         }
 
         function retryBiometrics(): string {

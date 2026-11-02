@@ -11,9 +11,10 @@ The package provides this versioned capability:
 quickshell-session-lock-output-teardown=1
 ```
 
-Session Stack checks this capability before selecting QuickShell as the primary
-lock. The included policy permits this QuickShell package. Without the
-capability, the launcher selects Hyprlock instead. Run `./session-stack check`
+Session Stack checks this capability and the executable's Qt compatibility before
+selecting QuickShell as the primary lock. The included policy permits this package.
+Without the capability, or if compatibility fails or times out, the launcher
+selects Hyprlock instead. Run `./session-stack check`
 from the project directory to see which backend it selects.
 
 QuickShell uses private Qt APIs and must be rebuilt against every Qt release.

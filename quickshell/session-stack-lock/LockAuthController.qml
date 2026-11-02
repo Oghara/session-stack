@@ -417,6 +417,11 @@ Item {
         statusText = reason + ". Select an authentication method to retry.";
     }
 
+    function handleSleepEvent(state) {
+        if (state === "sleep") pauseForSleep();
+        else if (state === "resume") resumeFromSleep();
+    }
+
     function pauseForSleep() {
         systemSleepPending = true;
         authState.invalidatePasswordAttempt();

@@ -97,6 +97,74 @@ esac
         self.assertEqual(code, 1, stdout + stderr)
         self.assertIn('No lock client reported both', stderr)
 
+    def test_failed_preparation_clears_the_sleep_pause(self):
+        self.stub('pgrep', 'exit 0')
+        self.stub('hyprctl', 'echo true')
+        self.stub('quickshell', '''
+case "${*: -1}" in
+    status) echo secure ;;
+    prepareForSleep) touch "$XDG_RUNTIME_DIR/paused"; echo stopping ;;
+    retryBiometrics) rm -f "$XDG_RUNTIME_DIR/paused"; echo retrying ;;
+esac
+''')
+        code, stdout, stderr = self.prepare(timeout=12)
+        self.assertEqual(code, 1, stdout + stderr)
+        self.assertFalse((self.root / 'paused').exists())
+
+    def test_public_resume_uses_checkout_path_without_hardware_detection(self):
+        entry = self.root / 'session-stack'
+        shutil.copy2(LAUNCHER.parents[1] / 'session-stack', entry)
+        # Deliberately omit lock-settings.py: resume must not probe biometrics.
+        self.stub('quickshell', '''
+[[ $1 == ipc && $3 == --path ]] || exit 2
+printf '%s' "$4" > "$XDG_RUNTIME_DIR/resume-path"
+[[ ${*: -1} == retryBiometrics ]] && echo retrying
+''')
+        result = subprocess.run([str(entry), 'resume'], env=self.env,
+                                capture_output=True, text=True, timeout=6)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual((self.root / 'resume-path').read_text(),
+                         str(self.root / 'quickshell/session-stack-lock'))
+
+    def test_resume_does_not_accept_an_unresponsive_client(self):
+        self.stub('quickshell', 'exit 1')
+        result = subprocess.run([str(self.launcher), '--resume'], env=self.env,
+                                capture_output=True, text=True, timeout=6)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn('Could not resume authentication', result.stderr)
+
+    def test_backend_requires_capability_and_compatible_executable(self):
+        policy = self.root / 'system/session-stack-lock-policy'
+        policy.write_text('primary_lock_policy=patched-primary-allowed\n')
+        for capability, compatibility, expected in (
+            (0, 0, 'quickshell'), (0, 1, 'managed-hyprlock'),
+            (1, 0, 'managed-hyprlock'), (0, 127, 'managed-hyprlock'),
+        ):
+            with self.subTest(capability=capability, compatibility=compatibility):
+                self.stub('pacman', f'exit {capability}')
+                self.stub('quickshell', f'[[ $1 == --private-check-compat ]] || exit 2\nexit {compatibility}')
+                result = subprocess.run([str(self.launcher), '--print-backend'],
+                                        env=self.env, capture_output=True, text=True, timeout=3)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout.strip(), expected)
+                if capability == 0 and compatibility != 0:
+                    self.assertIn('Qt compatibility check failed', result.stderr)
+
+    def test_hung_compatibility_probe_falls_back_before_launch(self):
+        (self.root / 'system/session-stack-lock-policy').write_text(
+            'primary_lock_policy=patched-primary-allowed\n')
+        self.stub('pacman', 'exit 0')
+        self.stub('quickshell', '''
+if [[ $1 == --private-check-compat ]]; then exec sleep 60; fi
+touch "$XDG_RUNTIME_DIR/unsafe-launch"
+''')
+        self.stub('hyprlock', 'touch "$XDG_RUNTIME_DIR/recovery-launched"')
+        result = subprocess.run([str(self.launcher), 'lock'], env=self.env,
+                                capture_output=True, text=True, timeout=4)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertTrue((self.root / 'recovery-launched').exists())
+        self.assertFalse((self.root / 'unsafe-launch').exists())
+
 
 if __name__ == '__main__':
     unittest.main()

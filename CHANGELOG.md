@@ -2,6 +2,11 @@
 
 ## Current release
 
+- Check QuickShell's Qt compatibility before choosing the native lock or starting
+  the live greeter. Failed or timed-out checks select the existing recovery path.
+- Restore each live lock's authentication after logind reports resume, independent
+  of external helpers' IPC paths. Added `session-stack resume` for explicit resets
+  and cancelled sleep, and clear the sleep pause when preparation fails.
 - Updated the private QuickShell package to unmodified upstream 0.3.2 for
   Qt 6.12 and Hyprland's workspace address format. Removed the separate
   session-lock output teardown patch because upstream includes the repair.

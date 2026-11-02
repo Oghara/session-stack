@@ -39,8 +39,11 @@ case "${1:-help}" in
     prepare-sleep)
         exec "$project_dir/scripts/open-session-lock.sh" --prepare-sleep
         ;;
+    resume)
+        exec "$project_dir/scripts/open-session-lock.sh" --resume
+        ;;
     *)
-        echo 'Usage: session-stack {preview|login-preview|auth-check|check|lock|prepare-sleep}'
+        echo 'Usage: session-stack {preview|login-preview|auth-check|check|lock|prepare-sleep|resume}'
         echo 'Preview never authenticates. Auth-check uses PAM without locking.'
         echo 'Configure lock.local.toml, or set SESSION_STACK_AUTH_METHODS=password-face.'
         [[ ${1:-help} == help ]]

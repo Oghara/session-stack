@@ -14,11 +14,15 @@ distribution's packages. The launcher also uses Bash, coreutils, util-linux and
 procps-ng. Sleep preparation uses systemd's `systemd-cat` to send the background
 lock client's output to the journal. For development, Qt Declarative supplies
 `qmllint` and `qmltestrunner`.
+Live locks also use the Python GObject bindings to listen to logind sleep/resume
+events on the system bus, including when only password authentication is enabled.
 
 The [QuickShell package recipe](../packaging/quickshell-session-stack/README.md)
 includes the upstream monitor teardown fix. Build and inspect it before
 installing it. The launcher requires its package capability; without it, the
-launcher selects Hyprlock. `./session-stack check` reports the selected backend.
+launcher selects Hyprlock. It also checks the executable's Qt compatibility;
+a failed or timed-out check selects Hyprlock and reports the reason.
+`./session-stack check` reports the selected backend.
 
 For real authentication, install the dedicated PAM files. The preview does not
 need them.
@@ -139,9 +143,36 @@ already has an equivalent rule, you do not need another.
 Once those pass, bind the absolute path to `session-stack lock` in your desktop
 configuration. Set `SESSION_STACK_AUTH_METHODS=password-face` in that command
 if appropriate. `prepare-sleep` waits for compositor security and biometric
-shutdown; it does not suspend the PC. This package does not install idle timers,
+shutdown, with a logind listener ready to restore authentication on wake;
+it does not suspend the PC. This package does not install idle timers,
 sleep policy, keybindings or services automatically.
 
 Sleep preparation returns once the lock is ready, even when its caller captures
 output. The lock client stays running until unlock. Read its logs with
 `journalctl -t session-stack-lock`.
+
+Each live lock listens for logind's resume event and clears its own sleep pause.
+This works independently of an external helper's QuickShell IPC path. If the
+listener fails, the launcher hands the lock to Hyprlock recovery. Resuming
+authentication never unlocks the session or accepts a pre-sleep credential.
+
+Use the same absolute `session-stack` path for lock, preparation and resume hooks.
+For a coordinator such as Hypridle, use `session-stack prepare-sleep` before
+sleep and `session-stack resume` afterward. A failed preparation attempts to
+clear its pause automatically. If sleep is cancelled after preparation succeeds,
+the coordinator must also run `session-stack resume`. This command does not
+probe biometric hardware and requires an acknowledgement from that lock instance
+or proof of a secure managed Hyprlock.
+
+For an attended suspend check from this checkout:
+
+```sh
+if ./session-stack prepare-sleep; then
+    systemctl suspend || ./session-stack resume
+fi
+```
+
+After wake, verify that password entry and each enabled biometric method work.
+If another installed release already manages sleep, test through its matching
+launcher and hooks, or update the integration to this release first. A checkout
+and an installed release have different IPC paths even if their files match.

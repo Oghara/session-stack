@@ -67,6 +67,47 @@ run_isolated_with_source_config() {
 run_isolated ./scripts/manage-greeter.sh stage >/dev/null
 run_isolated ./scripts/manage-greeter.sh status >/dev/null
 
+# An incompatible greeter must exit before changing user-manager state or launching QML.
+mkdir -p "$test_root/local-lib/compat-bin"
+cat >"$test_root/local-lib/compat-bin/id" <<'SH'
+#!/bin/bash
+echo greeter
+SH
+cat >"$test_root/local-lib/compat-bin/quickshell" <<'SH'
+#!/bin/bash
+if [[ $1 == --private-check-compat ]]; then
+    if [[ $COMPAT_TEST_MODE == hang ]]; then exec sleep 60; fi
+    exit 1
+fi
+touch /usr/local/lib/unsafe-greeter-launch
+exit 2
+SH
+cat >"$test_root/local-lib/compat-bin/systemctl" <<'SH'
+#!/bin/bash
+touch /usr/local/lib/unsafe-greeter-launch
+exit 2
+SH
+chmod +x "$test_root/local-lib/compat-bin/"*
+python3 - "$test_root/local-lib/test-greetd.sock" <<'PY'
+import socket
+import sys
+with socket.socket(socket.AF_UNIX) as server:
+    server.bind(sys.argv[1])
+PY
+for compatibility_mode in mismatch hang; do
+    if run_isolated env \
+            PATH=/usr/local/lib/compat-bin:/usr/bin \
+            GREETD_SOCK=/usr/local/lib/test-greetd.sock \
+            COMPAT_TEST_MODE="$compatibility_mode" \
+            timeout --kill-after=1 4 ./scripts/launch-greeter.sh \
+            >"$test_root/greeter-compat.log" 2>&1; then
+        echo 'Greeter accepted an incompatible QuickShell.' >&2
+        exit 1
+    fi
+    [[ ! -e $test_root/local-lib/unsafe-greeter-launch ]]
+    grep -q 'Qt compatibility check failed' "$test_root/greeter-compat.log"
+done
+
 current_link="$test_root/local-share/session-stack-greeter/current"
 cp -a -- "$project_root/quickshell/session-stack-greeter" \
     "$test_root/source-config"

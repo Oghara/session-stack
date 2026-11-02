@@ -12,6 +12,10 @@ identities and CRT shutdown. Common components import Qt, not PAM or greetd.
 `WlSessionLock`. The managed launcher verifies compositor security and runs
 Hyprlock if the native client fails. Only authenticated completion releases the
 lock and writes its unlock marker. Extra PAM prompts reuse the active worker.
+`LockSleepMonitor.qml` runs `scripts/session-stack-sleep-monitor.py` for each live
+lock. It listens to logind independently of biometric workers, which stop during
+sleep. The resume event clears that instance's authentication pause; the public
+`resume` command handles explicit coordinator resets and cancelled sleep.
 
 `quickshell/session-stack-greeter/` owns account/session selection and the greetd
 conversation. It launches the selected command only after greetd reports
@@ -44,6 +48,8 @@ Keep tests focused on credentials, lifecycle and deployment failures. The full
 check also covers host-inventory privacy, configuration, native greetd socket
 exchanges, helper failures and isolated Bubblewrap deployment/rollback. These
 checks cannot establish real PAM, compositor or boot-login behavior.
+Sleep-monitor tests use a private D-Bus daemon and a fake logind service; they
+never signal the system bus or suspend the machine.
 
 Each test layer has a specific job:
 

@@ -13,11 +13,12 @@ config_home=${XDG_CONFIG_HOME:-"$HOME/.config"}
 config_dir=${SESSION_STACK_LOCK_CONFIG_DIR:-"${config_home}/quickshell/session-stack-lock"}
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 lid_monitor=${SESSION_STACK_LID_MONITOR:-"${HOME}/.local/bin/session-stack-lid-monitor"}
+export SESSION_STACK_SLEEP_MONITOR="$project_root/scripts/session-stack-sleep-monitor.py"
 hyprlock_owner_marker="${runtime_dir}/session-stack-hyprlock.owner"
 lock_policy_file="${project_root}/system/session-stack-lock-policy"
 quickshell_lock_capability='quickshell-session-lock-output-teardown>=1'
-# Seven seconds plus three capped queries stays below the guard's 12-second limit.
-prepare_sleep_budget_seconds=7
+# Leave room for three capped queries and a failed-preparation reset under 12s.
+prepare_sleep_budget_seconds=6
 compositor_query_timeout=1
 compositor_query_kill_after=0.25
 
@@ -48,12 +49,20 @@ quickshell_output_lifecycle_capable() {
         && pacman -T "$quickshell_lock_capability" >/dev/null 2>&1
 }
 
+quickshell_qt_compatible() {
+    if ! timeout --kill-after=0.25 1 quickshell --private-check-compat >&2; then
+        echo "QuickShell Qt compatibility check failed; selecting managed Hyprlock." >&2
+        return 1
+    fi
+}
+
 select_lock_backend() {
     local policy
 
     policy=$(read_primary_lock_policy) || policy=recovery-only
     if [[ $policy == patched-primary-allowed ]] \
-            && quickshell_output_lifecycle_capable; then
+            && quickshell_output_lifecycle_capable \
+            && quickshell_qt_compatible; then
         printf '%s\n' quickshell
     else
         printf '%s\n' managed-hyprlock
@@ -104,6 +113,26 @@ lock_ipc_call() {
 read_session_locked() {
     [[ $(timeout --kill-after="$compositor_query_kill_after" \
         "$compositor_query_timeout" hyprctl locked 2>/dev/null) == true ]]
+}
+
+resume_lock() {
+    local deadline=$((SECONDS + 3))
+    local resume_status
+
+    while (( SECONDS < deadline )); do
+        resume_status=$(lock_ipc_call retryBiometrics)
+        if [[ $resume_status == retrying ]]; then
+            echo "QuickShell resumed authentication for $config_dir."
+            return 0
+        fi
+        if [[ -z $resume_status ]] && managed_hyprlock_active && read_session_locked; then
+            echo "Managed Hyprlock is secure; no QuickShell sleep pause to clear."
+            return 0
+        fi
+        sleep 0.1
+    done
+    echo "Could not resume authentication for $config_dir." >&2
+    return 1
 }
 
 hyprlock_start_time() {
@@ -245,6 +274,11 @@ preflight() {
         return 1
     fi
 
+    if [[ ! -r $SESSION_STACK_SLEEP_MONITOR ]]; then
+        echo "Session Stack sleep monitor is missing: $SESSION_STACK_SLEEP_MONITOR" >&2
+        return 1
+    fi
+
     if [[ -z ${WAYLAND_DISPLAY:-} || -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
         echo "Run the Session Stack lock from the active Hyprland session." >&2
         return 1
@@ -311,6 +345,24 @@ case "${1:-lock}" in
         exit 0
         ;;
     --prepare-sleep)
+        # A failed or interrupted preparation must not leave authentication paused.
+        preparation_complete=0
+        pause_requested=0
+        cleanup_preparation() {
+            local status=$?
+            local reset_status
+            trap - EXIT
+            if (( ! preparation_complete && pause_requested )); then
+                reset_status=$(lock_ipc_call retryBiometrics)
+                if [[ $reset_status != retrying ]]; then
+                    echo "Could not clear the sleep pause; run session-stack resume from the same checkout." >&2
+                fi
+            fi
+            exit "$status"
+        }
+        trap cleanup_preparation EXIT
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
         # Keep the persistent lock off the sleep coordinator's captured pipes.
         # Otherwise it waits for unlock even after preparation has succeeded.
         require_command systemd-cat
@@ -326,13 +378,16 @@ case "${1:-lock}" in
             fi
 
             if [[ $lock_status == "secure" || $session_locked == "1" ]]; then
+                pause_requested=1
                 pause_status=$(lock_ipc_call prepareForSleep)
                 if [[ $pause_status == "paused" ]]; then
+                    preparation_complete=1
                     echo "QuickShell secured the compositor and paused biometrics before sleep."
                     exit 0
                 fi
 
                 if (( session_locked )) && managed_hyprlock_active; then
+                    preparation_complete=1
                     echo "Hyprlock secured the compositor before sleep; no QuickShell biometric workers are active."
                     exit 0
                 fi
@@ -343,10 +398,14 @@ case "${1:-lock}" in
         echo "No lock client reported both compositor security and biometric shutdown within ${prepare_sleep_budget_seconds}s." >&2
         exit 1
         ;;
+    --resume)
+        resume_lock
+        exit 0
+        ;;
     lock)
         ;;
     *)
-        echo "Usage: $0 [--check|--prepare-sleep|--print-backend]" >&2
+        echo "Usage: $0 [lock|--check|--prepare-sleep|--resume|--print-backend]" >&2
         exit 2
         ;;
 esac

@@ -92,4 +92,23 @@ TestCase {
         auth.submit("late response");
         compare(password.starts, 1);
     }
+    function test_resumeRestoresAuthenticationWithoutAcceptingStaleResults() {
+        requestSecondPrompt();
+        auth.handleSleepEvent("sleep");
+        verify(auth.systemSleepPending);
+        auth.handleSleepEvent("ready");
+        verify(auth.systemSleepPending);
+        auth.handleSleepEvent("resume");
+        verify(!auth.systemSleepPending);
+        verify(!auth.awaitingResponse);
+        password.completed(true);
+        verify(!auth.accepted);
+        auth.submit("fresh password");
+        compare(password.starts, 2);
+        verify(auth.passwordBusy);
+        // Duplicate resume notifications must not abort the fresh attempt.
+        auth.handleSleepEvent("resume");
+        verify(password.active);
+        compare(password.starts, 2);
+    }
 }

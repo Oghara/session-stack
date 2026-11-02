@@ -16,6 +16,11 @@ if [[ ! -r $config_dir/shell.qml ]]; then
     exit 1
 fi
 
+if ! timeout --kill-after=0.25 1 quickshell --private-check-compat >&2; then
+    echo "QuickShell Qt compatibility check failed; refusing live greeter mode." >&2
+    exit 1
+fi
+
 # Store transient state in XDG_RUNTIME_DIR, including D-Bus-activated services.
 if [[ -z ${XDG_RUNTIME_DIR:-} || ! -d $XDG_RUNTIME_DIR ]]; then
     echo "XDG_RUNTIME_DIR is unavailable; refusing live mode." >&2

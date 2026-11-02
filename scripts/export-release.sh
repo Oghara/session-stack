@@ -23,6 +23,7 @@ if [[ $1 == lock ]]; then
         scripts/manage-quickshell-lock-pam.sh scripts/open-session-lock.sh
         scripts/manage-fingerprint-policy.py
         scripts/session-stack-lid-monitor.py
+        scripts/session-stack-sleep-monitor.py
         system/pam.d/session-stack-lock-face system/pam.d/session-stack-lock-fingerprint
         system/pam.d/session-stack-lock-password system/security
         system/session-stack-lock-policy system/tmpfiles.d
