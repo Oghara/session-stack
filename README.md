@@ -11,7 +11,9 @@ handles lock authentication; greetd handles login and session launch.
 ## Compatibility
 
 This is an experimental release for Arch Linux with Hyprland's Lua configuration
-API, Qt 6.11 and patched QuickShell 0.3.0. Other environments have not been tested.
+API, Qt 6.12 and QuickShell 0.3.2. The launcher also requires the
+[Session Stack package capability](packaging/quickshell-session-stack/README.md).
+Other environments have not been tested.
 
 Start with the preview. Before using it as your regular lockscreen, follow the
 [setup and recovery checks](docs/lockscreen.md#before-enabling-automatic-locking).

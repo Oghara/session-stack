@@ -2,6 +2,10 @@
 
 ## Current release
 
+- Updated the private QuickShell package to unmodified upstream 0.3.2 for
+  Qt 6.12 and Hyprland's workspace address format. Removed the separate
+  session-lock output teardown patch because upstream includes the repair.
+  Retained the package capability required by the lock launcher.
 - Fixed sleep preparation timing out when its caller captures output. The
   background lock now logs to the journal without holding the caller's pipes
   open until unlock. Compositor and biometric readiness checks still apply.
@@ -19,8 +23,9 @@
 
 ## Known limitations
 
-This release targets Arch Linux, Hyprland's Lua configuration API and patched
-QuickShell 0.3.0. Other environments have not been tested.
+This release targets Arch Linux, Hyprland's Lua configuration API, Qt 6.12 and
+QuickShell 0.3.2 with the Session Stack package capability.
+Other environments have not been tested.
 
 Installation on a fresh account without existing PAM files or host-specific
 PolicyKit rules remains unverified. The release is experimental.

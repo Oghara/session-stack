@@ -1,11 +1,11 @@
 # Maintainer: Session Stack
-# Based on the official Arch Linux quickshell 0.3.0-3 recipe.
+# Based on the official Arch Linux quickshell recipe.
 
 pkgname=quickshell-session-stack
 _pkgname=quickshell
-pkgver=0.3.0
-pkgrel=4.1
-pkgdesc='QuickShell with the session-lock output teardown fix'
+pkgver=0.3.2
+pkgrel=1
+pkgdesc='QuickShell with the Session Stack session-lock capability'
 arch=(x86_64 aarch64)
 url="https://git.outfoxxed.me/$_pkgname/$_pkgname"
 license=(LGPL-3.0-only)
@@ -36,21 +36,14 @@ makedepends=(cli11
              spirv-tools
              vulkan-headers
              wayland-protocols)
-source=("$_pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz"
-        '897fcda-session-lock-output-lifecycle.patch')
-sha256sums=('f4821f9084cab04bd2b5384cc92b9726aecc4ce3eb27200dca24edc67da3b6e5'
-            '5a9668951bbd06747ad764536b7e8ecef930481ce6375e5c4dfe61293748079f')
-
-prepare() {
-	cd "$_pkgname"
-	patch -Np1 <"$srcdir/897fcda-session-lock-output-lifecycle.patch"
-}
+source=("$_pkgname-$pkgver.tar.gz::$url/archive/v$pkgver.tar.gz")
+sha256sums=('f14115a73c9fff6aa6399f924b632e88c3ce2cead2657f814a7825341f35baad')
 
 build() {
 	cd "$_pkgname"
 	local cmake_options=(
 		-D CMAKE_BUILD_TYPE=RelWithDebInfo
-		-D DISTRIBUTOR='Session Stack Arch backport'
+		-D DISTRIBUTOR='Session Stack Arch package'
 		-D DISTRIBUTOR_DEBUGINFO_AVAILABLE=Yes
 		-D CRASH_REPORTER=Off
 		-D CMAKE_INSTALL_PREFIX=/usr

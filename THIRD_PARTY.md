@@ -14,11 +14,11 @@ DejaVu Sans Mono is used from the system; no font file is bundled.
 
 ## QuickShell
 
-`packaging/quickshell-session-stack/897fcda-session-lock-output-lifecycle.patch`
-contains code from upstream QuickShell commit `897fcda`, under LGPL-3.0-only.
-The [upstream source](https://git.outfoxxed.me/quickshell/quickshell) and its
-license are separate from the MIT application. The package recipe downloads
-the original source with a pinned checksum. No QuickShell binary is bundled.
+The [upstream QuickShell source](https://git.outfoxxed.me/quickshell/quickshell)
+is licensed under LGPL-3.0-only, separately from the MIT application.
+The package recipe downloads unmodified QuickShell 0.3.2 source with a pinned
+checksum. That release includes the session-lock output teardown repair from
+upstream commit `897fcda`. No QuickShell binary or code patch is bundled.
 
-The recipe derives from the official Arch Linux QuickShell 0.3.0 recipe;
+The recipe derives from the official Arch Linux QuickShell recipe;
 its upstream attribution is retained in the file.

@@ -4,8 +4,8 @@ Keep this directory in a permanent location. Run commands as your desktop user.
 
 ## Dependencies and setup
 
-The current target is Arch with Hyprland's Lua configuration API, Qt 6.11 and
-QuickShell 0.3.0 with the session-lock output teardown patch. Other compositors
+The current target is Arch with Hyprland's Lua configuration API, Qt 6.12 and
+QuickShell 0.3.2 with the Session Stack package capability. Other compositors
 and distributions have not been tested. Lockscreen setup does not need greetd.
 Initial login is a separate component in the full package.
 

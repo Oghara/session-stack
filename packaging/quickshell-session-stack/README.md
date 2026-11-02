@@ -1,8 +1,9 @@
-# Patched QuickShell package
+# QuickShell package for Session Stack
 
-This package starts from the official Arch QuickShell 0.3.0 recipe and applies
-only the code changes from upstream commit `897fcda`. That commit is the
-session-lock output teardown fix merged after the 0.3.0 release.
+This package builds unmodified upstream QuickShell 0.3.2 with the official Arch
+recipe's CMake options. That release supports Qt 6.12 and Hyprland's workspace
+address format. It includes the session-lock output teardown repair from
+upstream commit `897fcda`, so no separate patch is needed.
 
 The package provides this versioned capability:
 
@@ -11,9 +12,15 @@ quickshell-session-lock-output-teardown=1
 ```
 
 Session Stack checks this capability before selecting QuickShell as the primary
-lock. The included policy already permits patched QuickShell. Without the
+lock. The included policy permits this QuickShell package. Without the
 capability, the launcher selects Hyprlock instead. Run `./session-stack check`
 from the project directory to see which backend it selects.
+
+QuickShell uses private Qt APIs and must be rebuilt against every Qt release.
+This private package has no automatic rebuild mechanism. Rebuild it after Qt
+updates before relying on the next lock or greeter launch. Arch's stock
+`quickshell` receives distribution rebuilds but does not provide the capability
+required by this launcher.
 
 From the project directory, build and inspect the package. Use a clean Arch
 build environment when possible.
