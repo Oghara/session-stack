@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../quickshell/common" as Common
 import "../../quickshell/session-stack-lock" as Lock
 
 TestCase {
@@ -38,6 +39,21 @@ TestCase {
             faceEnabled: false
             fingerprintEnabled: false
             initialStatusText: "Ready"
+        }
+    }
+    Component {
+        id: flowFactory
+        Common.SwitchboardFlow {
+            property var controller
+            accepted: controller.accepted
+            rejected: controller.rejected
+            failed: controller.infrastructureError
+            busy: controller.passwordBusy
+            awaitingResponse: controller.awaitingResponse
+            sleepPending: controller.systemSleepPending
+            preview: false
+            onQuarantineRequested: controller.enterQuarantine()
+            onRecovered: controller.leaveQuarantine(false)
         }
     }
     property var auth
@@ -109,6 +125,63 @@ TestCase {
         // Duplicate resume notifications must not abort the fresh attempt.
         auth.handleSleepEvent("resume");
         verify(password.active);
+        compare(password.starts, 2);
+    }
+    function test_sleepEndsQuarantine_data() {
+        return [{ tag: "rejected", infrastructure: false },
+                { tag: "infrastructure error", infrastructure: true }];
+    }
+    function test_sleepEndsQuarantine(data) {
+        const flow = createTemporaryObject(flowFactory, this, { controller: auth });
+        flow.animation.running = false;
+        flow.wake();
+        flow.sceneTime = 2.8;
+        auth.submit("wrong");
+        password.prompt("Password:", true, false);
+        if (data.infrastructure)
+            password.failed("test failure");
+        password.active = false;
+        password.completed(false);
+        verify(auth.quarantined);
+        auth.submit("blocked until recovery");
+        compare(password.starts, 1);
+
+        auth.handleSleepEvent("sleep");
+        auth.submit("paused for sleep");
+        compare(password.starts, 1);
+        auth.handleSleepEvent("resume");
+        // The reset scene offers no ICEbreaker, so it must accept a password.
+        verify(flow.inputReady);
+        verify(!flow.inject());
+        verify(!auth.quarantined);
+        verify(!auth.rejected);
+        verify(!auth.infrastructureError);
+        verify(!auth.accepted);
+        auth.submit("correct");
+        compare(password.starts, 2);
+        password.prompt("Password:", true, false);
+        password.active = false;
+        password.completed(true);
+        verify(auth.accepted);
+    }
+    function test_rejectionAfterSleepStillQuarantines() {
+        const flow = createTemporaryObject(flowFactory, this, { controller: auth });
+        flow.animation.running = false;
+        flow.wake();
+        flow.sceneTime = 2.8;
+        for (let attempt = 1; attempt <= 2; attempt++) {
+            auth.submit("wrong");
+            compare(password.starts, attempt);
+            password.prompt("Password:", true, false);
+            password.active = false;
+            password.completed(false);
+            verify(auth.quarantined);
+            if (attempt === 1) {
+                auth.handleSleepEvent("sleep");
+                auth.handleSleepEvent("resume");
+            }
+        }
+        auth.submit("blocked");
         compare(password.starts, 2);
     }
 }

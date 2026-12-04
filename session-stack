@@ -10,7 +10,14 @@ case "${1:-help}" in
         SESSION_STACK_ENABLED_METHODS=$(python3 "$project_dir/scripts/lock-settings.py" --preview)
         export SESSION_STACK_ENABLED_METHODS
         ;;
-    auth-check|check|lock|prepare-sleep)
+    lock|prepare-sleep)
+        # Locking must not depend on readable settings. An empty list makes the
+        # launcher select Hyprlock.
+        SESSION_STACK_ENABLED_METHODS=$(python3 "$project_dir/scripts/lock-settings.py") \
+            || SESSION_STACK_ENABLED_METHODS=
+        export SESSION_STACK_ENABLED_METHODS
+        ;;
+    auth-check|check)
         SESSION_STACK_ENABLED_METHODS=$(python3 "$project_dir/scripts/lock-settings.py")
         export SESSION_STACK_ENABLED_METHODS
         ;;

@@ -427,6 +427,12 @@ Item {
         authState.invalidatePasswordAttempt();
         if (controller.passwordChannel.active)
             controller.passwordChannel.abort();
+        // The scene drops its failure state for sleep, so the ICEbreaker that
+        // clears quarantine is gone by the time the session resumes.
+        if (quarantined) {
+            quarantined = false;
+            result = LockAuthState.NoResult;
+        }
         // Require a fresh lid reading after sleep.
         lidStateKnown = false;
         lidClosed = true;

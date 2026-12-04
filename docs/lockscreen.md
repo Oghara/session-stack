@@ -156,6 +156,12 @@ This works independently of an external helper's QuickShell IPC path. If the
 listener fails, the launcher hands the lock to Hyprlock recovery. Resuming
 authentication never unlocks the session or accepts a pre-sleep credential.
 
+If lock settings cannot be read, or Hyprland does not answer an option query
+within a second, `lock` and `prepare-sleep` use Hyprlock. Run
+`session-stack check` to see the reason. A lock request made while another
+launcher is running waits up to four seconds for the session to lock, then starts
+Hyprlock itself.
+
 Use the same absolute `session-stack` path for lock, preparation and resume hooks.
 For a coordinator such as Hypridle, use `session-stack prepare-sleep` before
 sleep and `session-stack resume` afterward. A failed preparation attempts to

@@ -21,6 +21,8 @@ quickshell_lock_capability='quickshell-session-lock-output-teardown>=1'
 prepare_sleep_budget_seconds=6
 compositor_query_timeout=1
 compositor_query_kill_after=0.25
+# Leave time for Hyprlock to secure the session within the sleep budget.
+launcher_wait_seconds=4
 
 require_command() {
     if ! command -v "$1" >/dev/null 2>&1; then
@@ -103,6 +105,11 @@ check_faillock_isolation() {
     fi
 }
 
+bounded_hyprctl() {
+    timeout --kill-after="$compositor_query_kill_after" \
+        "$compositor_query_timeout" hyprctl "$@"
+}
+
 lock_ipc_call() {
     timeout --kill-after="$compositor_query_kill_after" \
         "$compositor_query_timeout" \
@@ -111,8 +118,7 @@ lock_ipc_call() {
 }
 
 read_session_locked() {
-    [[ $(timeout --kill-after="$compositor_query_kill_after" \
-        "$compositor_query_timeout" hyprctl locked 2>/dev/null) == true ]]
+    [[ $(bounded_hyprctl locked 2>/dev/null) == true ]]
 }
 
 resume_lock() {
@@ -169,14 +175,16 @@ run_managed_hyprlock() {
         exec hyprlock "${recovery_args[@]}"
     fi
 
-    hyprlock "${recovery_args[@]}" &
+    hyprlock "${recovery_args[@]}" 9>&- &
     hyprlock_pid=$!
-    hyprlock_start=$(hyprlock_start_time "$hyprlock_pid")
+    hyprlock_start=$(hyprlock_start_time "$hyprlock_pid") || hyprlock_start=
     if [[ $hyprlock_start =~ ^[0-9]+$ ]]; then
         marker_record="$hyprlock_pid $hyprlock_start"
         marker_temp="${hyprlock_owner_marker}.new.$$"
-        printf '%s\n' "$marker_record" >"$marker_temp"
-        mv -T -- "$marker_temp" "$hyprlock_owner_marker"
+        if ! { printf '%s\n' "$marker_record" >"$marker_temp" \
+                && mv -T -- "$marker_temp" "$hyprlock_owner_marker"; }; then
+            echo "Could not record Hyprlock ownership in $runtime_dir." >&2
+        fi
     fi
 
     if wait "$hyprlock_pid"; then
@@ -215,7 +223,7 @@ start_recovery_lock() {
 }
 
 read_lock_restore_value() {
-    hyprctl -j getoption misc:allow_session_lock_restore \
+    bounded_hyprctl -j getoption misc:allow_session_lock_restore \
         | jq -er '
             if has("bool") then
                 if .bool then 1 else 0 end
@@ -247,9 +255,9 @@ set_lock_restore_value() {
             ;;
     esac
 
-    hyprctl eval \
+    bounded_hyprctl eval \
         "hl.config({ misc = { allow_session_lock_restore = ${hyprland_value} } })" \
-        >/dev/null
+        >/dev/null || return 1
     [[ $(read_lock_restore_value) == "$expected_value" ]]
 }
 
@@ -258,7 +266,14 @@ preflight() {
     local qml_file
     local service_name
     local lock_source_dir="${project_root}/quickshell/session-stack-lock"
+    # Set but empty means that the caller could not read the lock settings.
+    local enabled_methods=${SESSION_STACK_ENABLED_METHODS-password}
     local -a required_qml_files=()
+
+    if [[ ! $enabled_methods =~ ^(password|face|fingerprint)(,(password|face|fingerprint))*$ ]]; then
+        echo "No usable authentication methods were resolved: '$enabled_methods'" >&2
+        return 1
+    fi
 
     mapfile -t required_qml_files < <(
         find -L "$lock_source_dir" -type f \
@@ -308,14 +323,14 @@ preflight() {
     done
 
     check_pam_service session-stack-lock-password || return 1
-    if [[ ,${SESSION_STACK_ENABLED_METHODS:-password}, == *,face,* ]]; then
+    if [[ ,$enabled_methods, == *,face,* ]]; then
         check_pam_service session-stack-lock-face || return 1
         if [[ ! -r "/var/lib/howrs/$(id -un)/faces.bin" ]]; then
             echo "Howrs enrollment is unavailable to $(id -un)." >&2
             return 1
         fi
     fi
-    if [[ ,${SESSION_STACK_ENABLED_METHODS:-password}, == *,fingerprint,* ]]; then
+    if [[ ,$enabled_methods, == *,fingerprint,* ]]; then
         check_pam_service session-stack-lock-fingerprint || return 1
     fi
     check_faillock_isolation || return 1
@@ -410,40 +425,66 @@ case "${1:-lock}" in
         ;;
 esac
 
+# A lock request that cannot use QuickShell must still reach Hyprlock.
+recover_and_exit() {
+    local status=0
+    start_recovery_lock || status=$?
+    exit "$status"
+}
+
 for command_name in flock hyprctl hyprlock pgrep timeout; do
-    require_command "$command_name" || exit 1
+    require_command "$command_name" || recover_and_exit
 done
 if [[ ! -d $runtime_dir || ! -O $runtime_dir ]]; then
     echo "Unsafe or unavailable runtime directory: $runtime_dir" >&2
-    exit 1
+    recover_and_exit
 fi
 
-exec 9>"${runtime_dir}/session-stack-lock-launcher.lock"
-if ! flock --nonblock 9; then
-    echo "Session Stack lock launcher is already active."
+if ! exec 9>"${runtime_dir}/session-stack-lock-launcher.lock"; then
+    echo "Could not open the lock launcher file in $runtime_dir." >&2
+    recover_and_exit
+fi
+launcher_deadline=$((SECONDS + launcher_wait_seconds))
+until flock --nonblock 9; do
+    # Another launcher counts as success only once the session is locked.
+    if read_session_locked; then
+        echo "Session Stack lock launcher is already active."
+        exit 0
+    fi
+    if (( SECONDS >= launcher_deadline )); then
+        echo "Another process holds the lock launcher, but the session is not locked." >&2
+        recover_and_exit
+    fi
+    sleep 0.1
+done
+
+# QuickShell does not hold the launcher file, so it can outlive its launcher.
+if read_session_locked && [[ $(lock_ipc_call status) == secure ]]; then
+    echo "QuickShell already owns the session lock."
     exit 0
 fi
 
 if pgrep -x hyprlock >/dev/null 2>&1; then
-    start_recovery_lock
-    exit $?
+    recover_and_exit
 fi
 
 selected_backend=$(select_lock_backend)
 if [[ $selected_backend == managed-hyprlock ]]; then
     echo "Session Stack lock policy selected managed Hyprlock."
-    start_recovery_lock
-    exit $?
+    recover_and_exit
 fi
 
-if ! preflight; then
-    start_recovery_lock
-    exit $?
-fi
+preflight || recover_and_exit
 
-marker_dir=$(mktemp -d --tmpdir="$runtime_dir" session-stack-lock.XXXXXX)
+if ! original_restore=$(read_lock_restore_value); then
+    echo "Could not read misc:allow_session_lock_restore." >&2
+    recover_and_exit
+fi
+if ! marker_dir=$(mktemp -d --tmpdir="$runtime_dir" session-stack-lock.XXXXXX); then
+    echo "Could not create the unlock marker directory in $runtime_dir." >&2
+    recover_and_exit
+fi
 unlock_marker="$marker_dir/unlocked"
-original_restore=$(read_lock_restore_value)
 restore_pending=0
 
 cleanup() {
@@ -467,14 +508,19 @@ trap cleanup EXIT
 
 echo "Enabling guarded session-lock recovery."
 restore_pending=1
-set_lock_restore_value 1
+if ! set_lock_restore_value 1; then
+    echo "Could not enable guarded session-lock recovery." >&2
+    recover_and_exit
+fi
 
+# Closing fd 9 keeps QuickShell's helpers from holding the launcher file after
+# a crash, which would block every later lock request.
 set +e
 env \
     SESSION_STACK_LOCK_MODE=lock \
     SESSION_STACK_LOCK_ACK=I_HAVE_TTY_RECOVERY \
     SESSION_STACK_UNLOCK_MARKER="$unlock_marker" \
-    quickshell --no-duplicate --path "$config_dir"
+    quickshell --no-duplicate --path "$config_dir" 9>&-
 quickshell_status=$?
 set -e
 
