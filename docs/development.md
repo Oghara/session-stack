@@ -79,17 +79,16 @@ for launch and IPC; a different path alias identifies a different instance.
 
 ## Qt compatibility and QuickShell rebuilds
 
-`quickshell-session-stack` links against `Qt_6_PRIVATE_API` and enforces an exact
-build-time versus runtime Qt version check via `quickshell --private-check-compat`.
-Any upstream `qt6` upgrade—including patch bumps such as `6.12.2+`—will fail that
-check until the package is rebuilt; until then, the lock launcher selects managed
+`quickshell-session-stack` links against `Qt_6_PRIVATE_API`, and
+`quickshell --private-check-compat` requires the runtime Qt version to match the
+build exactly. Any `qt6` upgrade, including a patch release, fails that check
+until the package is rebuilt. Until then, the lock launcher selects managed
 Hyprlock and the live greeter falls back to ReGreet.
 
-There is no pacman hook or automatic rebuild mechanism for this private package.
-After upgrading `qt6`, manually rebuild and reinstall it using the recipe in
-[packaging/quickshell-session-stack/README.md](../packaging/quickshell-session-stack/README.md)
-(from `packaging/quickshell-session-stack/PKGBUILD`), then run `./session-stack check`
-to confirm that QuickShell is selected again.
+No pacman hook rebuilds this private package. After upgrading `qt6`, rebuild and
+reinstall it as described in
+[packaging/quickshell-session-stack/README.md](../packaging/quickshell-session-stack/README.md),
+then run `./session-stack check` to confirm that QuickShell is selected again.
 
 ## Sharing
 

@@ -234,9 +234,12 @@ hyprlock_start_time() {
 
 active_hyprlock_marker_record=
 
+# A launcher stopped while Hyprlock still holds the lock keeps the marker, so
+# sleep preparation and resume can still verify that Hyprlock.
 cleanup_hyprlock_owner_marker() {
     if [[ -n ${active_hyprlock_marker_record:-} && -r $hyprlock_owner_marker \
-            && $(<"$hyprlock_owner_marker") == "$active_hyprlock_marker_record" ]]; then
+            && $(<"$hyprlock_owner_marker") == "$active_hyprlock_marker_record" ]] \
+            && ! managed_hyprlock_active; then
         unlink -- "$hyprlock_owner_marker" 2>/dev/null || true
     fi
     active_hyprlock_marker_record=
@@ -262,22 +265,24 @@ run_managed_hyprlock() {
     local marker_temp
     local recovery_status
     local probe_status=0
-    local start_seconds=$SECONDS
-    local elapsed_seconds
+    local start_seconds
     local -a recovery_args=(--no-fade-in)
+    local -a fallback_args
     if check_hyprlock_config; then
         recovery_args+=(--config "$hyprlock_config")
     else
         echo "Warning: starting Hyprlock recovery without --config." >&2
     fi
 
+    # A failed probe never prevents the launch: no lock client is worse than a
+    # rejected flag. Timeouts skip the second probe to bound the delay.
     probe_hyprlock_args "${recovery_args[@]}" || probe_status=$?
     if (( probe_status != 0 )); then
+        fallback_args=("${recovery_args[@]:1}")
         if (( probe_status != 124 && probe_status != 137 )) \
-                && [[ -f $hyprlock_config && -r $hyprlock_config ]] \
-                && probe_hyprlock_args --config "$hyprlock_config"; then
-            echo "Warning: Hyprlock rejected --no-fade-in; starting recovery with --config only." >&2
-            recovery_args=(--config "$hyprlock_config")
+                && probe_hyprlock_args "${fallback_args[@]}"; then
+            echo "Warning: Hyprlock rejected --no-fade-in; starting recovery without it." >&2
+            recovery_args=("${fallback_args[@]}")
         else
             echo "Warning: Hyprlock recovery flag probe failed; attempting recovery launch anyway." >&2
         fi
@@ -294,6 +299,7 @@ run_managed_hyprlock() {
         unlink -- "$hyprlock_owner_marker" 2>/dev/null || true
     fi
 
+    start_seconds=$SECONDS
     hyprlock "${recovery_args[@]}" 9>&- &
     hyprlock_pid=$!
     hyprlock_start=$(hyprlock_start_time "$hyprlock_pid") || hyprlock_start=
@@ -305,7 +311,6 @@ run_managed_hyprlock() {
             active_hyprlock_marker_record=$marker_record
         else
             [[ ! -e $marker_temp ]] || unlink -- "$marker_temp" 2>/dev/null || true
-            marker_record=
             echo "Could not record Hyprlock ownership in $runtime_dir." >&2
         fi
     fi
@@ -316,9 +321,8 @@ run_managed_hyprlock() {
         recovery_status=$?
     fi
     cleanup_hyprlock_owner_marker
-    elapsed_seconds=$((SECONDS - start_seconds))
     if (( recovery_status != 0 )); then
-        if (( elapsed_seconds <= 2 )); then
+        if (( SECONDS - start_seconds <= 2 )); then
             echo "Hyprlock recovery exited immediately with status $recovery_status; compositor may have refused the session lock or Hyprlock failed to initialize." >&2
         else
             echo "Hyprlock recovery exited with status $recovery_status." >&2

@@ -448,6 +448,52 @@ touch "$XDG_RUNTIME_DIR/hyprlock-started"
         self.assertEqual(output.count('Hyprlock recovery exited immediately with status 1'), 1)
         self.assertEqual(list(self.runtime.glob('session-stack-hyprlock.owner*')), [])
 
+    def test_recovery_drops_rejected_flag_without_config(self):
+        (self.root / 'system/session-stack-lock-policy').write_text(
+            'primary_lock_policy=recovery-only\n')
+        (self.root / 'fallback/hyprlock.conf').unlink()
+        args_file = self.runtime / 'hyprlock-args'
+        self.stub('hyprlock', f'''
+if [[ " $* " == *" --help "* ]]; then
+    [[ " $* " != *" --no-fade-in "* ]] || exit 1
+    exit 0
+fi
+printf '%s\\n' "$*" > "{args_file}"
+touch "$XDG_RUNTIME_DIR/hyprlock-started"
+''')
+        code, output = self.lock()
+        self.assertEqual(code, 0, output)
+        self.assert_recovered(output)
+        self.assertIn('rejected --no-fade-in', output)
+        self.assertEqual(args_file.read_text(), '\n')
+
+    def test_stopped_launcher_keeps_marker_of_running_hyprlock(self):
+        self.stub('quickshell', self.quickshell('exit 2'))
+        self.stub('hyprlock', self.hyprlock('''
+trap 'kill "$child"; exit 0' TERM
+touch "$XDG_RUNTIME_DIR/hyprlock-started"
+sleep 60 &
+child=$!
+wait "$child"'''))
+        marker = self.runtime / 'session-stack-hyprlock.owner'
+        with open(self.root / 'output', 'w+') as output:
+            process = subprocess.Popen([str(self.launcher), 'lock'], env=self.env,
+                                       stdin=subprocess.DEVNULL, stdout=output,
+                                       stderr=subprocess.STDOUT, start_new_session=True)
+            self.addCleanup(self.stop_group, process.pid)
+            deadline = time.monotonic() + 5
+            while not marker.exists() and time.monotonic() < deadline:
+                time.sleep(0.05)
+            self.assertTrue(marker.exists())
+            hyprlock_pid = int(marker.read_text().split()[0])
+            process.send_signal(signal.SIGTERM)
+            process.wait(5)
+            output.seek(0)
+            log = output.read()
+        self.assertTrue(Path(f'/proc/{hyprlock_pid}').exists(), log)
+        self.assertTrue(marker.exists(), log)
+        os.kill(hyprlock_pid, signal.SIGTERM)
+
 
 if __name__ == '__main__':
     unittest.main()

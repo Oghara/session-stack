@@ -162,6 +162,11 @@ within a second, `lock` and `prepare-sleep` use Hyprlock. Run
 launcher is running waits up to four seconds for the session to lock, then starts
 Hyprlock itself.
 
+A local wrapper around the launcher must keep this behavior: when
+`lock-settings.py` fails for `lock` or `prepare-sleep`, export an empty
+`SESSION_STACK_ENABLED_METHODS` and continue rather than exiting, and forward
+`resume` to `open-session-lock.sh --resume` as `session-stack` does.
+
 Use the same absolute `session-stack` path for lock, preparation and resume hooks.
 For a coordinator such as Hypridle, use `session-stack prepare-sleep` before
 sleep and `session-stack resume` afterward. A failed preparation attempts to

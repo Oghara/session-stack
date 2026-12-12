@@ -2,6 +2,14 @@
 
 ## Current release
 
+- `session-stack check` now verifies Hyprlock recovery under both lock backends:
+  its configuration file, support for the recovery flags, and that
+  `/etc/pam.d/hyprlock` still includes the isolated password service. A pending
+  `hyprlock.pacnew` produces a warning. A lock request runs the same checks but
+  only warns, and starts Hyprlock without a rejected flag instead of failing.
+- A Hyprlock that exits immediately is now reported in the journal, and
+  `prepare-sleep` fails as soon as the lock launcher fails instead of waiting
+  out its budget. Stale Hyprlock ownership files are removed before a new launch.
 - Sleep now ends a failed-password quarantine. The scene already dropped the
   ICEbreaker that clears it, so a correct password was refused after resume.
 - Helper processes left by a crashed lock client no longer block later lock
