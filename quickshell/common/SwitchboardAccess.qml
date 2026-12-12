@@ -1,7 +1,9 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import "CrimsonDeck.js" as Art
 import "SwitchboardModel.js" as Model
 
-Rectangle {
+Item {
     id: access
     required property var frame
     required property bool inputReady
@@ -31,8 +33,6 @@ Rectangle {
         if (methods.length && !methods.includes(credentials.method))
             credentials.method = methods[0];
     }
-    readonly property var copy: Model.overlay(frame)
-    readonly property bool takeover: frame.fighting && !frame.restored
     signal submitted(string secret)
     signal faceRequested()
     signal fingerprintRequested()
@@ -41,81 +41,142 @@ Rectangle {
         password.forceActiveFocus();
     }
     function clear() { credentials.clear(); }
-    width: 832; height: 186
-    color: '#101419'; border.color: '#62353a'
-    Rectangle { width: 16; height: parent.height; color: access.accent }
-    Rectangle { width: parent.width; height: 2; color: access.accent }
-    SwitchboardText {
-        x: 36; y: 12; width: parent.width-64
-        horizontalAlignment: Text.AlignHCenter
-        font.pixelSize: 17; font.bold: true; font.letterSpacing: 1.4
-        text: access.copy.title; color: '#e5b2c1'
-        fontSizeMode: Text.Fit; minimumPixelSize: 11
+
+    property bool login: false
+    property bool serviceFailed: false
+    property bool animate: true
+    property string userLabel: ""
+    signal recoverRequested()
+    readonly property var copy: Art.channelState(frame,method,login,animate,serviceFailed)
+    readonly property bool ready: frame.state === 2
+    readonly property bool sealed: frame.denied
+    readonly property color tone: copy.paint
+    readonly property real remaining: frame.state === 1 ? 2.8-frame.t : frame.recovering ? 13.2-frame.t : 1
+    readonly property real erase: animate ? Model.span(-remaining,-.42,-.22) : 0
+    readonly property real show: animate ? Model.span(-remaining,-.22,0) : 0
+    readonly property string status: method === 1 ? faceStatus : method === 2 ? fingerprintStatus : passwordStatus
+    width: 902; height: 150
+
+    component Label: Text {
+        font.family: "Share Tech Mono"; font.pixelSize: 17; color: "#c7a6b0"
+        textFormat: Text.PlainText
+        verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
+    }
+    SwitchboardPath {
+        path: "M0 15L15 0H902V135L887 150H0Z"
+        stroke: access.tone; thickness: 1.8; fill: "#22121b"
+    }
+    Label {
+        x: 28; y: 3; width: access.login && access.ready ? 230 : 545; height: 40
+        text: access.show>0 ? (access.login ? "Sign in" : "Unlock session") : access.copy.title
+        opacity: 1-access.erase+access.show
+        font.family: "Chakra Petch"; font.pixelSize: 27; color: "#ffe9df"
+        fontSizeMode: Text.Fit; minimumPixelSize: 16
+    }
+    Label {
+        visible: !(access.ready && access.login)
+        x: 533; width: 340; height: 40; y: 4; horizontalAlignment: Text.AlignRight
+        color: access.ready ? "#c7a6b0" : access.tone
+        opacity: 1-access.erase
+        text: access.ready ? access.userLabel.toUpperCase()+"   /   NODE 03" : access.copy.label
+        font.pixelSize: 16; font.letterSpacing: 1
     }
     Rectangle {
-        x: 42; y: 44; width: parent.width-84; height: 60
-        visible: access.frame.t >= 2.8 && !access.takeover
-        color: '#090c10'; border.color: access.accent
-        TextInput {
-            id: password
-            anchors.left: parent.left; anchors.right: submitButton.left
-            anchors.leftMargin: 15; anchors.rightMargin: 10
-            anchors.verticalCenter: parent.verticalCenter
-            color: '#ddd8c4'; font.family: 'DejaVu Sans Mono'; font.pixelSize: 19
-            echoMode: access.responseSecret ? TextInput.Password : TextInput.Normal
-            passwordCharacter: '●'
-            selectByMouse: false
-            maximumLength: 512
-            readOnly: !access.canSubmit
-            inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
-            text: access.credentials.text
-            onTextEdited: {
-                access.credentials.text = text;
-                access.interacted();
-            }
-            onAccepted: { if (!readOnly) access.submitted(text); }
-            SwitchboardText {
+        id: field
+        x: 28; y: 48; width: 846; height: 57
+        color: "#110d14"; border.width: 2; border.color: access.tone
+        SwitchboardPath {
+            path: "M0 0H157L173 28L157 57H0Z"
+            stroke: "transparent"; fill: access.tone
+        }
+        Label {
+            x: 0; width: 157; height: 57; color: "#110d14"
+            font.pixelSize: 19; horizontalAlignment: Text.AlignHCenter
+            text: access.copy.prefix+(access.copy.owned ? " $" : " >")
+        }
+        Item {
+            x: 190; width: 500; height: 57
+            visible: access.ready && access.method === 0 && access.methods.includes(0)
+            TextInput {
+                id: password
+                anchors.left: parent.left; anchors.right: parent.right
+                anchors.leftMargin: 8; anchors.rightMargin: 4; clip: true
                 anchors.verticalCenter: parent.verticalCenter
-                text: access.placeholder
-                font.pixelSize: 15; color: '#958790'
-                visible: password.text.length === 0
+                color: '#ffe9df'; font.family: 'DejaVu Sans Mono'; font.pixelSize: 22
+                echoMode: access.responseSecret ? TextInput.Password : TextInput.Normal
+                passwordCharacter: '●'
+                selectByMouse: false
+                maximumLength: 512
+                readOnly: !access.canSubmit
+                inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                text: access.credentials.text
+                onTextEdited: {
+                    access.credentials.text = text;
+                    access.interacted();
+                }
+                onAccepted: { if (!readOnly) access.submitted(text); }
+                Accessible.name: access.placeholder
             }
+            Label {
+                anchors.fill: parent; anchors.leftMargin: 12
+                text: access.queued || access.awaitingResponse ? access.placeholder : "Enter password"
+                visible: password.text.length === 0
+                font.pixelSize: 22
+            }
+        }
+        Label {
+            x: 197; height: 57; width: access.sealed ? 335 : 625
+            visible: !access.ready || access.method !== 0 || !access.methods.includes(0)
+            color: access.sealed || access.ready ? "#ffe9df" : access.tone
+            font.pixelSize: 22; fontSizeMode: Text.Fit; minimumPixelSize: 15
+            text: access.show>0 ? "Enter password" : access.copy.text.slice(0,Math.round(access.copy.text.length*(1-access.erase)))
+            opacity: access.show>0 ? access.show : 1
         }
         Rectangle {
-            id: submitButton
-            width: 60; height: parent.height
-            anchors.right: parent.right
-            color: '#20131c'; border.color: access.accent
-            SwitchboardText { anchors.centerIn: parent; text: '→'; font.pixelSize: 25; color: access.accent }
-            MouseArea { anchors.fill: parent; enabled: access.canSubmit; onClicked: access.submitted(password.text) }
+            visible: access.copy.running
+            x: 1; y: 53; width: 844*access.copy.progress; height: 3
+            color: access.tone; opacity: 1-access.erase
+        }
+        Rectangle {
+            anchors.right: parent.right; width: access.sealed ? 291 : 144; height: 57
+            color: access.sealed ? "#73d9ff" : access.tone
+            visible: access.ready || access.sealed || access.show>0
+            opacity: access.ready || access.sealed ? 1 : access.show
+            Label {
+                anchors.centerIn: parent; color: "#110d14"
+                font.family: access.sealed || access.method!==0 ? "Chakra Petch" : "sans-serif"
+                font.pixelSize: access.sealed || access.method!==0 ? 21 : 36
+                text: access.sealed ? "Deploy ICEbreaker  ↵" : access.method===0 ? "→" : "SCAN"
+            }
+            MouseArea {
+                anchors.fill: parent
+                enabled: access.sealed || (access.ready && (access.method===0 ? access.canSubmit : access.inputReady && !access.busy))
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    if (access.sealed) access.recoverRequested()
+                    else if (access.method===0) access.submitted(password.text)
+                    else if (access.method===1) access.faceRequested()
+                    else access.fingerprintRequested()
+                }
+            }
         }
     }
-    SwitchboardText {
-        x: 35; y: 112; width: parent.width-60
-        horizontalAlignment: Text.AlignHCenter; font.pixelSize: 9; color: '#b6a99e'
-        elide: Text.ElideRight
-        text: access.method === 0 ? access.passwordStatus : access.method === 1 ? access.faceStatus : access.fingerprintStatus
-        visible: !access.takeover && access.frame.t >= 2.8
-    }
-    Rectangle {
-        x: 42; y: 44; width: parent.width-84; height: 86
-        visible: access.takeover || access.frame.t < 2.8
-        color: '#110b14'; border.color: access.frame.recovering ? '#a78a62' : '#572635'
-        SwitchboardText { x: 5; y: 13; width: parent.width-10; horizontalAlignment: Text.AlignHCenter; text: access.copy.vector; font.pixelSize: 10; font.bold: true; color: '#f1c591' }
-        SwitchboardText { x: 5; y: 34; width: parent.width-10; horizontalAlignment: Text.AlignHCenter; text: access.copy.command; font.pixelSize: 12; color: '#dfbbc6' }
-        Rectangle { x: parent.width*0.14; y: 55; width: parent.width*0.72; height: 3; color: '#30222c'
-            Rectangle { width: parent.width*access.copy.progress; height: 3; color: '#f1c591' }
-        }
-        SwitchboardText { x: 5; y: 66; width: parent.width-10; horizontalAlignment: Text.AlignHCenter; text: access.copy.note; font.pixelSize: 8; color: '#bba194' }
+    Label {
+        x: access.ready ? 498 : 28; y: 110; width: access.ready ? 375 : 846; height: 34
+        horizontalAlignment: access.ready ? Text.AlignRight : Text.AlignLeft
+        font.pixelSize: access.ready ? 15 : 17
+        text: access.ready ? access.status : access.copy.note
+        opacity: 1-access.erase
     }
     Row {
-        x: 24; y: 138; width: parent.width-48; height: 48
+        x: 28; y: 108; height: 38; spacing: 13; visible: access.ready
         Repeater {
             model: access.methods
             Rectangle {
                 id: methodButton
                 required property int modelData
-                width: (access.width-48)/access.methods.length; height: 48
+                width: modelData===1 ? 101 : 165; height: 38
                 enabled: access.inputReady && !access.busy
                 activeFocusOnTab: enabled
                 function activate() {
@@ -127,22 +188,20 @@ Rectangle {
                 }
                 Keys.onReturnPressed: activate()
                 Keys.onSpacePressed: activate()
-                color: '#11151a'; border.color: activeFocus ? access.accent : '#352b30'
-                SwitchboardText { anchors.horizontalCenter: parent.horizontalCenter; y: 9; text: ['01  PASSWORD','02  FACE','03  FINGERPRINT'][methodButton.modelData]; font.pixelSize: 12 }
-                SwitchboardText {
-                    anchors.horizontalCenter: parent.horizontalCenter; y: 30; font.pixelSize: 8; color: '#aaa095'
-                    text: {
-                        if (access.frame.recovering && !access.frame.restored) return 'RESTORING';
-                        if (access.takeover) return 'SEALED';
-                        if (access.busy || (modelData === 1 && access.faceWorking)
-                                || (modelData === 2 && access.fingerprintWorking)) return 'CHECKING';
-                        return 'READY';
-                    }
+
+                color: "transparent"; border.color: activeFocus ? access.tone : "transparent"
+                Rectangle {
+                    x: 4; y: 14; width: 11; height: 11
+                    color: access.method === methodButton.modelData ? access.tone : "transparent"
+                    border.color: access.method === methodButton.modelData ? access.tone : "#c7a6b0"
                 }
-                Rectangle { x: 10; y: 46; width: parent.width-20; height: 2; color: access.accent; visible: access.method === methodButton.modelData }
+                Label {
+                    x: 25; height: parent.height; font.pixelSize: 16; font.letterSpacing: .9
+                    text: ["PASSWORD","FACE","FINGERPRINT"][methodButton.modelData]
+                    color: access.method===methodButton.modelData ? access.tone : "#c7a6b0"
+                }
                 MouseArea {
-                    anchors.fill: parent
-                    enabled: access.inputReady && !access.busy
+                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
                     onClicked: methodButton.activate()
                 }
             }

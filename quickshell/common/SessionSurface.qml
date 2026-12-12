@@ -1,5 +1,5 @@
 import QtQuick
-import QtQuick.Effects
+import "CrimsonDeck.js" as Art
 import "SwitchboardModel.js" as Model
 
 FocusScope {
@@ -35,16 +35,15 @@ FocusScope {
 
     required property SwitchboardFlow flow
     readonly property bool portrait: width < height
-    readonly property real designWidth: portrait ? 1000 : 1600
-    readonly property real designHeight: portrait ? 1460 : 1000
-    property real ambientTime: 0
+    readonly property real designWidth: 1600
+    readonly property real designHeight: 900
     readonly property real sceneTime: flow.sceneTime
     readonly property bool recovering: flow.recovering
     readonly property string terminalPhase: flow.terminalPhase
     readonly property bool animate: !reducedMotion && ownsKeyboard
     readonly property bool inputReady: flow.inputReady
     readonly property var frame: flow.frame
-    readonly property color accent: frame.accepted && frame.t >= 6.55 ? '#73b7c2' : '#ef4650'
+    readonly property color accent: '#73d9ff'
 
     function interact() {
         focusRequested();
@@ -111,119 +110,95 @@ FocusScope {
         }
         interact();
     }
-    FrameAnimation {
-        running: surface.visible && surface.sceneTime > 0 && surface.animate && !surface.flow.paused && !surface.flow.sleepPending
-        onTriggered: surface.ambientTime += Math.min(frameTime, 0.1)
-    }
-
     Timer {
         interval: 3300; running: surface.previewMode && !surface.authenticationMode && (surface.demoUnlock || surface.demoDanger)
         onTriggered: surface.flow.resolve(surface.demoUnlock)
     }
-    Rectangle { anchors.fill: parent; color: '#090c10' }
+
+    readonly property var visual: Art.decorate(frame,flow.generation)
+    property int watched: -1
+    Rectangle { anchors.fill: parent; color: "#110d14" }
     Item {
         id: stage
         width: surface.designWidth; height: surface.designHeight
         scale: Math.min(surface.width/width, surface.height/height)
         anchors.centerIn: parent
-        SwitchboardPath {
-            path: 'M63 21H'+(stage.width-202)+'L'+(stage.width-187)+' 30H'+(stage.width-101)+'L'+(stage.width-33)+' 69V'+(stage.height-59)+'L'+(stage.width-82)+' '+(stage.height-21)+'H210L181 '+(stage.height-12)+'H61L32 '+(stage.height-53)+'V61Z'
-            stroke: '#57414a'; thickness: 3; fill: '#160f18'
+        CrimsonFrame {
+            id: chrome
+            warning: surface.visual.tracing || surface.visual.alarm
+            granted: surface.visual.held
+            showClock: surface.sceneTime>=1.08
         }
-        Item {
+
+        // One uncached image for the public switchboard. Its refresh cadence is
+        // independent of keyboard entry, the authentication clock and display FPS.
+        Image {
             id: artwork
             anchors.fill: parent
-            opacity: Model.span(surface.sceneTime,0.22,0.8)
-            SwitchboardText { x: 110; y: 50; text: '/// MILITECH'; color: surface.accent; font.pixelSize: surface.portrait ? 27 : 37; font.bold: true; font.family: 'sans-serif' }
-            SwitchboardText { x: 110; y: 101; text: surface.portrait ? 'AUTHORITY REQUIRED' : 'INTERNAL SYSTEMS / AUTHORITY REQUIRED'; font.pixelSize: 12; font.letterSpacing: 3 }
-            Rectangle {
-                x: stage.width/2-111; y: 52; width: 225; height: 59; color: 'transparent'; border.color: '#843943'
-                SwitchboardText { anchors.horizontalCenter: parent.horizontalCenter; y: 12; text: 'LOCAL ACCESS TERMINAL'; font.pixelSize: 11 }
-                SwitchboardText { anchors.horizontalCenter: parent.horizontalCenter; y: 33; text: 'RESTRICTED / CLASS 04'; font.pixelSize: 13; color: surface.accent; font.bold: true }
+            visible: surface.sceneTime>0
+            sourceSize: Qt.size(1600,900)
+            asynchronous: true; retainWhileLoading: true; cache: false
+            property double origin: Date.now()
+            property bool queuedRefresh: false
+            onStatusChanged: {
+                if (queuedRefresh && status===Image.Ready) Qt.callLater(refresh);
             }
-            SwitchboardText { x: stage.width-200; y: 53; text: Qt.formatTime(surface.flow.localTime, 'HH:mm'); font.pixelSize: 30 }
-            SwitchboardText { x: stage.width-223; y: 94; text: Qt.formatDate(surface.flow.localTime,'dd MMM yyyy').toUpperCase()+' / LOCAL'; color: '#a69d94'; font.pixelSize: 10 }
-            Rectangle {
-                x: 85; y: 130; width: stage.width-170; height: 31; color: surface.accent
-                SwitchboardText { x: 15; y: 9; visible: !surface.portrait; text: 'SESSION CONTROL / AUTHORIZATION GATE'; color: '#180c12'; font.pixelSize: 10; font.letterSpacing: 1 }
-                SwitchboardText { anchors.centerIn: parent; text: surface.frame.battle; color: '#180c12'; font.pixelSize: 10; font.letterSpacing: 1 }
-                Row { visible: !surface.portrait; x: 1235; y: 5; spacing: 5
-                    Repeater { model: [14,3,7,2,2,12,4,8,3,17,2,6,3,9,4]
-                        Rectangle { required property int modelData; width: modelData; height: modelData%3 === 0 ? 16 : 11; color: '#180c12' }
-                    }
+            function refresh() {
+                if (!visible || surface.flow.sleepPending) return;
+                queuedRefresh = status===Image.Loading;
+                if (queuedRefresh) return;
+                source = Art.render(surface.visual,(Date.now()-origin)/1000,surface.animate,surface.watched,surface.flow.generation);
+            }
+            Timer {
+                interval: surface.sceneTime===2.8 ? 50 : surface.visual.denied ? 83 : 33
+                running: artwork.visible && surface.animate && !surface.flow.sleepPending && !surface.flow.paused
+                         && !(surface.visual.held && surface.flow.handoffSent)
+                repeat: true; triggeredOnStart: true
+                onTriggered: artwork.refresh()
+            }
+            Connections {
+                target: surface
+                function onVisualChanged() {
+                    if (surface.reducedMotion || surface.sceneTime===surface.flow.endpoint || (surface.sceneTime===2.8 && !surface.ownsKeyboard))
+                        Qt.callLater(artwork.refresh);
                 }
+                function onOwnsKeyboardChanged() { Qt.callLater(artwork.refresh); }
+                function onWatchedChanged() { artwork.refresh(); }
             }
-            Rectangle {
-                id: boardFrame
-                x: 85; y: 190; width: stage.width-170; height: 375
-                color: '#0c1016'; border.color: surface.accent
-                SwitchboardText { x: 16; y: 9; text: 'LOCAL SWITCHBOARD / TRUST DESCENT'; color: surface.accent; font.pixelSize: 10; font.letterSpacing: 2 }
-                SwitchboardText { anchors.right: parent.right; anchors.rightMargin: 20; y: 9; text: 'HOST / CONTESTED / RESIDENT'; color: '#d7b8a1'; font.pixelSize: 8; font.letterSpacing: 2 }
-                Item {
-                    id: boardViewport
-                    x: 1; y: 30; width: parent.width-2; height: parent.height-31; clip: true
-                    SwitchboardBoard {
-                        id: board
-                        anchors.centerIn: parent
-                        scale: Math.min(boardViewport.width/1200,boardViewport.height/380)
-                        frame: surface.frame; clock: surface.ambientTime
-                        onInjected: surface.inject()
-                    }
-                }
+            onVisibleChanged: {
+                if (visible) { origin=Date.now(); Qt.callLater(refresh); }
+                else source = ""
             }
-            Grid {
-                x: surface.portrait ? 85 : 104
-                y: surface.portrait ? 790 : 780
-                columns: surface.portrait ? 1 : 3
-                spacing: 14
-                SwitchboardMonitor { width: surface.portrait ? 830 : 482; height: 140; heading: surface.frame.console.title; status: surface.frame.fighting ? 'HOSTILE' : 'LOCAL'; lines: surface.flow.hostLines; prompt: 'node03:~$ '+surface.frame.console.prompt; ink: '#c57999' }
-                SwitchboardMonitor { width: surface.portrait ? 830 : 452; height: 140; heading: 'NETRUNNER / DECK FEED'; status: surface.recovering ? 'REBUILD' : 'LOW PROFILE'; lines: surface.flow.runnerLines; prompt: 'runner@deck:~$ hold --mask' }
-                Rectangle {
-                    width: surface.portrait ? 830 : 430; height: 140; color: '#110f18'; border.color: '#99526b'
-                    SwitchboardText { x: 10; y: 9; text: 'NETRUNNER / DEFENSIVE PROGRAMS'; color: '#d98fa8'; font.pixelSize: 9; font.bold: true }
-                    Grid {
-                        x: 12; y: 34; columns: 3; rowSpacing: 5; columnSpacing: 4
-                        Repeater {
-                            model: 5
-                            Item {
-                                required property int index
-                                readonly property var program: surface.frame.overview.programs[index]
-                                width: 133; height: 29
-                                SwitchboardText { text: parent.program.name; font.pixelSize: 9 }
-                                SwitchboardText { y: 16; text: parent.program.status; font.pixelSize: 7; color: '#c4cf9a' }
-                            }
-                        }
-                    }
-                    SwitchboardText { x: 12; y: 106; text: surface.frame.overview.action; font.pixelSize: 8; color: '#bfb0bc' }
-                    SwitchboardText { x: 12; y: 122; text: surface.frame.overview.detail; font.pixelSize: 7; color: '#a88e9c' }
-                }
-            }
+            Component.onCompleted: Qt.callLater(refresh)
         }
-        // Distortion copies the board, never the credential input.
-        ShaderEffectSource { id: boardTexture; sourceItem: boardFrame; hideSource: false; live: surface.animate; visible: false }
-        MultiEffect {
-            x: boardFrame.x+3; y: boardFrame.y; width: boardFrame.width; height: boardFrame.height; source: boardTexture
-            colorization: 1; colorizationColor: '#00c9ef'; opacity: surface.frame.fighting ? 0.07 : 0.025
-            visible: surface.animate && surface.sceneTime > 0
-        }
-        Repeater {
-            model: 3
-            ShaderEffectSource {
-                required property int index
-                readonly property real pulse: Math.sin(surface.ambientTime*(13+index*3))
-                x: 85 + (pulse > 0.96 ? (index-1)*12 : 0)
-                y: 250 + index*95
-                width: boardFrame.width; height: 7+index*2
-                sourceItem: boardFrame
-                sourceRect: Qt.rect(0,60+index*95,width,height)
-                live: visible; hideSource: false
-                visible: surface.animate && surface.sceneTime > 0 && pulse > (surface.frame.fighting ? 0.93 : 0.996)
+        MouseArea {
+            anchors.fill: parent
+            enabled: surface.sceneTime>0
+            onClicked: mouse => {
+                const x=mouse.x, y=mouse.y;
+                if (surface.visual.denied && x>=1150 && x<=1425 && y>=368 && y<=445) {
+                    surface.inject();
+                    return;
+                }
+                let index=-1;
+                if (x>=170 && x<=455 && y>=178 && y<=278) index=0;
+                if (x>=1150 && x<=1435 && y>=178 && y<=278) index=1;
+                if (x>=170 && x<=455 && y>=347 && y<=448) index=2;
+                if (x>=590 && x<=1315 && y>=738 && y<816) index=Math.floor((y-738)/26);
+                if (x>=222 && x<=494 && y>=743 && y<=787) index=Math.floor((x-222)/91);
+                if (index>=0 && index<3) surface.watched=surface.watched===index ? -1 : index;
             }
         }
         SwitchboardAccess {
             id: access
-            x: (stage.width-width)/2; y: 584
-            frame: surface.frame; accent: surface.accent
+            x: (stage.width-width)/2; y: 515
+            frame: surface.visual
+            login: !!surface.footerContent
+            userLabel: surface.userLabel
+            animate: surface.animate
+            onRecoverRequested: surface.inject()
+            serviceFailed: surface.flow.failed
+            accent: surface.accent
             credentials: surface.credentials
             awaitingResponse: surface.awaitingResponse
             responseSecret: surface.responseSecret
@@ -236,25 +211,30 @@ FocusScope {
             passwordStatus: surface.passwordStatus
             faceStatus: surface.faceStatus
             fingerprintStatus: surface.fingerprintStatus
-            opacity: surface.sceneTime >= 0.18 ? 1 : 0
+            opacity: surface.reducedMotion ? Number(surface.sceneTime>0) : Model.span(surface.sceneTime,.45,.95)
+            scale: .80+.20*opacity
+            visible: surface.sceneTime>0
             onSubmitted: secret => surface.submitPassword(secret)
             onFaceRequested: surface.faceAuthenticationRequested()
             onFingerprintRequested: surface.biometricRetryRequested()
         }
-        Rectangle {
-            id: footer
-            x: 85; y: stage.height-72; width: stage.width-170; height: 30; color: surface.accent
-            visible: surface.sceneTime > 0
-            z: 5
-            Loader { anchors.fill: parent; sourceComponent: surface.footerContent }
-            SwitchboardText { visible: !surface.footerContent; x: surface.portrait ? 18 : 490; y: 9; text: 'SYSTEM / '+surface.displayName.toUpperCase(); color: '#180c12'; font.pixelSize: 10 }
-            SwitchboardText { visible: !surface.footerContent; x: surface.portrait ? 470 : 900; y: 9; text: 'USER / '+surface.userLabel.toUpperCase(); color: '#180c12'; font.pixelSize: 10 }
-            SwitchboardText { visible: !surface.footerContent && !surface.portrait; anchors.right: parent.right; anchors.rightMargin: 20; y: 9; text: 'LOCAL ACCESS / NODE 03'; color: '#180c12'; font.pixelSize: 10 }
+
+        Loader {
+            x: 606; y: 522; width: 617; height: 33; z: 5
+            visible: surface.visual.state===2
+            sourceComponent: surface.footerContent
         }
-        Rectangle {
-            anchors.fill: parent; color: '#090c10'; visible: surface.sceneTime === 0
-            SwitchboardText { anchors.centerIn: parent; text: 'MILITECH / LOCAL ACCESS\n\nTERMINAL DORMANT\n\n[ PRESS A KEY TO JACK IN ]'; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 22; color: '#d85b69' }
+        CrimsonClock {
+            now: chrome.now
+            time: surface.sceneTime
             MouseArea { anchors.fill: parent; onClicked: surface.wake() }
+        }
+        Repeater {
+            model: 225
+            Rectangle {
+                required property int index
+                y: index*4; width: 1600; height: 1; color: "#14000000"
+            }
         }
     }
 }

@@ -1,3 +1,4 @@
+pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls
 import "common" as Common
@@ -15,7 +16,7 @@ Item {
         } else chooser.close();
     }
     Connections {
-        target: selection
+        target: menus.selection
         function onSelectionEnabledChanged() {
             if (!menus.selection.selectionEnabled) menus.closeMenu();
         }
@@ -34,17 +35,18 @@ Item {
                 text: modelData === "system"
                     ? "SYSTEM / " + (menus.selection.selectedSystem ? menus.selection.selectedSystem.label : "SELECT")
                     : "USER / " + menus.selection.selectedUserLabel
-                font.family: "DejaVu Sans Mono"; font.pixelSize: 12
+                font.family: "Share Tech Mono"; font.pixelSize: 16
                 onClicked: {
                     menus.interacted();
                     menus.menuRequested(menus.openMenu === modelData ? "" : modelData);
                 }
                 contentItem: Text {
-                    text: parent.text; font: parent.font; color: "#180c12"
+                    textFormat: Text.PlainText; text: parent.text; font: parent.font; color: "#ffe9df"
+                    fontSizeMode: Text.Fit; minimumPixelSize: 13
                     elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
                     horizontalAlignment: Text.AlignHCenter
                 }
-                background: Rectangle { color: parent.activeFocus || parent.hovered ? "#efabb0" : "transparent" }
+                background: Rectangle { border.color: parent.activeFocus || parent.hovered ? "#73d9ff" : "#755965"; color: "#110d14" }
             }
         }
     }
@@ -61,10 +63,10 @@ Item {
             parent: chooser.contentItem
             onPressedChanged: { if (pressed) menus.interacted(); }
         }
-        background: Rectangle { color: "#11131b"; border.color: "#ef4650" }
+        background: Rectangle { color: "#110d14"; border.color: "#73d9ff" }
         Common.SwitchboardText {
             text: menus.openMenu === "user" ? "SELECT ACCOUNT" : "SELECT DESKTOP SESSION"
-            color: "#ef8d9b"; font.pixelSize: 16
+            color: "#73d9ff"; font.pixelSize: 16
         }
         ListView {
             id: options
@@ -78,8 +80,8 @@ Item {
                 width: options.width; height: 44
                 text: modelData.label
                 font.family: "DejaVu Sans Mono"; font.pixelSize: 14
-                contentItem: Text { text: parent.text; font: parent.font; color: "#e0c7ce"; elide: Text.ElideRight }
-                background: Rectangle { color: parent.hovered || parent.activeFocus ? "#422431" : "#19151c" }
+                contentItem: Text { textFormat: Text.PlainText; text: parent.text; font: parent.font; color: "#e0c7ce"; elide: Text.ElideRight }
+                background: Rectangle { color: parent.hovered || parent.activeFocus ? "#24445b" : "#19151c" }
                 onClicked: {
                     if (menus.openMenu === "user") menus.selection.selectUser(index);
                     else menus.selection.selectSystem(index);
