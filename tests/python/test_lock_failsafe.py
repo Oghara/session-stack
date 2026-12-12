@@ -425,6 +425,29 @@ touch "$XDG_RUNTIME_DIR/hyprlock-started"
         self.assertIn('without --config', output)
         self.assertEqual(args_file.read_text().strip(), '--no-fade-in')
 
+    def test_fast_nonzero_hyprlock_exit_clears_markers_and_logs_reason(self):
+        (self.root / 'system/session-stack-lock-policy').write_text(
+            'primary_lock_policy=recovery-only\n')
+        stale_marker = self.runtime / 'session-stack-hyprlock.owner'
+        stale_marker.write_text('999999 12345\n')
+        self.stub('hyprlock', self.hyprlock('exit 1'))
+
+        code, output = self.lock()
+        self.assertEqual(code, 1, output)
+        self.assertIn('Hyprlock recovery exited immediately with status 1', output)
+        self.assertEqual(list(self.runtime.glob('session-stack-hyprlock.owner*')), [])
+
+        # Also cover fast Hyprlock failure after QuickShell crashes without unlock marker.
+        (self.root / 'system/session-stack-lock-policy').write_text(
+            'primary_lock_policy=patched-primary-allowed\n')
+        stale_marker.write_text('999999 12345\n')
+        self.stub('quickshell', self.quickshell('exit 2'))
+        code, output = self.lock()
+        self.assertEqual(code, 1, output)
+        self.assertIn('Hyprlock recovery exited immediately with status 1', output)
+        self.assertEqual(output.count('Hyprlock recovery exited immediately with status 1'), 1)
+        self.assertEqual(list(self.runtime.glob('session-stack-hyprlock.owner*')), [])
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -225,7 +225,21 @@ resume_lock() {
 hyprlock_start_time() {
     local hyprlock_pid=$1
 
-    awk '{print $22}' "/proc/$hyprlock_pid/stat" 2>/dev/null
+    awk -F') ' '{
+        split($NF, fields, " ")
+        if (fields[1] != "Z" && fields[1] != "X")
+            print fields[20]
+    }' "/proc/$hyprlock_pid/stat" 2>/dev/null
+}
+
+active_hyprlock_marker_record=
+
+cleanup_hyprlock_owner_marker() {
+    if [[ -n ${active_hyprlock_marker_record:-} && -r $hyprlock_owner_marker \
+            && $(<"$hyprlock_owner_marker") == "$active_hyprlock_marker_record" ]]; then
+        unlink -- "$hyprlock_owner_marker" 2>/dev/null || true
+    fi
+    active_hyprlock_marker_record=
 }
 
 managed_hyprlock_active() {
@@ -244,10 +258,12 @@ managed_hyprlock_active() {
 run_managed_hyprlock() {
     local hyprlock_pid
     local hyprlock_start
-    local marker_record
+    local marker_record=
     local marker_temp
     local recovery_status
     local probe_status=0
+    local start_seconds=$SECONDS
+    local elapsed_seconds
     local -a recovery_args=(--no-fade-in)
     if check_hyprlock_config; then
         recovery_args+=(--config "$hyprlock_config")
@@ -274,14 +290,22 @@ run_managed_hyprlock() {
         exec hyprlock "${recovery_args[@]}"
     fi
 
+    if [[ -e $hyprlock_owner_marker ]] && ! managed_hyprlock_active; then
+        unlink -- "$hyprlock_owner_marker" 2>/dev/null || true
+    fi
+
     hyprlock "${recovery_args[@]}" 9>&- &
     hyprlock_pid=$!
     hyprlock_start=$(hyprlock_start_time "$hyprlock_pid") || hyprlock_start=
     if [[ $hyprlock_start =~ ^[0-9]+$ ]]; then
         marker_record="$hyprlock_pid $hyprlock_start"
         marker_temp="${hyprlock_owner_marker}.new.$$"
-        if ! { printf '%s\n' "$marker_record" >"$marker_temp" \
+        if { printf '%s\n' "$marker_record" >"$marker_temp" \
                 && mv -T -- "$marker_temp" "$hyprlock_owner_marker"; }; then
+            active_hyprlock_marker_record=$marker_record
+        else
+            [[ ! -e $marker_temp ]] || unlink -- "$marker_temp" 2>/dev/null || true
+            marker_record=
             echo "Could not record Hyprlock ownership in $runtime_dir." >&2
         fi
     fi
@@ -291,9 +315,14 @@ run_managed_hyprlock() {
     else
         recovery_status=$?
     fi
-    if [[ -n ${marker_record:-} && -r $hyprlock_owner_marker \
-            && $(<"$hyprlock_owner_marker") == "$marker_record" ]]; then
-        unlink -- "$hyprlock_owner_marker"
+    cleanup_hyprlock_owner_marker
+    elapsed_seconds=$((SECONDS - start_seconds))
+    if (( recovery_status != 0 )); then
+        if (( elapsed_seconds <= 2 )); then
+            echo "Hyprlock recovery exited immediately with status $recovery_status; compositor may have refused the session lock or Hyprlock failed to initialize." >&2
+        else
+            echo "Hyprlock recovery exited with status $recovery_status." >&2
+        fi
     fi
     return "$recovery_status"
 }
@@ -486,6 +515,9 @@ case "${1:-lock}" in
         require_command systemd-cat
         systemd-cat --identifier=session-stack-lock "$script_path" lock \
             </dev/null >/dev/null 2>&1 &
+        lock_launcher_pid=$!
+        lock_launcher_exited=0
+        lock_launcher_status=0
 
         SECONDS=0
         while (( SECONDS < prepare_sleep_budget_seconds )); do
@@ -508,6 +540,19 @@ case "${1:-lock}" in
                     preparation_complete=1
                     echo "Hyprlock secured the compositor before sleep; no QuickShell biometric workers are active."
                     exit 0
+                fi
+            fi
+
+            if (( ! lock_launcher_exited )) && ! kill -0 "$lock_launcher_pid" 2>/dev/null; then
+                lock_launcher_exited=1
+                if wait "$lock_launcher_pid"; then
+                    lock_launcher_status=0
+                else
+                    lock_launcher_status=$?
+                fi
+                if (( lock_launcher_status != 0 )); then
+                    echo "Lock launcher exited with status ${lock_launcher_status} before securing the session; inspect journalctl -t session-stack-lock." >&2
+                    exit 1
                 fi
             fi
             sleep 0.1
@@ -595,6 +640,8 @@ restore_pending=0
 cleanup() {
     local cleanup_status=$?
 
+    cleanup_hyprlock_owner_marker
+
     if (( restore_pending )); then
         if ! set_lock_restore_value "$original_restore"; then
             echo "Could not restore misc:allow_session_lock_restore=$original_restore" >&2
@@ -641,12 +688,8 @@ fi
 echo "QuickShell exited without an unlock marker; starting hyprlock recovery." >&2
 set +e
 run_managed_hyprlock
-recovery_status=$?
 set -e
 
-if [[ $recovery_status -ne 0 ]]; then
-    echo "hyprlock recovery exited with status $recovery_status." >&2
-fi
 if [[ $quickshell_status -ne 0 ]]; then
     echo "QuickShell exited with status $quickshell_status." >&2
 fi

@@ -5,6 +5,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import time
 import unittest
 
 
@@ -183,6 +184,29 @@ touch "$XDG_RUNTIME_DIR/unsafe-launch"
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertTrue((self.root / 'recovery-launched').exists())
         self.assertFalse((self.root / 'unsafe-launch').exists())
+
+    def test_prepare_sleep_fails_fast_on_immediate_hyprlock_exit(self):
+        journal = self.root / 'journal.log'
+        self.stub('hyprctl', 'echo false')
+        self.stub('quickshell', 'exit 1')
+        self.stub('hyprlock', self.hyprlock('exit 1'))
+        self.stub('systemd-cat', f'''
+[[ $1 == --identifier=session-stack-lock ]] || exit 2
+shift
+exec "$@" >>"{journal}" 2>&1
+''')
+        (self.root / 'session-stack-hyprlock.owner').write_text('999999 12345\n')
+
+        started = time.monotonic()
+        code, stdout, stderr = self.prepare(timeout=10)
+        elapsed = time.monotonic() - started
+
+        self.assertEqual(code, 1, stdout + stderr)
+        self.assertLess(elapsed, 4.0, 'Expected fast failure instead of full sleep budget')
+        self.assertIn('Lock launcher exited with status 1 before securing the session', stderr)
+        self.assertIn('journalctl -t session-stack-lock', stderr)
+        self.assertIn('Hyprlock recovery exited immediately with status 1', journal.read_text())
+        self.assertEqual(list(self.root.glob('session-stack-hyprlock.owner*')), [])
 
 
 if __name__ == '__main__':
