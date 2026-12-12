@@ -15,6 +15,7 @@ runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 lid_monitor=${SESSION_STACK_LID_MONITOR:-"${HOME}/.local/bin/session-stack-lid-monitor"}
 export SESSION_STACK_SLEEP_MONITOR="$project_root/scripts/session-stack-sleep-monitor.py"
 hyprlock_owner_marker="${runtime_dir}/session-stack-hyprlock.owner"
+hyprlock_config=${SESSION_STACK_HYPRLOCK_CONFIG:-"${project_root}/fallback/hyprlock.conf"}
 lock_policy_file="${project_root}/system/session-stack-lock-policy"
 quickshell_lock_capability='quickshell-session-lock-output-teardown>=1'
 # Leave room for three capped queries and a failed-preparation reset under 12s.
@@ -105,6 +106,86 @@ check_faillock_isolation() {
     fi
 }
 
+check_hyprlock_config() {
+    if [[ ! -f $hyprlock_config || ! -r $hyprlock_config ]]; then
+        echo "Hyprlock recovery configuration is missing or unreadable: $hyprlock_config" >&2
+        return 1
+    fi
+}
+
+probe_hyprlock_args() {
+    local help_output
+    local probe_status=0
+    local flag
+    local flag_pattern
+    local -a probe_args=("$@")
+
+    help_output=$(env -u WAYLAND_DISPLAY \
+            timeout --kill-after="$compositor_query_kill_after" \
+            "$compositor_query_timeout" \
+            hyprlock "${probe_args[@]}" --help 2>&1) || probe_status=$?
+    if (( probe_status != 0 )); then
+        if [[ -n $help_output ]]; then
+            printf '%s\n' "$help_output" >&2
+        fi
+        return "$probe_status"
+    fi
+
+    for flag in "${probe_args[@]}"; do
+        case "$flag" in
+            --no-fade-in|--config)
+                flag_pattern="(^|[[:space:]])${flag}([[:space:],=]|$)"
+                if [[ ! $help_output =~ $flag_pattern ]]; then
+                    echo "Hyprlock does not advertise required recovery flag: $flag" >&2
+                    return 1
+                fi
+                ;;
+        esac
+    done
+}
+
+check_hyprlock_flags() {
+    if ! probe_hyprlock_args --no-fade-in --config "$hyprlock_config"; then
+        echo "Hyprlock recovery flag check failed or timed out." >&2
+        return 1
+    fi
+}
+
+check_hyprlock_pam() {
+    local target_file="/etc/pam.d/hyprlock"
+    local pacnew_file="/etc/pam.d/hyprlock.pacnew"
+    local pam_line
+    local includes_password_service=0
+
+    if [[ -e $pacnew_file ]]; then
+        echo "Warning: pending Hyprlock PAM pacnew file exists: $pacnew_file" >&2
+    fi
+
+    if [[ ! -f $target_file || ! -r $target_file ]]; then
+        echo "Hyprlock PAM service is missing or unreadable: $target_file" >&2
+        return 1
+    fi
+
+    while IFS= read -r pam_line || [[ -n $pam_line ]]; do
+        if [[ $pam_line =~ ^[[:space:]]*auth[[:space:]]+(include|substack)[[:space:]]+session-stack-lock-password([[:space:]]|$) ]]; then
+            includes_password_service=1
+            break
+        fi
+    done <"$target_file"
+
+    if (( ! includes_password_service )); then
+        echo "Hyprlock PAM service does not include session-stack-lock-password: $target_file" >&2
+        return 1
+    fi
+}
+
+check_hyprlock_recovery() {
+    require_command hyprlock || return 1
+    check_hyprlock_config || return 1
+    check_hyprlock_flags || return 1
+    check_hyprlock_pam || return 1
+}
+
 bounded_hyprctl() {
     timeout --kill-after="$compositor_query_kill_after" \
         "$compositor_query_timeout" hyprctl "$@"
@@ -166,10 +247,28 @@ run_managed_hyprlock() {
     local marker_record
     local marker_temp
     local recovery_status
+    local probe_status=0
     local -a recovery_args=(--no-fade-in)
-    if [[ -n ${SESSION_STACK_HYPRLOCK_CONFIG:-} ]]; then
-        recovery_args+=(--config "$SESSION_STACK_HYPRLOCK_CONFIG")
+    if check_hyprlock_config; then
+        recovery_args+=(--config "$hyprlock_config")
+    else
+        echo "Warning: starting Hyprlock recovery without --config." >&2
     fi
+
+    probe_hyprlock_args "${recovery_args[@]}" || probe_status=$?
+    if (( probe_status != 0 )); then
+        if (( probe_status != 124 && probe_status != 137 )) \
+                && [[ -f $hyprlock_config && -r $hyprlock_config ]] \
+                && probe_hyprlock_args --config "$hyprlock_config"; then
+            echo "Warning: Hyprlock rejected --no-fade-in; starting recovery with --config only." >&2
+            recovery_args=(--config "$hyprlock_config")
+        else
+            echo "Warning: Hyprlock recovery flag probe failed; attempting recovery launch anyway." >&2
+        fi
+    fi
+
+    check_hyprlock_pam \
+        || echo "Warning: continuing Hyprlock recovery despite PAM configuration issue." >&2
 
     if [[ ! -d $runtime_dir || ! -O $runtime_dir ]]; then
         exec hyprlock "${recovery_args[@]}"
@@ -335,7 +434,7 @@ preflight() {
     fi
     check_faillock_isolation || return 1
 
-    restore_value=$(read_lock_restore_value)
+    restore_value=$(read_lock_restore_value) || restore_value=
     if [[ $restore_value != "0" && $restore_value != "1" ]]; then
         echo "Could not read misc:allow_session_lock_restore." >&2
         return 1
@@ -351,10 +450,14 @@ case "${1:-lock}" in
         selected_backend=$(select_lock_backend)
         if [[ $selected_backend == quickshell ]]; then
             preflight
+            check_hyprlock_recovery
         else
-            for command_name in flock hyprctl hyprlock pgrep timeout; do
+            for command_name in cmp flock hyprctl hyprlock pgrep stat timeout; do
                 require_command "$command_name"
             done
+            check_hyprlock_recovery
+            check_pam_service session-stack-lock-password
+            check_faillock_isolation
         fi
         echo "Session Stack production lock preflight passed with backend: $selected_backend"
         exit 0
@@ -475,6 +578,8 @@ if [[ $selected_backend == managed-hyprlock ]]; then
 fi
 
 preflight || recover_and_exit
+check_hyprlock_recovery \
+    || echo "Warning: Hyprlock recovery preflight failed; continuing with QuickShell lock." >&2
 
 if ! original_restore=$(read_lock_restore_value); then
     echo "Could not read misc:allow_session_lock_restore." >&2

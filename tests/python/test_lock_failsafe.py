@@ -27,13 +27,17 @@ class LockFailsafeTests(unittest.TestCase):
         config = self.root / 'quickshell/session-stack-lock'
         for path in (self.runtime, self.bin, scripts, config):
             path.mkdir(parents=True)
-        for path in ('etc/pam.d', 'etc/security', 'run', 'system'):
+        for path in ('etc/pam.d', 'etc/security', 'fallback', 'run', 'system'):
             (self.root / path).mkdir(parents=True)
         shutil.copytree(PROJECT / 'system/pam.d', self.root / 'system/pam.d')
         shutil.copytree(PROJECT / 'system/security', self.root / 'system/security')
         shutil.copytree(PROJECT / 'system/pam.d', self.root / 'etc/pam.d', dirs_exist_ok=True)
         shutil.copytree(PROJECT / 'system/security', self.root / 'etc/security',
                         dirs_exist_ok=True)
+        (self.root / 'etc/pam.d/hyprlock').write_text(
+            'auth include session-stack-lock-password\n')
+        shutil.copy2(PROJECT / 'fallback/hyprlock.conf',
+                     self.root / 'fallback/hyprlock.conf')
         (self.root / 'system/session-stack-lock-policy').write_text(
             'primary_lock_policy=patched-primary-allowed\n')
         (config / 'shell.qml').write_text('// deployed\n')
@@ -60,7 +64,7 @@ esac''')
         self.stub('pgrep', 'exit 1')
         self.stub('hyprctl', self.compositor())
         self.stub('quickshell', self.quickshell('touch "$SESSION_STACK_UNLOCK_MARKER"'))
-        self.stub('hyprlock', 'touch "$XDG_RUNTIME_DIR/hyprlock-started"')
+        self.stub('hyprlock', self.hyprlock('touch "$XDG_RUNTIME_DIR/hyprlock-started"'))
         self.env = {**os.environ, 'PATH': f'{self.bin}:/usr/bin:/bin',
                     'HOME': str(self.root), 'XDG_RUNTIME_DIR': str(self.runtime),
                     'WAYLAND_DISPLAY': 'test', 'HYPRLAND_INSTANCE_SIGNATURE': 'test',
@@ -98,6 +102,15 @@ case "$1" in
 esac
 touch "$XDG_RUNTIME_DIR/quickshell-started"
 {lock}'''
+
+    @staticmethod
+    def hyprlock(body, help_output='--no-fade-in\n--config'):
+        return f'''
+if [[ " $* " == *" --help "* ]]; then
+    printf '%b\\n' '{help_output}'
+    exit 0
+fi
+{body}'''
 
     def lock(self, timeout=12, command=None):
         # Files, not pipes: an orphaned helper must not delay the result.
@@ -207,7 +220,7 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
         self.assert_recovered(output)
 
         marker = self.root / 'hyprlock-without-runtime'
-        self.stub('hyprlock', f'touch {marker}')
+        self.stub('hyprlock', self.hyprlock(f'touch {marker}'))
         self.env['XDG_RUNTIME_DIR'] = str(self.root / 'missing')
         _code, output = self.lock()
         self.assertTrue(marker.exists(), output)
@@ -240,7 +253,8 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
     def test_helper_of_hyprlock_does_not_block_the_next_request(self):
         policy = self.root / 'system/session-stack-lock-policy'
         policy.write_text('primary_lock_policy=recovery-only\n')
-        self.stub('hyprlock', 'touch "$XDG_RUNTIME_DIR/hyprlock-started"\nsleep 60 &')
+        self.stub('hyprlock', self.hyprlock(
+            'touch "$XDG_RUNTIME_DIR/hyprlock-started"\nsleep 60 &'))
         self.lock()
         (self.runtime / 'hyprlock-started').unlink()
         started = time.monotonic()
@@ -309,6 +323,107 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
         code, output = self.lock()
         self.assertEqual(code, 0, output)
         self.assertTrue(self.started('quickshell'), output)
+
+    def test_check_validates_hyprlock_recovery_under_both_backends(self):
+        for policy, expected in (
+            ('patched-primary-allowed', 'quickshell'),
+            ('recovery-only', 'managed-hyprlock'),
+        ):
+            with self.subTest(policy=policy):
+                (self.root / 'system/session-stack-lock-policy').write_text(
+                    f'primary_lock_policy={policy}\n')
+                code, output = self.lock(command=[str(self.launcher), '--check'])
+                self.assertEqual(code, 0, output)
+                self.assertIn(f'backend: {expected}', output)
+
+    def test_check_rejects_missing_hyprlock_config(self):
+        (self.root / 'fallback/hyprlock.conf').unlink()
+        for policy in ('patched-primary-allowed', 'recovery-only'):
+            with self.subTest(policy=policy):
+                (self.root / 'system/session-stack-lock-policy').write_text(
+                    f'primary_lock_policy={policy}\n')
+                code, output = self.lock(command=[str(self.launcher), '--check'])
+                self.assertNotEqual(code, 0, output)
+                self.assertIn('Hyprlock recovery configuration is missing or unreadable', output)
+
+    def test_check_rejects_unsupported_or_hung_hyprlock_flags(self):
+        cases = {
+            'missing no-fade-in': self.hyprlock(':', help_output='--config'),
+            'missing config': self.hyprlock(':', help_output='--no-fade-in'),
+            'rejects flags': 'echo "Invalid argument" >&2; exit 1',
+            'hung help probe': 'exec sleep 60',
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                self.stub('hyprlock', body)
+                code, output = self.lock(timeout=6, command=[str(self.launcher), '--check'])
+                self.assertNotEqual(code, 0, output)
+                self.assertIn('Hyprlock recovery flag check failed', output)
+
+    def test_check_validates_hyprlock_pam_and_warns_on_pacnew(self):
+        pam_file = self.root / 'etc/pam.d/hyprlock'
+        pacnew_file = self.root / 'etc/pam.d/hyprlock.pacnew'
+        pacnew_file.write_text('auth include system-auth\n')
+        code, output = self.lock(command=[str(self.launcher), '--check'])
+        self.assertEqual(code, 0, output)
+        self.assertIn('Warning: pending Hyprlock PAM pacnew file exists', output)
+        pacnew_file.unlink()
+
+        for name, content in (
+            ('missing', None),
+            ('commented out', '# auth include session-stack-lock-password\n'),
+            ('overwritten by upstream', 'auth include system-auth\n'),
+            ('prefix mismatch', 'auth include session-stack-lock-password-other\n'),
+        ):
+            with self.subTest(name):
+                if content is None:
+                    pam_file.unlink(missing_ok=True)
+                else:
+                    pam_file.write_text(content)
+                code, output = self.lock(command=[str(self.launcher), '--check'])
+                self.assertNotEqual(code, 0, output)
+                self.assertIn('Hyprlock PAM service', output)
+
+    def test_quickshell_lock_warns_without_abandoning_healthy_primary(self):
+        (self.root / 'etc/pam.d/hyprlock').write_text('auth include system-auth\n')
+        code, output = self.lock()
+        self.assertEqual(code, 0, output)
+        self.assertTrue(self.started('quickshell'), output)
+        self.assertFalse(self.started('hyprlock'), output)
+        self.assertIn('Warning: Hyprlock recovery preflight failed', output)
+
+    def test_recovery_degrades_gracefully_on_flag_or_config_drift(self):
+        (self.root / 'system/session-stack-lock-policy').write_text(
+            'primary_lock_policy=recovery-only\n')
+        args_file = self.runtime / 'hyprlock-args'
+        self.stub('hyprlock', f'''
+if [[ " $* " == *" --help "* ]]; then
+    if [[ " $* " == *" --no-fade-in "* ]]; then
+        echo "Invalid argument: --no-fade-in" >&2
+        exit 1
+    fi
+    printf '%s\\n' --config
+    exit 0
+fi
+printf '%s\\n' "$*" > "{args_file}"
+touch "$XDG_RUNTIME_DIR/hyprlock-started"
+''')
+        code, output = self.lock()
+        self.assertEqual(code, 0, output)
+        self.assert_recovered(output)
+        self.assertIn('rejected --no-fade-in', output)
+        self.assertEqual(args_file.read_text().strip(),
+                         f'--config {self.root}/fallback/hyprlock.conf')
+
+        (self.runtime / 'hyprlock-started').unlink()
+        (self.root / 'fallback/hyprlock.conf').unlink()
+        self.stub('hyprlock', self.hyprlock(
+            f'printf "%s\\n" "$*" > "{args_file}"\ntouch "$XDG_RUNTIME_DIR/hyprlock-started"'))
+        code, output = self.lock()
+        self.assertEqual(code, 0, output)
+        self.assert_recovered(output)
+        self.assertIn('without --config', output)
+        self.assertEqual(args_file.read_text().strip(), '--no-fade-in')
 
 
 if __name__ == '__main__':

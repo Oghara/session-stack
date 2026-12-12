@@ -20,14 +20,24 @@ class LockPreparationTests(unittest.TestCase):
         scripts = self.root / 'scripts'
         scripts.mkdir()
         self.launcher = scripts / LAUNCHER.name
-        shutil.copy2(LAUNCHER, self.launcher)
-        system = self.root / 'system'
-        system.mkdir()
-        (system / 'session-stack-lock-policy').write_text('primary_lock_policy=recovery-only\n')
+        self.launcher.write_text(
+            LAUNCHER.read_text()
+            .replace('"/etc/pam.d/', f'"{self.root}/etc/pam.d/')
+            .replace('=/etc/security/', f'={self.root}/etc/security/'))
+        self.launcher.chmod(0o755)
+        for path in ('etc/pam.d', 'fallback', 'system'):
+            (self.root / path).mkdir(parents=True)
+        (self.root / 'etc/pam.d/hyprlock').write_text(
+            'auth include session-stack-lock-password\n')
+        shutil.copy2(LAUNCHER.parents[1] / 'fallback/hyprlock.conf',
+                     self.root / 'fallback/hyprlock.conf')
+        (self.root / 'system/session-stack-lock-policy').write_text(
+            'primary_lock_policy=recovery-only\n')
         self.bin = self.root / 'bin'
         self.bin.mkdir()
         self.stub('pgrep', 'exit 1')
-        self.stub('hyprlock', 'echo $$ > "$XDG_RUNTIME_DIR/lock-pid"\nexec sleep 60')
+        self.stub('hyprlock', self.hyprlock(
+            'echo $$ > "$XDG_RUNTIME_DIR/lock-pid"\nexec sleep 60'))
         self.stub('systemd-cat', '''
 [[ $1 == --identifier=session-stack-lock ]] || exit 2
 shift
@@ -49,6 +59,15 @@ fi
         path = self.bin / name
         path.write_text('#!/bin/bash\n' + body + '\n')
         path.chmod(0o755)
+
+    @staticmethod
+    def hyprlock(body, help_output='--no-fade-in\n--config'):
+        return f'''
+if [[ " $* " == *" --help "* ]]; then
+    printf '%b\\n' '{help_output}'
+    exit 0
+fi
+{body}'''
 
     def prepare(self, timeout):
         process = subprocess.Popen([str(self.launcher), '--prepare-sleep'],
@@ -158,7 +177,7 @@ printf '%s' "$4" > "$XDG_RUNTIME_DIR/resume-path"
 if [[ $1 == --private-check-compat ]]; then exec sleep 60; fi
 touch "$XDG_RUNTIME_DIR/unsafe-launch"
 ''')
-        self.stub('hyprlock', 'touch "$XDG_RUNTIME_DIR/recovery-launched"')
+        self.stub('hyprlock', self.hyprlock('touch "$XDG_RUNTIME_DIR/recovery-launched"'))
         result = subprocess.run([str(self.launcher), 'lock'], env=self.env,
                                 capture_output=True, text=True, timeout=4)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
