@@ -18,6 +18,15 @@ QtObject {
     property bool recovering: false
     property string outcome: 'failure'
     property int generation: 1
+    // Outputs displaying the same conversation share a single fictional route.
+    property int visualSeed: Math.floor(Math.random()*60)
+    property real ambientTime: 0
+    property Timer ambientTimer: Timer {
+        interval: 250
+        running: flow.inputReady && !flow.paused && !flow.reducedMotion && !flow.sleepPending
+        repeat: true
+        onTriggered: flow.ambientTime += .25
+    }
     property bool paused: false
     property bool handoffSent: false
     property bool demoAccepted: false
@@ -67,6 +76,8 @@ QtObject {
     }
     function wake() {
         if (sceneTime !== 0 || sleepPending) return;
+        visualSeed = Math.floor(Math.random()*60);
+        ambientTime = 0;
         sceneTime = reducedMotion ? 2.8 : 0.001;
         endpoint = 2.8;
     }

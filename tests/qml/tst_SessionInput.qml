@@ -5,6 +5,7 @@ import "../../quickshell/common" as Common
 
 TestCase {
     name: "SessionInput"
+    visible: true
     when: windowShown
     width: 1600; height: 1000
     Component {
@@ -36,29 +37,99 @@ TestCase {
     function init() { ui = createTemporaryObject(fixture, this); }
 
     function test_artworkFollowsOutputSize() {
-        const image = findChild(ui.screen, "sessionArtwork");
-        verify(image !== null);
+        const board = findChild(ui.screen, "sessionArtwork");
+        verify(board !== null);
         for (const [width, height] of [[1280,720], [1920,1200], [2560,1440],
                                        [3840,2160], [3440,1440], [1600,900]]) {
             ui.width = width;
             ui.height = height;
-            compare(image.sourceSize, Qt.size(width, height));
+            const corner = board.mapToItem(ui.screen, board.width, board.height);
+            fuzzyCompare(corner.x, width, .1);
+            fuzzyCompare(corner.y, height, .1);
             const l = ui.screen.layout;
             verify(l.accessY + 150*l.accessScale < l.rail);
             verify(l.deck.y + 158*l.deck.sy < l.height-35);
             for (let i=0; i<4; i++) {
-                const x = l.margin + l.cards[i] + 137;
-                const y = l.boardY + l.boardScale * (l.rows[i>>1]+40);
-                compare(Art.hitTest(l,x,y), i);
-            }
-            for (let i=0; i<3; i++) {
-                const x = l.margin + l.deck.x;
-                const y = l.deck.y + (46+i*31)*l.deck.sy;
-                compare(Art.hitTest(l,x+(135+97*i)*l.deck.sx,l.deck.y+65*l.deck.sy),i);
-                compare(Art.hitTest(l,x+580*l.deck.sx,y),i);
-                compare(Art.hitTest(l,x+1100*l.deck.sx,y),i);
+                const card = findChild(board, i===3 ? "breaker" : "daemon"+i);
+                const origin = card.mapToItem(board, 0, 0);
+                fuzzyCompare(origin.x, l.margin + l.cards[i] - [4,2,4,0][i], .1);
+                fuzzyCompare(origin.y, l.boardY + l.boardScale * (l.rows[i>>1] - (i===3 ? 0 : 21)), .1);
             }
         }
+    }
+
+    function readyBoard() {
+        ui.flow.reducedMotion = true;
+        ui.screen.reducedMotion = true;
+        ui.screen.wake();
+        ui.screen.forceActiveFocus();
+        ui.screen.focusInput();
+        wait(50);
+        return findChild(ui.screen, "sessionArtwork");
+    }
+
+    function test_followCircuitWithoutTakingFocus() {
+        const board = readyBoard();
+        const core = findChild(board, "sessionCore");
+        for (let i=0; i<3; i++) {
+            const point = core.mapToItem(board, 0, [-41,56,107][i]);
+            mouseMove(board, point.x, point.y);
+            tryCompare(core, "hoveredBranch", i);
+            compare(board.watched, i);
+            mouseClick(board, point.x, point.y);
+            compare(board.pinned, i);
+            mouseMove(board, 360, 135);
+            compare(board.watched, i);
+            const card = findChild(board, "daemon"+i);
+            mouseMove(card, 40, 50);
+            tryCompare(board, "hoveredCard", i);
+            mouseClick(card, 40, 50);
+            compare(board.pinned, -1);
+        }
+        keyClick(Qt.Key_A);
+        compare(ui.credentials.text, "a");
+    }
+
+    function test_monitorInspection() {
+        const board = readyBoard();
+        const monitors = findChild(board, "monitors");
+        for (let i=0; i<3; i++) {
+            mouseClick(monitors, Art.paneX[i]+70, 12);
+            compare(monitors.expanded, i);
+            mouseClick(monitors, 70, 12);
+            compare(monitors.expanded, -1);
+        }
+        mouseClick(monitors, 135, 64);
+        compare(board.pinned, board.frame.route[0]);
+        mouseClick(monitors, 600, 46+30*((board.pinned+1)%3));
+        compare(board.pinned, (board.frame.route[0]+1)%3);
+        mouseMove(monitors, 1033, 39);
+        mouseClick(monitors, 1033, 39);
+        compare(monitors.pinnedBot, 0);
+        mouseMove(board, 360, 135);
+        compare(board.watched, 0);
+        verify(monitors.info.includes("P01-01"));
+        keyClick(Qt.Key_A);
+        compare(ui.credentials.text, "a");
+        keyClick(Qt.Key_Escape);
+        compare(ui.credentials.text, "");
+        compare(board.pinned, -1);
+        compare(monitors.pinnedBot, -1);
+        mouseClick(monitors, 570, 12);
+        verify(ui.flow.sleep());
+        compare(monitors.expanded, -1);
+    }
+
+    function test_clickBreakerAfterRejection() {
+        const board = readyBoard();
+        verify(ui.flow.resolve(false));
+        verify(board.frame.denied);
+        const breaker = findChild(board, "breaker");
+        mouseClick(breaker, 130, 35);
+        compare(ui.flow.generation, 2);
+        verify(ui.flow.inputReady);
+        keyClick(Qt.Key_B);
+        compare(ui.credentials.text, "b");
     }
 
     function test_wakeTypingAndSharedDraft() {

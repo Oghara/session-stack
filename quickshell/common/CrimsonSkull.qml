@@ -1,0 +1,49 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import "CrimsonDeck.js" as Art
+
+Item {
+    id: skull
+    required property var frame
+    required property bool animate
+    readonly property real age: animate ? frame.sec-24.95 : 2
+    readonly property real rise: Art.span(age,0,.42)
+    readonly property real jaw: Math.max(beat(.32,.68),beat(.7,1.02),beat(1.04,1.6))
+    function beat(a,b){return Math.sin(Math.PI*Art.span(age,a,b))}
+    visible: frame.accepted && frame.sec>=24.95
+    x: 800; y: 291-44*rise-7*jaw
+    opacity: rise; scale: .55+.55*rise
+    rotation: (frame.variant===1 ? -1 : 1)*(jaw*7-3)
+    SwitchboardPath {
+        path: "M-34 -24L-19 -37H19L34 -24V1L25 12H17V20H-17V12H-25L-34 1Z"
+        fill: "#73d9ff"; stroke: "#110d14"; thickness: 4
+    }
+    SwitchboardPath {
+        path: (skull.jaw>.48 ? "M-20 1L-14 -5L-7 1M9 1L15 -5L21 1" : "M-21 -10L-7 -7V-1L-12 4H-19ZM21 -10L7 -7V-1L12 4H19Z")+"M0 -4l5 10H-5Z"
+        fill: "#110d14"; stroke: "#110d14"; thickness: 3
+    }
+    SwitchboardPath {
+        path: "M-22 20v10l7 6H15l7-6V20H14v7H-14V20Z"; y: 10*skull.jaw
+        fill: "#73d9ff"; stroke: "#110d14"; thickness: 3
+    }
+    Repeater {
+        model: 5
+        Rectangle {
+            required property int index
+            x: -16+7*index; y: 16; width: 5; height: 7; color: "#73d9ff"
+            Rectangle { y: 8+10*skull.jaw; width: 5; height: 6; color: "#73d9ff" }
+        }
+    }
+    Repeater {
+        model: 3
+        DeckText {
+            required property int index
+            property bool toLeft: (index===1)!==(skull.frame.variant===1)
+            opacity: skull.beat([.32,.7,1.04][index],[.68,1.02,1.60][index])
+            x: toLeft ? -88-14*opacity : 51+14*opacity; y: -38-18*opacity
+            rotation: toLeft ? -18 : 16
+            font.family: "Permanent Marker"; font.pixelSize: 24
+            color: "#73d9ff"; text: skull.frame.variant===2 && index===2 ? "GG!" : "HA!"
+        }
+    }
+}

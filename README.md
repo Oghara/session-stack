@@ -37,6 +37,12 @@ success, or another word for rejection. ICEbreaker recovery returns to credentia
 entry. The lock preview also supports F5/F6 for success/failure and paused scene
 inspection through IPC.
 
+Hover over a core plate, daemon or terminal row to follow its route. Click to
+pin it, then click again to release it. Click a terminal header to expand its
+live details. Each dot in the botnet panel represents a simulated bot you can
+follow through an encounter. You can keep typing while inspecting the deck.
+Escape clears both the selection and the credential field.
+
 For a usable lockscreen, follow [lockscreen setup](docs/lockscreen.md), then run:
 
 ```sh

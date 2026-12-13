@@ -80,6 +80,7 @@ FocusScope {
     Keys.priority: Keys.BeforeItem
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
+            artwork.reset();
             credentials.clear();
             closeMenuRequested();
             event.accepted = true;
@@ -115,8 +116,7 @@ FocusScope {
         onTriggered: surface.flow.resolve(surface.demoUnlock)
     }
 
-    readonly property var visual: Art.decorate(frame,flow.generation)
-    property int watched: -1
+    readonly property var visual: Art.decorate(frame,flow.generation,flow.visualSeed,flow.ambientTime)
     Rectangle { anchors.fill: parent; color: "#110d14" }
     CrimsonStage {
         id: stage
@@ -127,60 +127,18 @@ FocusScope {
             showClock: surface.sceneTime>=1.08
         }
 
-        // One uncached image for the public switchboard. Its refresh cadence is
-        // independent of keyboard entry, the authentication clock and display FPS.
-        Image {
+        CrimsonBoard {
             id: artwork
+            objectName: "sessionArtwork"
             anchors.fill: parent
             visible: surface.sceneTime>0
-            // The SVG loader applies the window DPR. Request the final logical
-            // size here so the scene graph never enlarges a 1600x900 texture.
-            objectName: "sessionArtwork"
-            sourceSize: Qt.size(Math.max(1,Math.round(width*stage.scale)),
-                                Math.max(1,Math.round(height*stage.scale)))
-            onSourceSizeChanged: Qt.callLater(refresh)
-            asynchronous: true; retainWhileLoading: true; cache: false
-            property double origin: Date.now()
-            property bool queuedRefresh: false
-            onStatusChanged: {
-                if (queuedRefresh && status===Image.Ready) Qt.callLater(refresh);
-            }
-            function refresh() {
-                if (!visible || surface.flow.sleepPending) return;
-                queuedRefresh = status===Image.Loading;
-                if (queuedRefresh) return;
-                source = Art.render(surface.visual,(Date.now()-origin)/1000,surface.animate,surface.watched,surface.flow.generation,surface.layout);
-            }
-            Timer {
-                interval: surface.sceneTime===2.8 ? 50 : surface.visual.denied ? 83 : 33
-                running: artwork.visible && surface.animate && !surface.flow.sleepPending && !surface.flow.paused
-                         && !(surface.visual.held && surface.flow.handoffSent)
-                repeat: true; triggeredOnStart: true
-                onTriggered: artwork.refresh()
-            }
-            Connections {
-                target: surface
-                function onVisualChanged() {
-                    if (surface.reducedMotion || surface.sceneTime===surface.flow.endpoint || (surface.sceneTime===2.8 && !surface.ownsKeyboard))
-                        Qt.callLater(artwork.refresh);
-                }
-                function onOwnsKeyboardChanged() { Qt.callLater(artwork.refresh); }
-                function onWatchedChanged() { artwork.refresh(); }
-            }
-            onVisibleChanged: {
-                if (visible) { origin=Date.now(); Qt.callLater(refresh); }
-                else source = ""
-            }
-            Component.onCompleted: Qt.callLater(refresh)
-        }
-        MouseArea {
-            anchors.fill: parent
-            enabled: surface.sceneTime>0
-            onClicked: mouse => {
-                const index=Art.hitTest(surface.layout,mouse.x,mouse.y);
-                if (surface.visual.denied && index===3) surface.inject();
-                if (index>=0 && index<3) surface.watched=surface.watched===index ? -1 : index;
-            }
+            enabled: !surface.menuOpen && !surface.flow.sleepPending
+            frame: surface.visual
+            layout: surface.layout
+            animate: visible && surface.animate && !surface.flow.sleepPending && !surface.flow.paused
+                     && !surface.flow.handoffSent
+            onDeploy: surface.inject()
+            onInspected: surface.interact()
         }
         Item {
             anchors.horizontalCenter: parent.horizontalCenter
