@@ -35,8 +35,8 @@ FocusScope {
 
     required property SwitchboardFlow flow
     readonly property bool portrait: width < height
-    readonly property real designWidth: 1600
-    readonly property real designHeight: 900
+    readonly property var layout: Art.layout(stage.width,stage.height,stage.room)
+    readonly property real panelScale: stage.scale * layout.accessScale
     readonly property real sceneTime: flow.sceneTime
     readonly property bool recovering: flow.recovering
     readonly property string terminalPhase: flow.terminalPhase
@@ -118,11 +118,8 @@ FocusScope {
     readonly property var visual: Art.decorate(frame,flow.generation)
     property int watched: -1
     Rectangle { anchors.fill: parent; color: "#110d14" }
-    Item {
+    CrimsonStage {
         id: stage
-        width: surface.designWidth; height: surface.designHeight
-        scale: Math.min(surface.width/width, surface.height/height)
-        anchors.centerIn: parent
         CrimsonFrame {
             id: chrome
             warning: surface.visual.tracing || surface.visual.alarm
@@ -136,7 +133,12 @@ FocusScope {
             id: artwork
             anchors.fill: parent
             visible: surface.sceneTime>0
-            sourceSize: Qt.size(1600,900)
+            // The SVG loader applies the window DPR. Request the final logical
+            // size here so the scene graph never enlarges a 1600x900 texture.
+            objectName: "sessionArtwork"
+            sourceSize: Qt.size(Math.max(1,Math.round(width*stage.scale)),
+                                Math.max(1,Math.round(height*stage.scale)))
+            onSourceSizeChanged: Qt.callLater(refresh)
             asynchronous: true; retainWhileLoading: true; cache: false
             property double origin: Date.now()
             property bool queuedRefresh: false
@@ -147,7 +149,7 @@ FocusScope {
                 if (!visible || surface.flow.sleepPending) return;
                 queuedRefresh = status===Image.Loading;
                 if (queuedRefresh) return;
-                source = Art.render(surface.visual,(Date.now()-origin)/1000,surface.animate,surface.watched,surface.flow.generation);
+                source = Art.render(surface.visual,(Date.now()-origin)/1000,surface.animate,surface.watched,surface.flow.generation,surface.layout);
             }
             Timer {
                 interval: surface.sceneTime===2.8 ? 50 : surface.visual.denied ? 83 : 33
@@ -175,66 +177,57 @@ FocusScope {
             anchors.fill: parent
             enabled: surface.sceneTime>0
             onClicked: mouse => {
-                const x=mouse.x, y=mouse.y;
-                if (surface.visual.denied && x>=1150 && x<=1425 && y>=368 && y<=445) {
-                    surface.inject();
-                    return;
-                }
-                let index=-1;
-                if (x>=170 && x<=455 && y>=178 && y<=278) index=0;
-                if (x>=1150 && x<=1435 && y>=178 && y<=278) index=1;
-                if (x>=170 && x<=455 && y>=347 && y<=448) index=2;
-                if (x>=590 && x<=1315 && y>=738 && y<816) index=Math.floor((y-738)/26);
-                if (x>=222 && x<=494 && y>=743 && y<=787) index=Math.floor((x-222)/91);
+                const index=Art.hitTest(surface.layout,mouse.x,mouse.y);
+                if (surface.visual.denied && index===3) surface.inject();
                 if (index>=0 && index<3) surface.watched=surface.watched===index ? -1 : index;
             }
         }
-        SwitchboardAccess {
-            id: access
-            x: (stage.width-width)/2; y: 515
-            frame: surface.visual
-            login: !!surface.footerContent
-            userLabel: surface.userLabel
-            animate: surface.animate
-            onRecoverRequested: surface.inject()
-            serviceFailed: surface.flow.failed
-            accent: surface.accent
-            credentials: surface.credentials
-            awaitingResponse: surface.awaitingResponse
-            responseSecret: surface.responseSecret
-            queued: surface.queued
-            faceWorking: surface.faceWorking
-            fingerprintWorking: surface.fingerprintWorking
-            onInteracted: surface.interact()
-            inputReady: surface.inputReady; busy: surface.busy
-            methods: surface.availableMethods
-            passwordStatus: surface.passwordStatus
-            faceStatus: surface.faceStatus
-            fingerprintStatus: surface.fingerprintStatus
-            opacity: surface.reducedMotion ? Number(surface.sceneTime>0) : Model.span(surface.sceneTime,.45,.95)
-            scale: .80+.20*opacity
-            visible: surface.sceneTime>0
-            onSubmitted: secret => surface.submitPassword(secret)
-            onFaceRequested: surface.faceAuthenticationRequested()
-            onFingerprintRequested: surface.biometricRetryRequested()
-        }
+        Item {
+            anchors.horizontalCenter: parent.horizontalCenter
+            y: surface.layout.accessY
+            width: access.width; height: access.height
+            scale: surface.layout.accessScale
+            transformOrigin: Item.Top
+            SwitchboardAccess {
+                id: access
+                anchors.centerIn: parent
+                frame: surface.visual
+                login: !!surface.footerContent
+                userLabel: surface.userLabel
+                animate: surface.animate
+                onRecoverRequested: surface.inject()
+                serviceFailed: surface.flow.failed
+                accent: surface.accent
+                credentials: surface.credentials
+                awaitingResponse: surface.awaitingResponse
+                responseSecret: surface.responseSecret
+                queued: surface.queued
+                faceWorking: surface.faceWorking
+                fingerprintWorking: surface.fingerprintWorking
+                onInteracted: surface.interact()
+                inputReady: surface.inputReady; busy: surface.busy
+                methods: surface.availableMethods
+                passwordStatus: surface.passwordStatus
+                faceStatus: surface.faceStatus
+                fingerprintStatus: surface.fingerprintStatus
+                opacity: surface.reducedMotion ? Number(surface.sceneTime>0) : Model.span(surface.sceneTime,.45,.95)
+                scale: .80+.20*opacity
+                visible: surface.sceneTime>0
+                onSubmitted: secret => surface.submitPassword(secret)
+                onFaceRequested: surface.faceAuthenticationRequested()
+                onFingerprintRequested: surface.biometricRetryRequested()
+            }
 
-        Loader {
-            x: 606; y: 522; width: 617; height: 33; z: 5
-            visible: surface.visual.state===2
-            sourceComponent: surface.footerContent
+            Loader {
+                x: 257; y: 7; width: 617; height: 33; z: 5
+                visible: surface.visual.state===2
+                sourceComponent: surface.footerContent
+            }
         }
         CrimsonClock {
             now: chrome.now
             time: surface.sceneTime
             MouseArea { anchors.fill: parent; onClicked: surface.wake() }
-        }
-        Repeater {
-            model: 225
-            Rectangle {
-                required property int index
-                y: index*4; width: 1600; height: 1; color: "#14000000"
-            }
         }
     }
 }

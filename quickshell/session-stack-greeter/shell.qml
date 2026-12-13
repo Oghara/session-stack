@@ -225,6 +225,7 @@ ShellRoot {
             onCloseMenuRequested: root.openMenu = ""
             footerContent: Component {
                 LoginMenus {
+                    panelScale: greeterSurface.panelScale
                     selection: root.currentSelection
                     openMenu: root.openMenu
                     onMenuRequested: name => root.openMenu = name

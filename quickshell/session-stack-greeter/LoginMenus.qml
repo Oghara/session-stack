@@ -5,6 +5,7 @@ import "common" as Common
 
 Item {
     id: menus
+    property real panelScale: 1
     required property var selection
     required property string openMenu
     signal menuRequested(string name)
@@ -28,6 +29,7 @@ Item {
         Repeater {
             model: ["system", "user"]
             Button {
+                id: choice
                 required property string modelData
                 width: (menus.width-40)/2
                 height: menus.height
@@ -41,18 +43,22 @@ Item {
                     menus.menuRequested(menus.openMenu === modelData ? "" : modelData);
                 }
                 contentItem: Text {
-                    textFormat: Text.PlainText; text: parent.text; font: parent.font; color: "#ffe9df"
+                    renderType: Text.CurveRendering
+                    textFormat: Text.PlainText; text: choice.text; font: choice.font; color: "#ffe9df"
                     fontSizeMode: Text.Fit; minimumPixelSize: 13
                     elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
                     horizontalAlignment: Text.AlignHCenter
                 }
-                background: Rectangle { border.color: parent.activeFocus || parent.hovered ? "#73d9ff" : "#755965"; color: "#110d14" }
+                background: Rectangle { border.color: choice.activeFocus || choice.hovered ? "#73d9ff" : "#755965"; color: "#110d14" }
             }
         }
     }
     Popup {
         id: chooser
-        x: (menus.width-width)/2; y: -height-10
+        // The popup is reparented to the window overlay, outside the scaled panel.
+        scale: menus.panelScale
+        transformOrigin: Item.TopLeft
+        x: (menus.width-width)/2; y: -height-23
         width: Math.min(600, menus.width)
         height: Math.min(430, 100 + options.count*48)
         focus: true
@@ -75,13 +81,14 @@ Item {
             model: menus.openMenu === "user" ? menus.selection.users : menus.selection.systems
             ScrollBar.vertical: ScrollBar {}
             delegate: ItemDelegate {
+                id: option
                 required property int index
                 required property var modelData
                 width: options.width; height: 44
                 text: modelData.label
                 font.family: "DejaVu Sans Mono"; font.pixelSize: 14
-                contentItem: Text { textFormat: Text.PlainText; text: parent.text; font: parent.font; color: "#e0c7ce"; elide: Text.ElideRight }
-                background: Rectangle { color: parent.hovered || parent.activeFocus ? "#24445b" : "#19151c" }
+                contentItem: Text { textFormat: Text.PlainText; text: option.text; font: option.font; renderType: Text.CurveRendering; color: "#e0c7ce"; elide: Text.ElideRight }
+                background: Rectangle { color: option.hovered || option.activeFocus ? "#24445b" : "#19151c" }
                 onClicked: {
                     if (menus.openMenu === "user") menus.selection.selectUser(index);
                     else menus.selection.selectSystem(index);

@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../quickshell/common/CrimsonDeck.js" as Art
 import "../../quickshell/common" as Common
 
 TestCase {
@@ -33,6 +34,32 @@ TestCase {
     Component { id: displays; Common.DisplayState { screens: [] } }
     property var ui
     function init() { ui = createTemporaryObject(fixture, this); }
+
+    function test_artworkFollowsOutputSize() {
+        const image = findChild(ui.screen, "sessionArtwork");
+        verify(image !== null);
+        for (const [width, height] of [[1280,720], [1920,1200], [2560,1440],
+                                       [3840,2160], [3440,1440], [1600,900]]) {
+            ui.width = width;
+            ui.height = height;
+            compare(image.sourceSize, Qt.size(width, height));
+            const l = ui.screen.layout;
+            verify(l.accessY + 150*l.accessScale < l.rail);
+            verify(l.deck.y + 158*l.deck.sy < l.height-35);
+            for (let i=0; i<4; i++) {
+                const x = l.margin + l.cards[i] + 137;
+                const y = l.boardY + l.boardScale * (l.rows[i>>1]+40);
+                compare(Art.hitTest(l,x,y), i);
+            }
+            for (let i=0; i<3; i++) {
+                const x = l.margin + l.deck.x;
+                const y = l.deck.y + (46+i*31)*l.deck.sy;
+                compare(Art.hitTest(l,x+(135+97*i)*l.deck.sx,l.deck.y+65*l.deck.sy),i);
+                compare(Art.hitTest(l,x+580*l.deck.sx,y),i);
+                compare(Art.hitTest(l,x+1100*l.deck.sx,y),i);
+            }
+        }
+    }
 
     function test_wakeTypingAndSharedDraft() {
         ui.screen.forceActiveFocus();

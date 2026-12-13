@@ -55,13 +55,13 @@ function traceHeader(){
  return svgGroup(cut(617,55,366,42,tint(bg,c,.08),c,10,1.6)+g(649,76,scan)+
   mid(818,84,'TRACE DETECTED',22,c,display,2.4),'id="traceWarning" role="status" aria-label="Trace detected"');
 }
-function alarmHeader(f){
+function alarmHeader(f,l){
  const age=f.t-5.2;
  const intensity=fx&&f.sec!=null ? .62+.38*Math.cos(age*3.4) : 1;
  const stripe=seq(7,j=>path('M'+(j*13)+' 0l-10 21',err,6));
  const marker=path('M0 -15L16 13H-16Z',err,2.4,panel)+path('M0 -6V4M0 7V10',err,3.4);
  const rail=path('M0 0v55l8 8v218l-8 8v55',err,2.6)+seq(9,i=>rect(0,83+20*i,4,10,err));
- const trim=fade(g(502,66,stripe)+g(1020,66,stripe)+g(47,280,rail)+transform(g(47,280,rail),'translate(1600 0) scale(-1 1)'),.44+.56*intensity);
+ const trim=fade(g(502,66,stripe)+g(1020,66,stripe)+g(47-l.margin,l.height/2-170,rail)+transform(g(47-l.margin,l.height/2-170,rail),'translate(1600 0) scale(-1 1)'),.44+.56*intensity);
  return svgGroup((f.sec==null&&fx?svgGroup(trim,'class="alarmTrim"'):trim)+cut(617,55,366,42,tint(bg,err,.12),err,10,1.6)+
   g(649,76,marker)+mid(818,84,'SECURITY ALARM',23,err,display,3.2),'id="alarm" role="status" aria-label="Security alarm"');
 }
@@ -162,14 +162,14 @@ function breaker(f,x,y){
  if(b.collapse>0)panelArt+=fade(rect(137*b.erase,40,274*(1-b.erase),3,white)+ring(137,41,4,white,1,white),1-b.afterglow);
  return g(x,y,fade(idle,1-span(p,0,.15))+ (f.denied?action('recover','Deploy ICEbreaker',panelArt):panelArt))
 }
-function board(m,f){
- let out=seq(3,i=>cross(76,166+i*175,sub)+cross(1524,166+i*175,sub));
+function board(m,f,l){
+ let out=seq(3,i=>cross(76-l.margin,166+i*175,sub)+cross(1524+l.margin,166+i*175,sub));
  const a=wave(f);
  
  for(let i=0;i<4;i++){
   const before=out;
   out='';
-  const right=i%2, lower=i>1, px=right?1150:175,py=lower?398:211, j=right?-1:1, x=right?1078:522, y=py+40;
+  const right=i%2, lower=i>1, px=l.cards[i],py=l.rows[i>>1], j=right?-1:1, x=l.ports[right], y=py+40;
   const w=f.workers[i],node=f.nodes[['audit','watch','sensor','eject'][i]],port=i===3;
   const captured=port?(f.alarm?span(f.t,7.3,8.8):node.claim):w.health*span(f.t,w.start+.3,w.start+.92);
   const hostile=port?0:(w.attacked&&!w.replacement?1-w.health:0);
@@ -178,8 +178,8 @@ function board(m,f){
   const status=port?(f.recovering?(f.t<9.7?'PATCHING':f.t<12.7?'OPEN':'MASKING'):f.patching?'LOADING':f.denied?'ARMED':'SEALED'):
     f.held?'RELEASED':w.dead?'HOST CTRL':taskAt(f,i).label;
   const u=m.board===1?800+(lower?-46:right?91:-78):800-j*(m.board===2?108:37),v=m.board===1?(lower?402:right?311:239):(lower?399:m.board===2?230:282);
-  const jd=x+j*60;
-  const route='M'+(x-j*77)+' '+y+'H'+jd+'L'+(jd+Math.abs(y-v)*j)+' '+v+'H'+u;
+  const jd=x+j*(60+l.spread*.24);
+  const route='M'+(right?px:px+275)+' '+y+'H'+jd+'L'+(jd+Math.abs(y-v)*j)+' '+v+'H'+u;
   const selectedBranch=watched===i;
   if(selectedBranch)out+=fade(path(route,color,8),.19);
   out+=conduit(route,captured,hostile,a,port?ink:branchInk(i));
@@ -228,8 +228,8 @@ function board(m,f){
  const sealed=f.alarm&&f.t>=6.55;
  const portInk=sealed?err:assault?branchInk(2):f.breaching||open>.01||f.restored||f.t===2.8||localReady?ink:host;
  const status=f.portOpen?'OPEN':assault?'BREACHING':f.breaching||open?'OPENING':sealed?'SEALED':f.recovering?'RESTORING':f.fighting?'CONTESTED':f.t<2.8&&!localReady?'SEALED':'READY';
- out+=path('M800 '+[432,458,470,435,446,407][m.board]+'V471',portInk,2);
- out+=conduit('M800 471V560',Math.max(open,pressure),sealed?1:0,assault?a*4:a,portInk)
+ out+=path('M800 432V471',portInk,2);
+ out+=conduit('M800 471V'+((l.accessY-l.boardY)/l.boardScale+1),Math.max(open,pressure),sealed?1:0,assault?a*4:a,portInk)
    +rect(788,496,24,24,bg,portInk,2)+rect(794,502,12,12,portInk)
    +end(755,514,'CREDENTIAL PORT',16,sub,mono,1.1)+txt(845,514,status,16,portInk,mono,'start',1.1);
  if(f.fighting&&!f.portOpen){
@@ -239,7 +239,8 @@ function board(m,f){
  }
  if(f.recovering){
   const progress=span(f.t,9,10.38)*(1-f.departure.unplug);
-  out+=conduit('M1078 451V537H522V451',progress,0,a);
+  const y=l.rows[1]+53;
+  out+=conduit('M'+l.ports[1]+' '+y+'V537H'+l.ports[0]+'V'+y,progress,0,a);
  }
 
  if(m.intrusion===2&&!f.held){
@@ -328,22 +329,48 @@ function runnerTool(m,w,i,f){
  if(q.flash)s+=fade(rect(1,29,308,90,a),q.flash*.16);
  return g(i===1?-2:-32,-21,zoom(s,i===1?0:310,60,.91));
 }
-// The deck stays fixed. Only the core and credential window move into position.
-const deckBox={x:138,y:710,sx:1324/1440,sy:.88};
-const deckTransform='translate('+deckBox.x+' '+deckBox.y+') scale('+deckBox.sx+' '+deckBox.sy+')';
-const boardTransform='translate(0 10) scale(1 .9)';
+// Board coordinates stay centered on x=800. The outer cards move toward
+// the edges independently of the core, leaving longer routes between them.
+function layout(width,height,room){
+ const margin=(width-1600)/2, spread=margin*.73;
+ const extra=height-900, boardY=10+extra*.14, boardScale=.9+.1*room;
+ const sx=1324/1440+(width-1600)*.0004,sy=.88+.16*room;
+ const deck={x:800-720*sx,y:height-190-46*room,sx,sy};
+ const rail=deck.y-22-9*room;
+ const accessY=515+extra*.52;
+ const accessScale=1+.075*room;
+ const cards=[175-spread,1150+spread,175-spread,1150+spread];
+ const ports=[522-spread*.58,1078+spread*.58];
+ const rows=[211,398+18*room];
+ return {width,height,margin,spread,room,boardY,boardScale,deck,rail,
+         accessY,accessScale,cards,ports,rows};
+}
+function hitTest(l,localX,y){
+ const x=localX-l.margin, boardY=(y-l.boardY)/l.boardScale;
+ for(let i=0;i<4;i++){
+  const dy=boardY-l.rows[i>>1],dx=x-l.cards[i];
+  if(i===3 ? dx>=0&&dx<=275&&dy>=0&&dy<=82 : dx>=-4&&dx<=281&&dy>=-21&&dy<=89)
+   return i;
+ }
+ const col=(x-l.deck.x)/l.deck.sx,row=(y-l.deck.y)/l.deck.sy;
+ if(row>=33&&row<126&&((col>=474&&col<981)||(col>=990&&col<1275)))
+  return Math.floor((row-33)/31);
+ if(row>=36&&row<=94)
+  return [137,236,335].findIndex(node=>Math.abs(col-node*465/474)<=42);
+ return -1;
+}
 const tabShape='M0 0H44l10 13.5L44 27H0Z';
 function numberTab(i){
  return path(tabShape,'none',0,tones().dim)+txt(10,20,'0'+(i+1),17,tones().base);
 }
-function wakeTabs(f,full){
+function wakeTabs(f,deckBox){
  return seq(3,i=>{
-  const start=full?paneStart(i):launchTime(i);
+  const start=paneStart(i);
   if(f.t>=start)return '';
   const c=tones().dim,visible=span(f.t,-.69+.065*i,-.41+.065*i);
-  const x=full?deckBox.x+paneX[i]*deckBox.sx:[175,1150,175][i],y=full?deckBox.y:[211,211,398][i];
+  const x=deckBox.x+paneX[i]*deckBox.sx,y=deckBox.y;
   const tab=numberTab(i)+fade(seq(3,j=>path('M'+(63+j*7)+' 6l-7 14',c,2)),1-span(f.t,start-.15,start));
-  return g(x,y,fade(full?transform(tab,'scale('+deckBox.sx+' '+deckBox.sy+')'):tab,visible),'data-launch="'+i+'"');
+  return g(x,y,fade(transform(tab,'scale('+deckBox.sx+' '+deckBox.sy+')'),visible),'data-launch="'+i+'"');
  });
 }
 function wakeCore(m,f){
@@ -358,17 +385,18 @@ function wakeCore(m,f){
  return seed+fade(g(0,y-332,zoom(art,800,332,.26+.74*expand)),span(t,-.23,.09));
 }
 function paneStart(i){return .02+.17*i}
-function loom(m,f){
+function loom(m,f,l){
  if(m.feeds!==2)return '';
  const {rule}=tones(),now=wave(f);
  const waking=f.state===1;
  // All four leads share one rail. The taps below it belong to the three monitors.
- const railY=688,busColor=f.held?rule:watched>=0?branchInk(watched):ink;
+ const deckBox=l.deck,railY=l.rail,tapHeight=deckBox.y-railY,busColor=f.held?rule:watched>=0?branchInk(watched):ink;
  const online=waking?span(f.t,.02,.4):1;
- const rail=path('M150 688H1450',rule,4)+fade(path('M150 688H1450',busColor,1.6),.68);
+ const railPath='M'+(150-l.spread)+' '+railY+'H'+(1450+l.spread);
+ const rail=path(railPath,rule,4)+fade(path(railPath,busColor,1.6),.68);
  const taps=seq(3,i=>{
   const x=deckBox.x+(paneX[i]+(paneWidth[i]-9)*.5)*deckBox.sx;
-  return fade(g(x,railY,path('M0 0V22',busColor,1.5)+rect(-5,-5,10,10,bg,busColor,1.5)+rect(-6,18,12,4,busColor)),waking?span(f.t,paneStart(i),paneStart(i)+.29):1);
+  return fade(g(x,railY,path('M0 0V'+tapHeight,busColor,1.5)+rect(-5,-5,10,10,bg,busColor,1.5)+rect(-6,tapHeight-4,12,4,busColor)),waking?span(f.t,paneStart(i),paneStart(i)+.29):1);
  });
  let wires=svgGroup(fade(rail,online)+taps,'id="sharedBus"');
  for(let i=0;i<4;i++){
@@ -380,9 +408,10 @@ function loom(m,f){
   const armed=spare&&!f.accepted&&f.t>=7.3&&!f.restored;
   const staging=spare&&waking&&f.t<arrive+.85;
   const c=spare?(armed||staging?ink:sub):q.color;
-  const lane=[94,1506,126,1474][i];
-  const sx=(m.intrusion?[171,1430,171,1425]:[175,1425,175,1425])[i],sy=10+.9*(i<2?251:439);
-  const dx=[150,1450,209,1391][i],dir=i%2?-1:1;
+  const dir=i%2?-1:1;
+  const lane=[94,1506,126,1474][i]-dir*l.margin;
+  const sx=l.cards[i]+[-4,280,-4,275][i],sy=l.boardY+l.boardScale*(l.rows[i>>1]+40);
+  const dx=[150,1450,209,1391][i]-dir*l.spread;
   const points='M'+dx+' '+railY+(i<2?'':'l'+(-dir*12)+' -12')+'H'+(lane+dir*11)+'l'+(-dir*11)+' -11V'+(sy+16)+'l'+(dir*16)+' -16H'+sx;
   const lead=spare?(armed||staging?1:0):q.connected/8;
   const chosen=!spare&&watched===i;
@@ -604,7 +633,8 @@ function botnetPanel(f,links,p){
    svgGroup(mid(372,93,pct+'%',51,color,mono)+mid(372,118,status,15,color,mono,1),
      'id="botnetHealth" role="img" aria-label="Free CPU capacity '+pct+'%, '+status.toLowerCase()+'"');
 }
-function fullDeck(m,f){
+function fullDeck(m,f,deckBox){
+ const deckTransform='translate('+deckBox.x+' '+deckBox.y+') scale('+deckBox.sx+' '+deckBox.sy+')';
  const sec=deckTime(f),p=tones(),links=f.workers.map((w,i)=>relay(w,i,f));
  const total=links.reduce((n,q)=>n+q.connected,0),hops=links.filter(q=>q.connected).length;
  const freeze=!hops&&f.fighting&&!f.recovering&&!f.accepted;
@@ -681,17 +711,18 @@ function decorate(model,generation) {
  f.sec=f.recovering?t+5.6:f.accepted?t+17.6:t<2.8?t+2.6:t===2.8?(generation>1?18.8:5.4):t+4.1;
  return f;
 }
-function render(f,seconds,animated,watch,generation){
+function render(f,seconds,animated,watch,generation,l){
  fx=animated;
  ambient=seconds;
  watched=watch;
  solo=generation===1&&f.accepted;
  const gates=f.state===1?span(f.t,0,.32):1;
- const top=fade(transform(board(mix,f),boardTransform),gates)+loom(mix,f);
- const tabs=f.state===1?wakeTabs(f,true):'';
- const alarm=f.alarm?alarmHeader(f):f.tracing?traceHeader():'';
- const content=alarm+top+fullDeck(mix,f)+tabs;
- return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 1600 900">'+content+'</svg>');
+ const boardTransform='translate(0 '+l.boardY+') scale(1 '+l.boardScale+')';
+ const top=fade(transform(board(mix,f,l),boardTransform),gates)+loom(mix,f,l);
+ const tabs=f.state===1?wakeTabs(f,l.deck):'';
+ const alarm=f.alarm?alarmHeader(f,l):f.tracing?traceHeader():'';
+ const content=g(l.margin,0,alarm+top+fullDeck(mix,f,l.deck)+tabs);
+ return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+l.width+'" height="'+l.height+'" viewBox="0 0 '+l.width+' '+l.height+'">'+content+'</svg>');
 }
 
 function channelState(f,method,login,fx,serviceFailed){

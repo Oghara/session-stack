@@ -58,6 +58,7 @@ Item {
     width: 902; height: 150
 
     component Label: Text {
+        renderType: Text.CurveRendering
         font.family: "Share Tech Mono"; font.pixelSize: 17; color: "#c7a6b0"
         textFormat: Text.PlainText
         verticalAlignment: Text.AlignVCenter

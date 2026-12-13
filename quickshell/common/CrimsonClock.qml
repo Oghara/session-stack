@@ -14,11 +14,11 @@ Item {
         Item {
             id: shutter
             required property int index
-            x: index*800 + (index ? 830 : -830)*clock.open
-            width: 800; height: 900; clip: true
+            width: clock.width/2; height: clock.height
+            x: index*width + (index ? 1 : -1)*(width+30)*clock.open; clip: true
             Rectangle { anchors.fill: parent; color: "#110d14" }
             Item {
-                x: 800*(1-shutter.index); y: 447
+                x: shutter.width*(1-shutter.index); y: clock.height/2-3
                 rotation: clock.open*65
                 Repeater {
                     model: 3
@@ -38,25 +38,26 @@ Item {
                     }
                 }
             }
-            Rectangle { x: shutter.index ? 0 : 798; width: 2; height: 900; color: "#ff5360"; opacity: Model.span(clock.time,0,.1) }
+            Rectangle { x: shutter.index ? 0 : shutter.width-2; width: 2; height: shutter.height; color: "#ff5360"; opacity: Model.span(clock.time,0,.1) }
         }
     }
     Item {
-        anchors.fill: parent; opacity: 1-Model.span(clock.time,.03,.43)
+        width: 1600; height: 900; anchors.centerIn: parent; opacity: 1-Model.span(clock.time,.03,.43)
         SwitchboardPath {
             x: 771; y: 217
             path: "M0 0H58V43H46V17L32 43H27L12 17V43H0ZM19 8L29 26L39 8Z"
             fill: "#ff5360"; stroke: "transparent"
         }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; y: 281; text: "MILITECH  /  OS 10"; color: "#ff5360"; font.family: "Chakra Petch"; font.pixelSize: 20; font.letterSpacing: 3 }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; y: 532; text: Qt.formatDate(clock.now,"dddd d MMMM").toUpperCase(); color: "#c7a6b0"; font.family: "Share Tech Mono"; font.pixelSize: 21; font.letterSpacing: 4 }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; y: 630; text: "[ PRESS A KEY TO JACK IN ]"; color: "#73d9ff"; font.family: "Share Tech Mono"; font.pixelSize: 20; font.letterSpacing: 2 }
+        Text { renderType: Text.CurveRendering; anchors.horizontalCenter: parent.horizontalCenter; y: 281; text: "MILITECH  /  OS 10"; color: "#ff5360"; font.family: "Chakra Petch"; font.pixelSize: 20; font.letterSpacing: 3 }
+        Text { renderType: Text.CurveRendering; anchors.horizontalCenter: parent.horizontalCenter; y: 532; text: Qt.formatDate(clock.now,"dddd d MMMM").toUpperCase(); color: "#c7a6b0"; font.family: "Share Tech Mono"; font.pixelSize: 21; font.letterSpacing: 4 }
+        Text { renderType: Text.CurveRendering; anchors.horizontalCenter: parent.horizontalCenter; y: 630; text: "[ PRESS A KEY TO JACK IN ]"; color: "#73d9ff"; font.family: "Share Tech Mono"; font.pixelSize: 20; font.letterSpacing: 2 }
     }
     Text {
+        renderType: Text.CurveRendering
         font.family: "Chakra Petch"; font.pixelSize: 165; font.letterSpacing: 5; color: "#ffe9df"
         text: Qt.formatTime(clock.now,"HH:mm")
         scale: 1-.74545*clock.open
-        x: 800+663*clock.open-width/2
-        y: 436-362*clock.open-98*Math.sin(Math.PI*clock.open)-height/2
+        x: clock.width/2+(clock.width/2-137)*clock.open-width/2
+        y: (clock.height/2-14)*(1-clock.open)+74*clock.open-98*Math.sin(Math.PI*clock.open)-height/2
     }
 }

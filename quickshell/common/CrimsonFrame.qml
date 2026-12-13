@@ -3,7 +3,7 @@ import QtQuick
 
 Item {
     id: frame
-    width: 1600; height: 900
+    anchors.fill: parent
     property bool power: false
     property bool warning: false
     property bool granted: false
@@ -33,8 +33,18 @@ Item {
         }
     }
     SwitchboardPath {
-        path: "M70 121H1530M70 865H1530M41 48h12m-6 -6v12M1547 48h12m-6 -6v12M41 851h12m-6 -6v12M1547 851h12m-6 -6v12"
+        path: "M70 121H" + (frame.width-70) + "M70 " + (frame.height-35) + "H" + (frame.width-70)
         stroke: frame.edge; thickness: 1.5
+    }
+    Repeater {
+        model: 4
+        SwitchboardPath {
+            required property int index
+            x: index % 2 ? frame.width - 47 : 47
+            y: index < 2 ? 48 : frame.height - 49
+            path: "M-6 0H6M0 -6V6"
+            stroke: frame.red; thickness: 1.5
+        }
     }
     SwitchboardPath {
         x: 80; y: 57
@@ -42,12 +52,14 @@ Item {
         fill: frame.red; stroke: "transparent"
     }
     Text {
+        renderType: Text.CurveRendering
         x: 158; y: 43; width: 249; height: 59
         font.family: "Chakra Petch"; font.pixelSize: 45; font.letterSpacing: 1.9
         verticalAlignment: Text.AlignVCenter
         text: "MILITECH"; color: frame.red
     }
     Text {
+        renderType: Text.CurveRendering
         x: 161; y: 96; font.family: "Share Tech Mono"; font.pixelSize: 12; font.letterSpacing: 2.45
         text: "BATTLEFIELD CONTROL SYSTEMS"; color: frame.red
     }
@@ -55,17 +67,20 @@ Item {
         visible: !frame.warning
         y: 60; anchors.horizontalCenter: parent.horizontalCenter
         Text {
+            renderType: Text.CurveRendering
             anchors.horizontalCenter: parent.horizontalCenter
             text: "MILITECH OS   /   V.10"; color: frame.red
             font.family: "Chakra Petch"; font.pixelSize: 19; font.letterSpacing: 2.1
         }
         Text {
+            renderType: Text.CurveRendering
             anchors.horizontalCenter: parent.horizontalCenter
             text: "AUTHORIZED PERSONNEL ONLY"; color: frame.muted
             font.family: "Share Tech Mono"; font.pixelSize: 13; font.letterSpacing: 2.7
         }
     }
     Text {
+        renderType: Text.CurveRendering
         visible: frame.showClock
         anchors.right: parent.right; anchors.rightMargin: 79; y: 43; height: 62
         verticalAlignment: Text.AlignVCenter
@@ -73,12 +88,13 @@ Item {
         font.family: "Chakra Petch"; font.pixelSize: 42; font.letterSpacing: 1
     }
     Text {
+        renderType: Text.CurveRendering
         anchors.right: parent.right; anchors.rightMargin: 79; y: 96
         text: Qt.formatDate(frame.now,"dd MMM yyyy").toUpperCase()+"  ·  LOCAL"; color: frame.muted
         font.family: "Share Tech Mono"; font.pixelSize: 14
     }
     Item {
-        x: 1183; y: 56; width: 162; height: 43
+        x: frame.width-417; y: 56; width: 162; height: 43
         visible: frame.power
         SwitchboardPath {
             path: "M0 8L8 0H162V35L154 43H0Z"
@@ -87,6 +103,7 @@ Item {
         }
         SwitchboardPath { path: "M32 22H12l9-9M12 22l9 9"; stroke: frame.beige; thickness: 2.6 }
         Text {
+            renderType: Text.CurveRendering
             x: 47; anchors.verticalCenter: parent.verticalCenter
             text: "BACK  ESC"; color: frame.beige; font.family: "Share Tech Mono"; font.pixelSize: 18; font.letterSpacing: 1.8
         }
@@ -94,7 +111,7 @@ Item {
     }
     Item {
         visible: !frame.power
-        x: 1195; y: 64
+        x: frame.width-405; y: 64
         Repeater {
             model: 134
             Rectangle {
@@ -103,6 +120,6 @@ Item {
                 visible: index%7===0 || index%11===1 || index%5<2
             }
         }
-        Text { y: 30; text: "MT / 04-077-B"; font.family: "Share Tech Mono"; font.pixelSize: 14; font.letterSpacing: 1.7; color: frame.muted }
+        Text { renderType: Text.CurveRendering; y: 30; text: "MT / 04-077-B"; font.family: "Share Tech Mono"; font.pixelSize: 14; font.letterSpacing: 1.7; color: frame.muted }
     }
 }
