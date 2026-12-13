@@ -7,6 +7,7 @@ Item {
     id: doors
     required property url source
     required property real progress
+    property bool farewell: false
     readonly property bool ready: leftWing.status === Image.Ready && rightWing.status === Image.Ready
     readonly property bool failed: leftWing.status === Image.Error || rightWing.status === Image.Error
     readonly property real unit: Math.min(width / 1600, height / 900)
@@ -35,6 +36,12 @@ Item {
             width: doors.width; height: doors.height
             source: doors.source
             fillMode: Image.Stretch
+        }
+        Rectangle {
+            visible: doors.farewell && opacity > 0
+            anchors.fill: parent
+            color: "#050508"
+            opacity: 1 - doors.ease(doors.progress, .03, .23)
         }
         // The locking seam ignites at the credential port, then splits.
         Item {
@@ -75,6 +82,15 @@ Item {
                 }
             }
         }
+    }
+    Rectangle {
+        visible: doors.farewell && doors.progress < .27
+        anchors.centerIn: parent
+        z: 1
+        color: "#d0f7ff"
+        width: Math.max(2, 3 * doors.unit)
+        height: 108 * doors.unit + doors.seam * (doors.height - 108 * doors.unit)
+        opacity: 1 - doors.ease(doors.progress, .12, .27)
     }
     Shutter { id: leftWing; side: -1 }
     Shutter { id: rightWing; side: 1 }

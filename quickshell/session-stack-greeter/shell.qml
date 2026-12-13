@@ -1,5 +1,6 @@
 import QtQuick
 import "common" as Common
+import "common/Timeline.js" as Timeline
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -56,7 +57,9 @@ ShellRoot {
         retryState.setText(JSON.stringify({
             user: selection.selectedUsername,
             system: selection.selectedSystem.id,
-            generation: sceneFlow.generation
+            generation: sceneFlow.generation,
+            seed: sceneFlow.visualSeed,
+            repairs: sceneFlow.repairs
         }));
         // launch-greeter.sh starts a clean QuickShell and greetd connection.
         Qt.exit(42);
@@ -72,13 +75,17 @@ ShellRoot {
             const user = selection.users.findIndex(u => u.username === state.user);
             if (typeof state.user !== "string" || !state.user.trim()
                     || !Number.isSafeInteger(state.generation) || state.generation < 1
+                    || !Number.isInteger(state.seed) || state.seed < 0 || state.seed >= 60
+                    || !Number.isInteger(state.repairs) || state.repairs < 0 || state.repairs >= state.generation
                     || !selection.selectSystem(system)
                     || !(user >= 0 ? selection.selectUser(user)
                                    : selection.selectManualUser(state.user)))
                 throw new Error("Invalid retry selection");
             sceneFlow.generation = state.generation;
-            sceneFlow.endpoint = 8.8;
-            sceneFlow.sceneTime = 8.8;
+            sceneFlow.visualSeed = state.seed;
+            sceneFlow.repairs = state.repairs;
+            sceneFlow.endpoint = Timeline.sessionReady;
+            sceneFlow.sceneTime = Timeline.sessionReady;
             sceneFlow.inject();
         } catch (error) {
             console.error("Could not restore greeter selection");
@@ -278,6 +285,8 @@ ShellRoot {
                 busy: controller.busy,
                 inputReady: sceneFlow.inputReady,
                 generation: sceneFlow.generation,
+                repairs: sceneFlow.repairs,
+                seed: sceneFlow.visualSeed,
                 passwordEnabled: root.passwordAuthenticationEnabled,
                 faceEnabled: root.faceAuthenticationEnabled,
                 fingerprintEnabled: root.fingerprintAuthenticationEnabled,

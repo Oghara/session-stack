@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Window
 import "common" as Common
+import "common/Timeline.js" as Timeline
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -280,7 +281,7 @@ ShellRoot {
             scene.paused = true;
             scene.outcome = outcome === "success" ? "success" : "failure";
             scene.recovering = recovery;
-            scene.sceneTime = Math.max(0, Math.min(13.2, time));
+            scene.sceneTime = Math.max(0, Math.min(Timeline.recoveryComplete, time));
             return "ready";
         }
 

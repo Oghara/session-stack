@@ -3,10 +3,20 @@
 ## Ownership
 
 `quickshell/common/SessionSurface.qml` handles input and layout.
-`SwitchboardFlow.qml` owns scene timing, the computed frame, monitoring feeds and
-clock. Outputs share that state; only ambient motion is local to each screen.
-`SwitchboardModel.js` computes the animation, replacement process
-identities and CRT shutdown. Common components import Qt, not PAM or greetd.
+Each output binds to one presentation frame on `SwitchboardFlow.qml`. Layout,
+pointer motion and local effects stay on the individual screen.
+
+- `Timeline.js` defines scene milestones in seconds. The usual holds are at
+  2.8 for input, 4.9 for a pending result and 8.8 for a rejection. Recovery
+  completes at 13.2. Only the flow advances or releases a hold.
+- `EncounterEvents.js` plans targets and cues for each attempt.
+  `SwitchboardModel.js` derives the crew, ICE and core state at any scene time.
+  Both outcomes share the same visible events until 5.2 seconds.
+- `CrimsonDeck.js` derives the shared route, bots and terminal state.
+  `Narrative.js` supplies the crew dialogue and event log. `CrimsonTheme.js`
+  supplies shared colors and fonts. These modules have no access to credentials.
+- `PortraitLayout.js` and `CrimsonPortraitRoutes.qml` place the crew below
+  the core and stack the three interactive monitors on tall displays.
 
 `quickshell/session-stack-lock/` owns PAM workers, lid/sleep handling and
 `WlSessionLock`. The managed launcher verifies compositor security and runs
@@ -21,9 +31,9 @@ sleep. The resume event clears that instance's authentication pause; the public
 conversation. It launches the selected command only after greetd reports
 readiness. QuickShell cancels a rejected session automatically. The PAM worker
 can already be gone, so an error from that cleanup leaves the rejection visible.
-The connection is retired in either case. Deploy ICEbreaker saves only the user,
-desktop ID and animation generation in a private runtime file, then exits with
-status 42. The launcher starts a fresh QuickShell process, which consumes that
+The connection is retired in either case. Deploy ICEbreaker saves the user,
+desktop ID, animation generation, visual seed and repair count in a private
+runtime file, then exits with status 42. The launcher starts a fresh QuickShell process, which consumes that
 file and resolves the desktop ID against its own inventory. The user must
 authenticate again. Other failures fall back to ReGreet.
 The checked-in account and session inventory contains demo values only.
@@ -35,7 +45,9 @@ read-only release. Keep the symlinks when extracting or moving the source tree.
 ## Input and output behavior
 
 `CredentialState.qml` holds the shared draft. Escape, dormancy, recovery and
-backend clear requests erase it. Pointer movement on any output resets the
+backend clear requests erase it. Enter on a nonempty wake draft records a
+one-shot submit intent on the input surface. Editing, selecting another account,
+changing keyboard ownership, sleep and prompt changes cancel the intent. Pointer movement on any output resets the
 18-second idle timer without changing keyboard ownership or waking a dormant
 screen. Workers, queued responses, open login menus and extra prompts block dormancy.
 
@@ -51,6 +63,8 @@ its final frame to a private, input-transparent overlay on the same display.
 The lock handoff waits up to 250 ms for those overlays. It skips unready
 outputs and releases the compositor lock before the panels start moving.
 The captured frames stay in memory and disappear with the overlays.
+The farewell curtain sits outside the captured item. Its final vertical line
+continues into the shutter seam while the captured artwork becomes visible.
 Reduced motion skips the capture and opening. The greeter launches its
 selected session directly.
 

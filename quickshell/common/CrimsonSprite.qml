@@ -10,6 +10,7 @@ Item {
     property bool animate: false
     property bool dead: false
     property bool retired: false
+    property int repairs: 0
     property bool active: false
     property bool alert: false
     property real load: 0
@@ -36,6 +37,9 @@ Item {
     property real flicker: 0
     readonly property real phase: live && branch===0 ? Math.max(flicker,
         Math.sin(Math.PI*Math.min(1,(clock%5.2)/.58))) : 0
+    // A twice-repaired image occasionally loses a single scan band.
+    readonly property real dropout: live && repairs >= 2 && !alert
+        ? Math.sin(Math.PI * Math.min(1, ((clock + 3.3 * branch + 5.2) % 11) / .23)) : 0
     readonly property real breath: live ? Math.sin(clock*2.7+branch) : 0
 
     onActiveChanged: if (active && live && branch===0) flicker=1
@@ -128,6 +132,13 @@ Item {
             }
         }
 
+        PixelPath {
+            visible: sprite.dropout > .01
+            x: sprite.dropout * 1.5
+            opacity: sprite.dropout
+            path:"M2 9H24V10H2ZM4 12H20V13H4Z"
+            fill: sprite.shade
+        }
         // Wraith's mask breaks into displaced bands for a split second.
         Item {
             visible:sprite.branch===0 && sprite.phase>.01

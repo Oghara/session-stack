@@ -5,6 +5,7 @@ import Quickshell.Wayland
 PanelWindow {
     id: access
     property var snapshot: null
+    property bool farewell: false
     property real revealProgress: 0
     property bool prepared: false
     property bool cancelled: false
@@ -26,7 +27,9 @@ PanelWindow {
 
     // Only the success artwork is sampled, in memory. The desktop is the
     // real compositor surface underneath this input-transparent overlay.
-    function capture(item) {
+    function capture(surface) {
+        const item = surface && surface.completedArtwork;
+        farewell = !!surface && surface.farewell;
         if (!item || !item.grabToImage(result => {
             if (!access || access.cancelled) return;
             if (!result || !String(result.url)) {
@@ -61,6 +64,7 @@ PanelWindow {
         anchors.fill: parent
         source: access.snapshot ? access.snapshot.url : ""
         progress: access.revealProgress
+        farewell: access.farewell
         onReadyChanged: if (ready) Qt.callLater(access.checkReady)
         onFailedChanged: if (failed) Qt.callLater(access.dismiss)
     }

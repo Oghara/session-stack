@@ -180,6 +180,105 @@ TestCase {
         compare(ui.credentials.text, "b");
     }
 
+    function test_wakeSubmitOnce() {
+        let submissions = 0;
+        ui.screen.submitted.connect(secret => {
+            compare(secret, "ab");
+            submissions++;
+        });
+        ui.screen.forceActiveFocus();
+        keyClick(Qt.Key_A);
+        keyClick(Qt.Key_B);
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Enter);
+        verify(ui.screen.submitOnWake);
+        compare(submissions, 0);
+        ui.flow.advance(3);
+        tryVerify(() => submissions === 1);
+        verify(!ui.screen.submitOnWake);
+        compare(ui.credentials.text, "");
+        keyClick(Qt.Key_Return);
+        compare(submissions, 1);
+    }
+
+    function test_wakeSubmitCancelled_data() {
+        return ["edit", "escape", "sleep", "menu", "selection", "ownership", "backend"].map(tag => ({tag}));
+    }
+    function test_wakeSubmitCancelled(data) {
+        let submissions = 0;
+        ui.screen.submitted.connect(() => submissions++);
+        ui.screen.forceActiveFocus();
+        keyClick(Qt.Key_A);
+        keyClick(Qt.Key_Return);
+        verify(ui.screen.submitOnWake);
+        switch (data.tag) {
+        case "edit": keyClick(Qt.Key_B); keyClick(Qt.Key_Backspace); break;
+        case "escape": keyClick(Qt.Key_Escape); break;
+        case "sleep": ui.flow.sleepPending = true; ui.flow.sleepPending = false; break;
+        case "menu": ui.screen.menuOpen = true; ui.screen.menuOpen = false; break;
+        case "selection": ui.credentials.clear(); ui.credentials.text = "a"; break;
+        case "ownership": ui.screen.ownsKeyboard = false; ui.screen.ownsKeyboard = true; break;
+        case "backend": ui.screen.busy = true; ui.screen.busy = false; break;
+        }
+        verify(!ui.screen.submitOnWake);
+        ui.flow.advance(3);
+        wait(10);
+        compare(submissions, 0);
+    }
+
+    function test_portraitAndRecoveryGeometry() {
+        const board = readyBoard();
+        const deck = findChild(board, "monitors");
+        const panels = [0,1,2].map(i => findChild(board, "monitor"+i));
+        ui.flow.paused = true;
+        ui.flow.recovering = true;
+        ui.flow.sceneTime = 11.43;
+        for (const [width, height] of [[900,1600], [1080,1920], [1080,1440], [1080,2560],
+                                        [1920,1080], [3840,1600]]) {
+            ui.width = width;
+            ui.height = height;
+            const portrait = width < height;
+            compare(board.portrait, portrait);
+            compare(deck.stacked, portrait);
+            const first = findChild(board, "daemonNotice0");
+            const second = findChild(board, "daemonNotice1");
+            verify(first.visible && second.visible);
+            verify(first.mapToItem(board, first.width, 0).x < second.mapToItem(board, 0, 0).x);
+            if (!portrait) continue;
+            const box = ui.screen.layout;
+            verify(box.accessY + 150*box.accessScale < box.deck.y);
+            verify(box.deck.y + box.deck.height < box.height);
+            for (let i=0; i<3; i++) {
+                const panel = panels[i];
+                const bottom = panel.mapToItem(deck, panel.width, panel.height);
+                fuzzyCompare(bottom.x, deck.width, .1);
+                verify(bottom.y < (i===2 ? deck.height - 65 : panels[i+1].y));
+            }
+        }
+    }
+
+    Component { id: captured; Image { anchors.fill: parent } }
+    function test_farewellCapturesArtworkUnderCurtain() {
+        ui.flow.paused = true;
+        ui.flow.visualSeed = 19;
+        ui.flow.outcome = "success";
+        ui.flow.sceneTime = 8.8;
+        verify(ui.screen.farewell);
+        let snapshot = null;
+        verify(ui.screen.completedArtwork.grabToImage(result => snapshot=result));
+        tryVerify(() => snapshot !== null);
+        const curtain = grabImage(ui.screen);
+        const picture = createTemporaryObject(captured, ui, {source: snapshot.url});
+        tryCompare(picture, "status", Image.Ready);
+        waitForRendering(picture);
+        // A sample well away from the seam must still contain the artwork.
+        const exposed = grabImage(ui.screen);
+        verify(!curtain.equals(exposed));
+        verify(exposed.red(400, 400) > curtain.red(400, 400));
+        ui.screen.reducedMotion = true;
+        verify(!ui.screen.farewell);
+    }
+
     function test_wakeTypingAndSharedDraft() {
         ui.screen.forceActiveFocus();
         keyClick(Qt.Key_Return);

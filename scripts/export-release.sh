@@ -28,7 +28,7 @@ if [[ $1 == lock ]]; then
         system/pam.d/session-stack-lock-password system/security
         system/session-stack-lock-policy system/tmpfiles.d
         tests/qml/tst_LockConversation.qml tests/qml/tst_SessionInput.qml
-        tests/qml/tst_SwitchboardFlow.qml)
+        tests/qml/tst_SwitchboardFlow.qml tests/qml/tst_CrimsonEncounter.qml)
 fi
 git archive --format=zip --prefix=session-stack/ --output="$2" HEAD "${paths[@]}"
 printf 'Exported %s from %s\n' "$1" "$(git rev-parse --short HEAD)"

@@ -1,6 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "CrimsonTheme.js" as Theme
 import "CrimsonDeck.js" as Art
+import "Timeline.js" as Timeline
 
 Item {
     id: root
@@ -26,6 +28,8 @@ Item {
     readonly property var taskInfo: frame.tasks[safeBranch]
 
     readonly property bool active: watched === safeBranch
+    readonly property bool targeted: frame.target === branch
+    readonly property bool casting: frame.assist === branch
     readonly property bool lost: relayState.lost
     readonly property bool retired: relayState.retired
     readonly property string accentHex: relayState.color
@@ -37,7 +41,7 @@ Item {
         if (!worker || !frame) return 0;
         if (frame.state === 1) {
             const start = Art.launchTime(safeBranch);
-            return Art.span(frame.t, start, start + 0.33);
+            return Timeline.span(frame.t, start, start + 0.33);
         }
         return animate ? worker.reveal : 1;
     }
@@ -52,8 +56,8 @@ Item {
         : 0
 
     readonly property color bodyColor: Art.tint(tone.base, accentHex, active ? .12 : .018)
-    readonly property color rimColor: active || flash > .35 ? accent : Art.tint(tone.base, accentHex, lost ? .62 : .46)
-    readonly property color portColor: lost ? Art.err : frame.probe===branch ? "#ffb44b" : accent
+    readonly property color rimColor: targeted ? Art.err : active || casting || flash > .35 ? accent : Art.tint(tone.base, accentHex, lost ? .62 : .46)
+    readonly property color portColor: lost ? Art.err : frame.probe===branch ? Theme.warning : accent
     readonly property string outline: "M0 0H295L310 15V120H14L0 106Z"
 
     readonly property int liveBots: relayState.bots.live
@@ -92,7 +96,9 @@ Item {
         width: parent.width
         height: parent.height
         visible: root.reveal > 0 && root.cardOpacity > 0.001
-        opacity: root.cardOpacity
+        property real emphasis: root.active || root.targeted || root.casting || notice.visible || root.frame.target < 0 ? 1 : .73
+        Behavior on emphasis { enabled: root.animate; NumberAnimation { duration: 180 } }
+        opacity: root.cardOpacity * emphasis
         scale: root.entranceScale
         transformOrigin: Item.Center
 
@@ -143,15 +149,16 @@ Item {
                 x:8; y:19; width:90
                 branch:root.safeBranch; ink:root.accent
                 animate:root.animate; dead:root.lost; retired:root.retired
-                active:root.active; alert:root.spriteAlert; load:root.daemonLoad
+                repairs:root.frame.repairs
+                active:root.active || root.casting; alert:root.spriteAlert; load:root.daemonLoad
                 opacity:root.lost ? .52 : root.retired ? .78 : 1
-                scale:root.active ? 1.06 : 1
+                scale: root.targeted || root.casting ? 1.1 : root.active ? 1.06 : 1
                 Behavior on scale { enabled:root.animate; NumberAnimation { duration:190; easing.type:Easing.OutCubic } }
                 vanish:root.animate && root.safeBranch===0 && root.frame.incident==="glitch"
                 fatigue:root.animate && root.safeBranch===2 && root.frame.encore && root.frame.finale!=="crew"
-                        ? Art.span(root.frame.t,7.44,8.28) : 0
+                        ? Timeline.span(root.frame.t,Timeline.relayBreached+.09,Timeline.relayBreached+.93) : 0
                 jump:root.animate && root.frame.encore && root.frame.finale==="crew"
-                        ? Math.abs(Math.sin((root.frame.t-7.35)*8-root.safeBranch*.65))*Art.span(root.frame.t,7.35,7.58) : 0
+                        ? Math.abs(Math.sin((root.frame.t-Timeline.relayBreached)*8-root.safeBranch*.65))*Timeline.span(root.frame.t,Timeline.relayBreached,Timeline.relayBreached+.23) : 0
                 pointerX:root.pointerX+102*root.cardScale
                 pointerY:root.pointerY-4*root.cardScale
             }
@@ -171,7 +178,17 @@ Item {
                 visible:root.lost
                 path:"M5 38L29 62L19 74M29 62L44 65L52 76L72 77L91 96M52 76L47 91L57 106L53 118M72 77L63 59L73 44L69 33L78 15M73 44L91 39L104 24"
                 stroke:"#b7eaff"; thickness:1.5
-                opacity:root.lost ? .94*Art.span(root.relayState.since,0,.26) : 0
+                opacity:root.lost ? .94*Timeline.span(root.relayState.since,0,.26) : 0
+            }
+
+            // Small copper stitches remain for each repaired image after quarantine.
+            Repeater {
+                model:root.lost ? 0 : Math.min(3,root.frame.repairs + Number(root.worker.replacement))
+                SwitchboardPath {
+                    required property int index
+                    x: 8 + index * 12; y: 112
+                    path:"M0 5L5 -2M5 5L10 -2"; stroke:"#ffc180"; thickness:2
+                }
             }
 
             // Compact title rail, with a bright edge on the selected branch.
@@ -183,11 +200,32 @@ Item {
                 path:"M106 1H196M277 1H295L309 15V24"
                 stroke:root.accent; thickness:root.active ? 3 : 1.55
             }
+            // A card owns its PID change for the full cue, including simultaneous rebuilds.
+            Item {
+                id: notice
+                objectName: "daemonNotice" + root.branch
+                x: 105; width: 205; height: 30
+                readonly property real since: root.relayState.since
+                visible: root.frame.fighting && !root.frame.portOpen && (root.lost || root.worker.replacement)
+                         && since >= 0 && since < .78
+                opacity: .75 + .25 * (1 - Timeline.span(since,.49,.78))
+                SwitchboardPath {
+                    path:"M0 0H190L205 15V30H0Z"; fill:root.accent; stroke:"transparent"
+                }
+                DeckText {
+                    anchors.centerIn: parent
+                    color: root.tone.base
+                    text: root.lost ? "PID " + root.worker.pid + " LOST" : "NEW PID " + root.worker.pid
+                    font.pixelSize: 19; font.letterSpacing: 1.1
+                }
+            }
             DeckText {
+                visible: !notice.visible
                 x:118; height:30; text:Art.ports[root.safeBranch].toUpperCase()
                 font.pixelSize:16; font.letterSpacing:1.45; color:root.accent
             }
             DeckText {
+                visible: !notice.visible
                 x:214; width:80; height:30; horizontalAlignment:Text.AlignRight
                 font.pixelSize:15; color:root.tone.dim
                 text:"PID "+root.worker.pid

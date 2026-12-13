@@ -230,6 +230,7 @@ def run_case(biometrics: bool, outcome: str) -> None:
 
 def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
                 generation: int) -> None:
+    previous = json.loads(retry_file.read_text()) if generation > 1 else None
     rejected = outcome.startswith("reject")
     socket_path = retry_file.with_name("greetd.sock")
     socket_path.unlink(missing_ok=True)
@@ -270,6 +271,7 @@ def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
                 status = json.loads(ipc_call("status").stdout)
             if (not status["inputReady"] or status["busy"] or status["phase"] != 0
                     or status["generation"] != generation or status["user"] != "beta"
+                    or status["repairs"] != generation - 1 or status["seed"] != previous["seed"]
                     or status["system"] != "hyprland" or retry_file.read_bytes()):
                 raise RuntimeError(f"fresh greeter did not restore sign-in: {status}")
         else:
@@ -343,7 +345,8 @@ def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
         if process.returncode != expected_exit:
             raise RuntimeError(f"QuickShell exited with {process.returncode}:\n{output}")
         if rejected and json.loads(retry_file.read_text()) != {
-            "user": "beta", "system": "hyprland", "generation": generation
+            "user": "beta", "system": "hyprland", "generation": generation,
+            "repairs": generation - 1, "seed": status["seed"]
         }:
             raise RuntimeError("unexpected state transferred between attempts")
         if not server.complete.wait(2):

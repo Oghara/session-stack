@@ -1,12 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "CrimsonDeck.js" as Art
+import "CrimsonTheme.js" as Theme
 
 Item {
     id: board
     required property var frame
     required property var layout
     required property bool animate
+    readonly property bool portrait: !!layout.portrait
     signal deploy()
     signal inspected()
     property int pinned: -1
@@ -36,21 +37,34 @@ Item {
     HoverHandler { id:pointer; blocking:false }
     Item {
         x:board.layout.margin
-        CrimsonRoutes {
-            layout:board.layout; frame:board.frame
-            animate:board.animate; watched:board.watched; inspecting:monitors.hop>=0
+        Loader {
+            sourceComponent: board.portrait ? vertical : horizontal
+        }
+        Component {
+            id: vertical
+            CrimsonPortraitRoutes {
+                layout: board.layout; frame: board.frame
+                animate: board.animate; watched: board.watched; inspecting: monitors.hop >= 0
+            }
+        }
+        Component {
+            id: horizontal
+            CrimsonRoutes {
+                layout:board.layout; frame:board.frame
+                animate:board.animate; watched:board.watched; inspecting:monitors.hop>=0
+            }
         }
         Item {
             id: field
             y:board.layout.boardY
             transform: Scale { yScale:board.layout.boardScale }
             Repeater {
-                model:6
+                model:board.portrait ? 0 : 6
                 SwitchboardPath {
                     required property int index
                     x:index%2 ? 1524+board.layout.margin : 76-board.layout.margin
                     y:166+175*Math.floor(index/2)
-                    path:"M-6 0H6M0 -6V6"; stroke:"#c7a6b0"; thickness:1.5
+                    path:"M-6 0H6M0 -6V6"; stroke:Theme.muted; thickness:1.5
                 }
             }
             Repeater {
@@ -62,6 +76,7 @@ Item {
                     objectName:"daemon"+index
                     branch:index; frame:board.frame; watched:board.watched
                     animate:board.animate
+                    scale: board.portrait ? 1.27 : 1
                     x:board.layout.cards[index]-(index===1?2:4)
                     y:board.layout.rows[index>>1]-21
                     pointerX:board.mouseX-x-width/2
@@ -72,6 +87,7 @@ Item {
             CrimsonBreaker {
                 objectName:"breaker"
                 frame:board.frame; animate:board.animate
+                scale: board.portrait ? 1.27 : 1
                 x:board.layout.cards[3]; y:board.layout.rows[1]
                 onDeploy:board.deploy()
             }
@@ -84,31 +100,17 @@ Item {
                 pointerX:board.mouseX-x; pointerY:board.mouseY-y
                 onPicked: branch => board.pin(branch)
             }
-            CrimsonSkull { frame:board.frame; animate:board.animate }
-            Repeater {
-                model:3
-                Item {
-                    id:notice
-                    required property int index
-                    readonly property var worker:board.frame.workers[index]
-                    readonly property real since:board.frame.links[index].since
-                    readonly property color ink:board.frame.links[index].color
-                    x:667; y:307
-                    visible:board.frame.fighting && !board.frame.portOpen && (worker.dead || worker.replacement)
-                            && since>=0 && since<.78
-                    opacity:Art.span(since,0,.07)*(1-Art.span(since,.49,.78))
-                    SwitchboardPath { path:"M0 8L8 0H266V36L258 44H0Z"; fill:"#110d14"; stroke:notice.ink; thickness:2 }
-                    DeckText {
-                        width:266; height:44; horizontalAlignment:Text.AlignHCenter; color:notice.ink
-                        text:Art.programNames[notice.index]+(notice.worker.dead?"  //  LOST":"  //  NEW PID "+notice.worker.pid)
-                        font.pixelSize:18; font.letterSpacing:1
-                    }
-                }
+            Loader {
+                active: board.frame.encore && !!board.frame.payoff
+                x: 800; y: 291
+                sourceComponent: CrimsonExtraction { frame: board.frame; animate: board.animate }
             }
+            CrimsonSkull { frame:board.frame; animate:board.animate }
         }
         CrimsonMonitors {
             id:monitors
             objectName:"monitors"
+            stackHeight: board.portrait ? board.layout.deck.height : 0
             x:board.layout.deck.x; y:board.layout.deck.y
             transform:Scale { xScale:board.layout.deck.sx; yScale:board.layout.deck.sy }
             frame:board.frame; watched:board.watched; animate:board.animate
@@ -120,8 +122,9 @@ Item {
     Item {
         id:alarm
         visible:board.frame.alarm || board.frame.tracing
-        x:board.width/2; y:76
-        readonly property color ink:board.frame.alarm ? "#ff7864" : "#ffb44b"
+        x:board.width/2 + (board.portrait ? 52 : 0); y:76
+        scale: board.portrait ? .83 : 1
+        readonly property color ink:board.frame.alarm ? Theme.danger : Theme.warning
         SwitchboardPath {
             path:"M-183 -11L-173 -21H183V11L173 21H-183Z"
             stroke:alarm.ink; fill:board.frame.alarm ? "#2e1a20" : "#241b17"; thickness:1.6
@@ -135,14 +138,14 @@ Item {
         DeckText {
             anchors.centerIn: parent; anchors.horizontalCenterOffset:18
             color:alarm.ink; text:board.frame.alarm?"SECURITY ALARM":"TRACE DETECTED"
-            font.family:"Chakra Petch"; font.pixelSize:23; font.letterSpacing:2.8
+            font.family:Theme.display; font.pixelSize:23; font.letterSpacing:2.8
         }
         Repeater {
             model:2
             Item {
                 id:side
                 required property int index
-                visible:board.frame.alarm
+                visible:board.frame.alarm && !board.portrait
                 opacity: .78
                 transform: Scale { xScale:side.index ? -1 : 1 }
                 SequentialAnimation on opacity {

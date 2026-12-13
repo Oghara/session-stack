@@ -6,7 +6,7 @@ handles lock authentication; greetd handles login and session launch.
 
 ![Lockscreen startup, failed attempt, ICEbreaker recovery and successful attempt](docs/images/lockscreen-demo.gif)
 
-[View a still image](docs/images/native-lock.png)
+[Landscape](docs/images/native-lock.png) · [Portrait](docs/images/portrait-trace.png)
 
 ## Compatibility
 
@@ -49,6 +49,11 @@ locally. Its three views share one connection.
 You can keep typing while inspecting the deck. Escape clears both the
 selection and the credential field. After a rejection, deploy ICEbreaker to
 watch the temporary connection come up and the regular route rebuild.
+Expand Route to see the last burned proxies. Each completed repair leaves a
+mark on the crew and changes how Black ICE attacks, from a single trace to
+an ambush, simultaneous containment and finally an elite rotating attack.
+The crew can earn six new endings alongside the five original ones.
+These effects have no influence on authentication or the retry policy.
 
 For a usable lockscreen, follow [lockscreen setup](docs/lockscreen.md), then run:
 
@@ -85,7 +90,9 @@ The full package adds a user picker, manual username entry, session selection,
 and greetd session launch. Its installation and ReGreet rollback instructions
 are in `docs/login.md`. Login activation is explicit and separate from lock setup.
 
-Typing wakes the screen and enters your first character. All monitors share the
+Typing wakes the screen and enters your first character. Press Enter during
+wake to submit once the prompt opens. Editing the draft or pressing Escape
+cancels the queued submission. All monitors share the
 same input, which clears when idle. Both modes support portrait layouts, reduced
 motion and the switchboard animation.
 Additional authentication prompts stay in the existing PAM conversation.

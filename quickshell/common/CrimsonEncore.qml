@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "CrimsonTheme.js" as Theme
+import "Timeline.js" as Timeline
 import "CrimsonDeck.js" as Art
 
 // Decorations never handle input or delay the session handoff.
@@ -9,10 +11,9 @@ Item {
     required property bool animate
     anchors.fill: parent
     readonly property real t: frame.t
-    readonly property bool glitch: animate && frame.incident==="glitch"
-    readonly property bool takeover: animate && frame.encore && frame.finale==="header"
-    readonly property bool farewell: animate && frame.encore && frame.finale==="farewell"
-    visible: glitch || takeover || farewell
+    readonly property bool glitch: animate && (frame.incident==="glitch" || frame.encore && frame.payoff==="spoof")
+    readonly property bool takeover: animate && frame.encore && (frame.finale==="header" || frame.payoff==="hijack")
+    visible: glitch || takeover
 
     Item {
         visible:fx.glitch
@@ -27,53 +28,26 @@ Item {
                 required property int index
                 x:10+index*61+15*Math.sin(28*fx.frame.phase+index)
                 y:7+index*16; width:103; height:index===1?4:2
-                color:index===1?"#140e15":"#73d9ff"
+                color:index===1?"#140e15":Theme.ink
             }
         }
     }
 
     Item {
         visible:fx.takeover
-        x:fx.width/2; y:79
-        opacity:Art.span(fx.t,7.35,7.51)*(1-Art.span(fx.t,8.51,8.79))
-        scale:.88+.12*opacity
+        x:fx.width/2 + (fx.width<1250 ? 52 : 0); y:79
+        opacity:Art.span(fx.t,Timeline.relayBreached,7.51)*(1-Art.span(fx.t,8.51,8.79))
+        scale:(.88+.12*opacity)*(fx.width<1250 ? .8 : 1)
         SwitchboardPath {
             path:"M-205 -19l12 -12H205V19l-12 12H-205Z"
-            fill:"#08111d"; stroke:"#73d9ff"; thickness:2
+            fill:Theme.terminal.base; stroke:Theme.ink; thickness:2
         }
         CrimsonSprite {
             x:-182; y:-27+3*Math.sin(fx.t*12); width:56; branch:1; ink:Art.branchInk(1)
         }
         DeckText {
-            x:-98; y:-26; text:"GHOST OS"; font.family:"Silkscreen"; font.pixelSize:28; color:"#73d9ff"
+            x:-98; y:-26; text:"GHOST OS"; font.family:Theme.pixel; font.pixelSize:28; color:Theme.ink
         }
-        DeckText { x:-94; y:7; text:"AUTHORIZED GHOSTS ONLY"; font.pixelSize:16; font.letterSpacing:2 }
-    }
-
-    Item {
-        visible:fx.farewell
-        anchors.fill:parent
-        readonly property real fold:Art.span(fx.t,8.43,8.69)
-        readonly property real pinch:Art.span(fx.t,8.67,8.79)
-        Item {
-            x:fx.width*.5; y:fx.height*.5
-            rotation:-9
-            opacity:Art.span(fx.t,7.78,8.08)*(1-Art.span(fx.t,8.49,8.66))
-            scale:.75+.25*opacity
-            SwitchboardPath {
-                path:"M-148 -44H161L140 41H-163Z"; stroke:"transparent"; fill:"#08111d"
-            }
-            DeckText {
-                anchors.centerIn:parent; text:"SEE YA!"; color:"#73d9ff"
-                font.family:"Permanent Marker"; font.pixelSize:65
-            }
-            SwitchboardPath { path:"M-128 36L124 28M34 40L140 30"; stroke:"#73d9ff"; thickness:5 }
-        }
-        Rectangle { width:parent.width; height:parent.height*.5*parent.fold; color:"#050508" }
-        Rectangle { width:parent.width; height:parent.height*.5*parent.fold; anchors.bottom:parent.bottom; color:"#050508" }
-        Rectangle {
-            anchors.centerIn:parent; color:"#d0f7ff"; height:3
-            width:parent.width*(1-parent.pinch); opacity:parent.fold*(1-parent.pinch)
-        }
+        DeckText { x:-94; y:7; text:fx.frame.payoff==="hijack" ? "TRACE REDIRECTED" : "AUTHORIZED GHOSTS ONLY"; font.pixelSize:16; font.letterSpacing:2 }
     }
 }

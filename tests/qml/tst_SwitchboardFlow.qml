@@ -76,4 +76,58 @@ TestCase {
         verify(pinch.erase > 0 && pinch.erase < 1);
         compare(dot.erase, 1); verify(dot.afterglow > 0 && dot.afterglow < 1);
     }
+
+    function test_abortAndExtraPromptDoNotEscalate() {
+        flow.wake()
+        flow.advance(3)
+        flow.beginAttempt()
+        flow.advance(3)
+        flow.awaitResponse()
+        compare(flow.generation, 2)
+        compare(flow.visual.repairs, 0)
+        compare(flow.visual.tier, 1)
+        compare(flow.visual.history.length, 0)
+        flow.resolve(false)
+        flow.advance(10)
+        verify(flow.inject())
+        flow.advance(10)
+        compare(flow.visual.repairs, 1)
+        compare(flow.visual.repairAge, 0)
+        compare(flow.visual.tier, 2)
+        compare(flow.visual.history.map(h => h.id), ['P04','P05','P06'])
+        const seed = flow.visualSeed
+        verify(flow.sleep())
+        flow.wake()
+        flow.advance(3)
+        compare(flow.visualSeed, seed)
+        compare(flow.visual.repairAge, -1)
+        flow.beginAttempt()
+        flow.advance(3)
+        flow.sleepPending = true
+        compare(flow.visual.tier, 2)
+        compare(flow.visual.history.map(h => h.id), ['P04','P05','P06'])
+        compare(completion.count, 0)
+    }
+
+    function test_sharedPlaybackKeepsOriginalDurations() {
+        flow.wake()
+        flow.visualSeed = 0
+        compare(flow.endpoint, 2.8)
+        flow.advance(3)
+        flow.beginAttempt()
+        flow.advance(10)
+        compare(flow.sceneTime, 4.9)
+        const waiting = flow.visual
+        flow.accepted = true
+        compare(flow.visual, waiting)
+        compare(flow.endpoint, 8.8)
+        flow.advance(.31)
+        compare(flow.visual.event.type, 'jam')
+        compare(flow.visual.target, -1)
+        flow.advance(3.5)
+        compare(completion.count, 0)
+        flow.advance(1)
+        compare(flow.visual.held, true)
+        compare(completion.count, 1)
+    }
 }

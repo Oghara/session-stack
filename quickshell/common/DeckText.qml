@@ -1,8 +1,9 @@
 import QtQuick
+import "CrimsonTheme.js" as Theme
 
 Text {
-    color: "#e1f4ff"
-    font.family: "Share Tech Mono"
+    color: Theme.terminal.text
+    font.family: Theme.mono
     font.pixelSize: 17
     textFormat: Text.PlainText
     renderType: Text.CurveRendering

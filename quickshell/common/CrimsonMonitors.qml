@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "CrimsonTheme.js" as Theme
 import "CrimsonDeck.js" as Art
 
 Item {
@@ -9,7 +10,11 @@ Item {
     required property bool animate
     signal picked(int branch)
     signal inspected()
-    width: 1440; height: 158
+    property real stackHeight: 0
+    readonly property bool stacked: stackHeight > 0
+    readonly property real step: (stackHeight - 69) / 3
+    width: stacked ? 902 : 1440
+    height: stacked ? stackHeight : 158
     property int expanded: -1
     property int hovered: -1
     property int overBot: -1
@@ -38,19 +43,19 @@ Item {
         onClicked:deck.inspectProxy(slot)
     }
     readonly property var links: frame.links
-    readonly property color ink: "#73d9ff"
-    readonly property color danger: "#ff7864"
-    readonly property color dim: "#93afc5"
-    readonly property color rule: "#355168"
-    readonly property color base: "#08111d"
-    readonly property color shade: "#101f30"
+    readonly property color ink: Theme.ink
+    readonly property color danger: Theme.danger
+    readonly property color dim: Theme.terminal.dim
+    readonly property color rule: Theme.terminal.rule
+    readonly property color base: Theme.terminal.base
+    readonly property color shade: Theme.terminal.shade
     readonly property bool chasing: routeState.traced
     readonly property string info: selected && watched<0 ?
         selected.id+"  "+selected.name+"  /  "+selected.status+(selected.live?"   "+selected.ms+" ms":"")
         : bot>=0 && Math.floor(bot/32)===active ?
         Art.botName(active,bot%32)+"  /  "+Art.botState(links[active].bots,active,bot%32).toUpperCase()+"  /  "+Art.programNames[active]
         : watched>=0 ? Art.watchText(frame,active,links[active])
-        : expanded>=0 ? "CLICK HEADER TO COLLAPSE" : frame.state===2 ? "CLICK A HEADER TO EXPAND" : frame.held ? "SESSION OPEN" : "ICE LEVEL  "+frame.level
+        : expanded>=0 ? "CLICK HEADER TO COLLAPSE" : frame.state===2 ? "CLICK A HEADER TO EXPAND" : frame.held ? "SESSION OPEN" : "ICE "+frame.tier+"  /  "+frame.tactic.toUpperCase()
     function reset(){
         pinnedHop=-1; overHop=-1; expanded=-1; hovered=-1; overBot=-1; pinnedBot=-1; pane=-1
     }
@@ -58,6 +63,8 @@ Item {
         pinnedBot=cell>=0 && pinnedBot!==cell ? cell : -1;
         picked(index)
     }
+    readonly property string history: frame.history && frame.history.length
+        ? "BURNED  /  " + frame.history.map(h => h.id + " " + h.name).join("  ·  ") : ""
     function header(i){
         if(i===0)return frame.held ? "RELEASED" : routeState.sealed ? "ISOLATED" : frame.hops+" / 3 HOPS"
         if(i===1)return frame.probe>=0 ? "HOST SCAN" : frame.fighting ? "ICE "+Math.round(frame.iceIntegrity*100)+"%" : frame.state===1 ? "LINKING" : "ICE DORMANT"
@@ -86,13 +93,24 @@ Item {
                 Art.span(deck.frame.t,Art.paneStart(index),Art.paneStart(index)+.51) : 1
             readonly property color accent: index===1 && deck.frame.fighting ?
                 deck.frame.iceIntegrity>0 ? deck.danger : deck.ink : deck.dim
+            // The struck terminal briefly picks up the color of the event.
+            readonly property string cue: deck.frame.event.type
+            readonly property bool pulse: deck.animate && (index === 0 ? ["lost","restore","hop"] :
+                index === 1 ? ["trace","jam","rejected","open"] : ["flood","reload"]).includes(cue)
+            readonly property real flash: pulse ? 1-Art.span(deck.frame.t-deck.frame.event.time,0,.42) : 0
             z: big ? 3 : 1
-            x: big ? 0 : Art.paneX[index]
-            width: big ? 1440 : 54+(normalWidth-54)*Art.span(open,0,.78)
+            x: deck.stacked || big ? 0 : Art.paneX[index]
+            y: deck.stacked && !big ? index * deck.step : 0
+            transform: Scale {
+                xScale: deck.stacked ? deck.width / pane.normalWidth : 1
+                yScale: deck.stacked ? (pane.big ? 1.8 : (deck.step - 10) / 125) : 1
+            }
+            Behavior on y { enabled:deck.animate && deck.expanded >= 0; NumberAnimation { duration:260; easing.type:Easing.OutCubic } }
+            width: big && !deck.stacked ? 1440 : 54+(normalWidth-54)*Art.span(open,0,.78)
             height: 27+98*Art.span(open,.19,.92)
-            Behavior on x { enabled:deck.animate; NumberAnimation { duration:260; easing.type:Easing.OutCubic } }
+            Behavior on x { enabled:deck.animate && !deck.stacked; NumberAnimation { duration:260; easing.type:Easing.OutCubic } }
             Behavior on width { enabled:deck.animate && deck.frame.state!==1; NumberAnimation { duration:260; easing.type:Easing.OutCubic } }
-            opacity: deck.expanded<0 || big ? 1 : 0
+            visible: deck.expanded<0 || big
             enabled: deck.expanded<0 || big
             clip: true
             color:deck.base; border.width:1.5; border.color: big || title.containsMouse ? deck.ink : deck.rule
@@ -111,6 +129,10 @@ Item {
                     anchors.right:parent.right; anchors.rightMargin:46; height:26
                     text:deck.header(pane.index); color:pane.accent
                 }
+                DeckText {
+                    visible: pane.index === 0 && pane.big && !deck.stacked
+                    x: 470; width: 680; height: 26; color: deck.danger; text: deck.history
+                }
                 Rectangle {
                     visible:pane.index===1 && deck.frame.fighting
                     x:parent.width-240; y:10; height:6; width:105; color:deck.rule
@@ -128,26 +150,37 @@ Item {
                     }
                 }
             }
+            Rectangle {
+                anchors.fill: parent
+                color: ["lost","trace","rejected"].includes(pane.cue) ? deck.danger : deck.ink
+                opacity: .16 * pane.flash
+                z: 2
+            }
             Loader {
                 width:pane.normalWidth; height:125
                 sourceComponent: [route,login,swarm][pane.index]
                 opacity:Art.span(pane.open,.8,1)
             }
             Loader {
-                active:pane.big
+                active:pane.big && !deck.stacked
                 x:pane.normalWidth+18; y:30; width:1420-x; height:92
                 sourceComponent: details
             }
         }
     }
 
+    Loader {
+        active: deck.stacked && deck.expanded >= 0
+        y: 234; width: deck.width; height: 192
+        sourceComponent: details
+    }
     Component {
         id:route
         Item {
             id: chain
             readonly property bool down:deck.routeState.sealed || deck.frame.held
             readonly property real spacing:316/(deck.frame.hops+1)
-            readonly property color ink: down ? deck.rule : deck.hop>=0 ? "#e1f4ff" : deck.ink
+            readonly property color ink: down ? deck.rule : deck.hop>=0 ? Theme.terminal.text : deck.ink
             readonly property real last: 74+deck.frame.hops*spacing
             // A single packet crosses the entire surviving chain. ICE starts
             // at MT on each trace beat and stops at the current exit.
@@ -168,7 +201,7 @@ Item {
                 opacity:deck.chasing ? 1 : Math.min(1,phase*12,(1-phase)*12)
                 SwitchboardPath {
                     path:deck.chasing?"M12 -5L5 0L12 5M3 -5L-4 0L3 5":"M-7 -5L0 0L-7 5"
-                    stroke:deck.chasing ? deck.danger : "#e1f4ff"; thickness:2.6
+                    stroke:deck.chasing ? deck.danger : Theme.terminal.text; thickness:2.6
                 }
             }
             SwitchboardPath {
@@ -177,8 +210,8 @@ Item {
                 DeckText { x:10; height:32; text:"DECK"; font.pixelSize:16 }
             }
             SwitchboardPath {
-                x:400; y:45; path:"M0 6L6 0H56V26L50 32H0Z"; fill:deck.shade; stroke:"#ff5360"
-                DeckText { x:19; height:32; text:"MT"; color:"#ff5360" }
+                x:400; y:45; path:"M0 6L6 0H56V26L50 32H0Z"; fill:deck.shade; stroke:Theme.host
+                DeckText { x:19; height:32; text:"MT"; color:Theme.host }
             }
             Repeater {
                 model:3
@@ -188,7 +221,7 @@ Item {
                     readonly property var node:deck.routeState.hops[index]
                     readonly property bool selected:deck.hop===index
                     readonly property color pen:node.burned ? deck.danger : node.targeted || node.status==="DELAYED" ?
-                        "#ffb44b" : node.live ? deck.ink : deck.dim
+                        Theme.warning : node.live ? deck.ink : deck.dim
                     x:node.live ? 74+chain.spacing*(index+1) : 153+79*index
                     y:61
                     Behavior on x { enabled:deck.animate; NumberAnimation { duration:260; easing.type:Easing.OutCubic } }
@@ -216,14 +249,14 @@ Item {
                     SwitchboardPath {
                         visible:proxy.selected || proxy.node.targeted
                         path:"M-37 -6v-10h8M29 -16h8v10M-37 6v10h8M29 16h8v-10"
-                        stroke:proxy.node.targeted ? deck.danger : "#e1f4ff"; thickness:2
+                        stroke:proxy.node.targeted ? deck.danger : Theme.terminal.text; thickness:2
                     }
                     ProxyHit { x:-39; y:-30; width:78; height:60; slot:proxy.index }
                 }
             }
             DeckText {
                 x:12; y:93; height:29; width:306; text:"> "+Art.headline(deck.frame)
-                color:deck.chasing ? deck.danger : "#e1f4ff"
+                color:deck.chasing ? deck.danger : Theme.terminal.text
             }
             DeckText {
                 width:138; x:315; y:93; height:29; horizontalAlignment:Text.AlignRight
@@ -284,13 +317,13 @@ Item {
                             x:39+10.5*(index%16)+4*Math.floor((index%16)/4)
                             y:4+12*Math.floor(index/16); width:8; height:8
                             color:status==="online" ? deck.ink : status==="busted" ? "transparent" : deck.rule
-                            border.color:"#ffe9df"; border.width:deck.bot===pool.index*32+index ? 2 : 0
+                            border.color:Theme.paper; border.width:deck.bot===pool.index*32+index ? 2 : 0
                             SwitchboardPath { visible:bot.status==="busted"; path:"M0 0L8 8M0 8L8 0"; stroke:deck.danger; thickness:2 }
                         }
                     }
                     DeckText {
                         x:217; width:59; height:29; horizontalAlignment:Text.AlignRight
-                        text:Art.poolCount(pool.link); font.pixelSize:16; color:pool.link.lost ? deck.danger : "#e1f4ff"
+                        text:Art.poolCount(pool.link); font.pixelSize:16; color:pool.link.lost ? deck.danger : Theme.terminal.text
                     }
                     RowHit {
                         anchors.fill:parent; branch:pool.index; monitor:2
@@ -322,7 +355,8 @@ Item {
                     readonly property var link:deck.links[index]
                     readonly property var worker:deck.frame.workers[index]
                     readonly property color pen:routeRow ? (proxy.burned ? deck.danger : deck.ink) : link.color
-                    x:13; y:index*31; width:parent.width-13; height:29
+                    x:13; y:index*(deck.stacked ? 61 : 31); width:parent.width-13
+                    height: deck.stacked ? 61 : 29
                     color:(routeRow ? deck.hop===index : deck.watched===index) ? Qt.alpha(pen,.13) : "transparent"
                     DeckText {
                         x:12; height:29; color:record.pen
@@ -335,7 +369,8 @@ Item {
                             record.link.bots.live+" LIVE    "+record.link.bots.busted+" LOST    "+(32-record.link.bots.busted-record.link.bots.live)+" IDLE"
                     }
                     DeckText {
-                        x:525; width:parent.width-536; height:29
+                        x:deck.stacked ? 12 : 525; y:deck.stacked ? 29 : 0
+                        width: parent.width - x - 8; height:29
                         text:record.routeRow ? !record.proxy.live ? (record.proxy.burned ? "REMOVED FROM ROUTE" : "NO CARRIER") :
                             (record.index===0 ? "DECK" : deck.routeState.hops[record.index-1].name)+"  →  "+record.proxy.name+
                             "  →  "+(record.index===deck.frame.hops-1?"MILITECH":deck.routeState.hops[record.index+1].name) :
@@ -349,19 +384,30 @@ Item {
         }
     }
     Rectangle {
-        y:130; width:1440; height:28; color:deck.shade
+        y:deck.stacked ? deck.height - 65 : 130
+        width:deck.width; height:deck.stacked ? 65 : 28; color:deck.shade
         opacity:deck.frame.state===1 ? Art.span(deck.frame.t,.86,1.18) : 1
+        DeckText {
+            visible: deck.stacked && deck.expanded === 0
+            x: 12; y: -34; height: 30; color: deck.danger; text: deck.history
+        }
+        DeckText {
+            visible: deck.stacked
+            x: 540; y: 32; width: 350; height: 28; horizontalAlignment: Text.AlignRight
+            color: deck.frame.alarm ? deck.danger : deck.dim
+            text: "ICE  " + deck.frame.tier + "   /   " + deck.frame.tactic.toUpperCase()
+        }
         SwitchboardPath { path:"M0 0H182l14 14-14 14H0Z"; fill:deck.ink; stroke:"transparent" }
         DeckText { x:15; height:28; text:"runner@node03"; color:deck.base; font.pixelSize:18 }
         DeckText { x:214; height:28; text:"["+deck.frame.sec.toFixed(2).padStart(5,"0")+"]"; color:deck.dim }
-        DeckText { x:310; height:28; width:520; text:Art.eventText(deck.frame); font.pixelSize:18 }
-        DeckText { x:835; width:397; height:28; horizontalAlignment:Text.AlignRight; text:deck.info; color:deck.watched<0 ? deck.hop>=0 ? deck.ink : deck.dim : deck.links[deck.active].color }
+        DeckText { x:deck.stacked ? 12 : 310; y:deck.stacked ? 32 : 0; height:28; width:520; text:Art.eventText(deck.frame); font.pixelSize:18 }
+        DeckText { x:deck.stacked ? 310 : 835; width:397; height:28; horizontalAlignment:Text.AlignRight; text:deck.info; color:deck.watched<0 ? deck.hop>=0 ? deck.ink : deck.dim : deck.links[deck.active].color }
         SwitchboardPath {
-            x:1254; path:"M12 0H186V28H12L0 14Z"; fill:deck.frame.denied ? deck.base : deck.chasing ? deck.danger : deck.ink; stroke:deck.ink
+            x:deck.width-186; path:"M12 0H186V28H12L0 14Z"; fill:deck.frame.denied ? deck.base : deck.chasing ? deck.danger : deck.ink; stroke:deck.ink
             DeckText {
                 x:12; width:174; height:28; horizontalAlignment:Text.AlignHCenter; color:deck.frame.denied ? deck.ink : deck.base
                 text:deck.frame.denied ? "PATCH ARMED" : deck.routeState.sealed ? "ISOLATED" : deck.frame.recovering ? "REBUILD" : deck.frame.held ? "CLEAR" :
-                    deck.chasing ? "TRACE" : deck.frame.accepted ? "PUSH" : deck.frame.probe>=0 ? "PROBE" : deck.frame.hops===3 ? "MASKED" : "LINKING"
+                    deck.chasing ? "TRACE" : deck.frame.accepted && deck.frame.turned ? "PUSH" : deck.frame.probe>=0 ? "PROBE" : deck.frame.hops===3 ? "MASKED" : "LINKING"
                 font.letterSpacing:1.4
             }
         }

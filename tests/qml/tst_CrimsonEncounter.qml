@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../quickshell/common/Timeline.js" as T
 import "../../quickshell/common/SwitchboardModel.js" as Model
 import "../../quickshell/common/CrimsonDeck.js" as Art
 
@@ -131,5 +132,119 @@ TestCase {
         for (const name of ["laugh","header","bite","crew","farewell"])
             verify(endings.includes(name));
         compare(endings.filter(e=>e==="farewell").length,1);
+    }
+
+    function test_outcomesShareEveryCueBeforeReveal() {
+        for (let generation=1; generation<=4; ++generation) {
+            for (const t of [0, T.credentialReady, T.traceStarted, T.firstProxyLost,
+                             T.authPending, T.authResult-.001]) {
+                const failed = scene(t, 11, false, false, generation, 4)
+                const accepted = scene(t, 11, true, false, generation, 4)
+                compare(accepted, failed)
+                compare(Art.eventText(accepted), Art.eventText(failed))
+                compare(Art.channelState(accepted, 0, false, true, false),
+                        Art.channelState(failed, 0, false, true, false))
+            }
+        }
+        const success = scene(T.authResult, 0, true)
+        const failure = scene(T.authResult, 0)
+        compare(success.event.type, 'jam')
+        compare(failure.event.type, 'rejected')
+        compare(success.sec, failure.sec)
+    }
+
+    function test_escalationAndDirectSeeking() {
+        for (let seed=0; seed<60; ++seed) {
+            const first = scene(3.9, seed)
+            const second = scene(3.9, seed, false, false, 2)
+            compare(first.tactic, 'trace')
+            compare(second.tactic, 'ambush')
+            compare(second.target, first.jammer)
+            const third = scene(3.9, seed, false, false, 3)
+            compare(third.tactic, 'containment')
+            compare(third.workers.filter(w => w.attacked).length, 2)
+            const elite = scene(4.5, seed, false, false, 4)
+            compare(elite.tactic, 'elite')
+            compare(elite.workers.filter(w => w.attacked).length, 3)
+            compare(elite, scene(4.5, seed, false, false, 4))
+            for (const f of [first, second, third, elite]) {
+                compare(f.damageOrder.slice().sort(), [0,1,2])
+                verify(f.outer !== f.jammer)
+                verify(f.target < 0 || f.workers[f.target].running)
+                verify(f.assist < 0 || f.workers[f.assist].running)
+                verify(f.assist < 0 || f.assist !== f.target)
+            }
+        }
+    }
+
+    function test_recoveryHistoryAndConditionalFinales() {
+        const retry = scene(T.credentialReady, 0, false, false, 2)
+        compare(retry.history.map(h => h.id), ['P01','P02','P03'])
+        compare(retry.route.hops.map(h => h.id), ['P04','P05','P06'])
+        compare(retry.repairs, 1)
+        const variants = [[0,1,'clean'], [0,2,'rescue'], [0,3,'shatter'],
+                          [3,1,'swarm'], [4,1,'spoof'], [5,1,'hijack']]
+        for (const [seed, generation, ending] of variants) {
+            const win = scene(T.relayBreached, seed, true, false, generation)
+            compare(win.payoff, ending)
+            verify(win.encore)
+            compare(scene(T.relayBreached, seed, false, false, generation).payoff, '')
+        }
+        // Classic endings still play even when the new payoffs take priority.
+        for (const [seed, name] of [[8,'laugh'], [13,'bite'], [15,'header'], [17,'crew'], [19,'farewell']]) {
+            const classic = scene(T.relayBreached, seed, true)
+            compare(classic.payoff, '')
+            compare(classic.finale, name)
+        }
+    }
+
+    function test_lossEventsAndMatchingRecovery() {
+        for (let generation=1; generation<=5; ++generation) {
+            for (let seed=0; seed<6; ++seed) {
+                for (const t of [T.firstProxyLost,T.secondProxyLost,T.lastProxyLost]) {
+                    const f = scene(t, seed, false, false, generation)
+                    compare(f.event.type, 'lost')
+                    verify(f.workers[f.event.actor].dead)
+                    compare(f.workers.filter(w => !w.dead).length, f.hops)
+                    compare(f.links[f.event.actor].since, 0)
+                }
+                const reloaded = scene(T.recoveryComplete, seed, false, true, generation)
+                const ready = scene(T.credentialReady, seed, false, false, generation+1)
+                fuzzyCompare(reloaded.sec, ready.sec, .001)
+                compare(reloaded.route.hops, ready.route.hops)
+                compare(reloaded.workers.map(w => w.pid), ready.workers.map(w => w.pid))
+                verify(!reloaded.accepted && !ready.accepted)
+            }
+        }
+    }
+
+    function test_repairLineThenAmbientScans() {
+        const ready = Model.frame(T.credentialReady, "failure", false, 2)
+        const restored = Art.decorate(ready, 2, 0, 3.5, 3.5)
+        compare(restored.incident, "")
+        verify(Art.eventText(restored).startsWith("Wraith /"))
+        const active = Art.decorate(ready, 2, 0, 6.5, 3.5)
+        compare(active.incident, "sweep")
+        verify(Art.eventText(active).includes("scan"))
+    }
+
+    function test_channelTracksStoryEvents() {
+        for (const t of [3.2, 4.05, 5.2, 5.8, 6.15, 6.55, 7.3, 7.35, 8.8]) {
+            for (const success of [false,true]) {
+                const f = scene(t, 3, success)
+                const cue = Art.channelState(f, 0, false, false, false)
+                verify(cue.text.length > 0 && !cue.text.includes("undefined"))
+                verify(cue.note.length > 0 && !cue.note.includes("undefined"))
+                verify(!Art.eventText(f).includes("undefined"))
+                if (f.event.type === "restore") {
+                    verify(cue.note.includes("Reloading"))
+                    compare(f.tasks[f.event.actor].label, "RELOADING")
+                }
+                if (f.event.type === "lost") {
+                    verify(f.workers[f.event.actor].dead)
+                    verify(f.route.sealed || Art.eventText(f).includes(Art.programNames[f.event.actor]))
+                }
+            }
+        }
     }
 }

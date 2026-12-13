@@ -1,7 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "CrimsonTheme.js" as Theme
+import "Timeline.js" as Timeline
 import "CrimsonDeck.js" as Art
-import "SwitchboardModel.js" as Model
 
 Item {
     id: access
@@ -51,15 +52,15 @@ Item {
     readonly property bool ready: frame.state === 2
     readonly property bool sealed: frame.denied
     readonly property color tone: copy.paint
-    readonly property real remaining: frame.state === 1 ? 2.8-frame.t : frame.recovering ? 13.2-frame.t : 1
-    readonly property real erase: animate ? Model.span(-remaining,-.42,-.22) : 0
-    readonly property real show: animate ? Model.span(-remaining,-.22,0) : 0
+    readonly property real remaining: frame.state === 1 ? Timeline.credentialReady-frame.t : frame.recovering ? Timeline.recoveryComplete-frame.t : 1
+    readonly property real erase: animate ? Timeline.span(-remaining,-.42,-.22) : 0
+    readonly property real show: animate ? Timeline.span(-remaining,-.22,0) : 0
     readonly property string status: method === 1 ? faceStatus : method === 2 ? fingerprintStatus : passwordStatus
     width: 902; height: 150
 
     component Label: Text {
         renderType: Text.CurveRendering
-        font.family: "Share Tech Mono"; font.pixelSize: 17; color: "#c7a6b0"
+        font.family: Theme.mono; font.pixelSize: 17; color: Theme.muted
         textFormat: Text.PlainText
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -72,13 +73,13 @@ Item {
         x: 28; y: 3; width: access.login && access.ready ? 230 : 545; height: 40
         text: access.show>0 ? (access.login ? "Sign in" : "Unlock session") : access.copy.title
         opacity: 1-access.erase+access.show
-        font.family: "Chakra Petch"; font.pixelSize: 27; color: "#ffe9df"
+        font.family: Theme.display; font.pixelSize: 27; color: Theme.paper
         fontSizeMode: Text.Fit; minimumPixelSize: 16
     }
     Label {
         visible: !(access.ready && access.login)
         x: 533; width: 340; height: 40; y: 4; horizontalAlignment: Text.AlignRight
-        color: access.ready ? "#c7a6b0" : access.tone
+        color: access.ready ? Theme.muted : access.tone
         opacity: 1-access.erase
         text: access.ready ? access.userLabel.toUpperCase()+"   /   NODE 03" : access.copy.label
         font.pixelSize: 16; font.letterSpacing: 1
@@ -86,13 +87,13 @@ Item {
     Rectangle {
         id: field
         x: 28; y: 48; width: 846; height: 57
-        color: "#110d14"; border.width: 2; border.color: access.tone
+        color: Theme.background; border.width: 2; border.color: access.tone
         SwitchboardPath {
             path: "M0 0H157L173 28L157 57H0Z"
             stroke: "transparent"; fill: access.tone
         }
         Label {
-            x: 0; width: 157; height: 57; color: "#110d14"
+            x: 0; width: 157; height: 57; color: Theme.background
             font.pixelSize: 19; horizontalAlignment: Text.AlignHCenter
             text: access.copy.prefix+(access.copy.owned ? " $" : " >")
         }
@@ -104,7 +105,7 @@ Item {
                 anchors.left: parent.left; anchors.right: parent.right
                 anchors.leftMargin: 8; anchors.rightMargin: 4; clip: true
                 anchors.verticalCenter: parent.verticalCenter
-                color: '#ffe9df'; font.family: 'DejaVu Sans Mono'; font.pixelSize: 22
+                color: Theme.paper; font.family: 'DejaVu Sans Mono'; font.pixelSize: 22
                 echoMode: access.responseSecret ? TextInput.Password : TextInput.Normal
                 passwordCharacter: '●'
                 selectByMouse: false
@@ -129,7 +130,7 @@ Item {
         Label {
             x: 197; height: 57; width: access.sealed ? 335 : 625
             visible: !access.ready || access.method !== 0 || !access.methods.includes(0)
-            color: access.sealed || access.ready ? "#ffe9df" : access.tone
+            color: access.sealed || access.ready ? Theme.paper : access.tone
             font.pixelSize: 22; fontSizeMode: Text.Fit; minimumPixelSize: 15
             text: access.show>0 ? "Enter password" : access.copy.text.slice(0,Math.round(access.copy.text.length*(1-access.erase)))
             opacity: access.show>0 ? access.show : 1
@@ -141,12 +142,12 @@ Item {
         }
         Rectangle {
             anchors.right: parent.right; width: access.sealed ? 291 : 144; height: 57
-            color: access.sealed ? "#73d9ff" : access.tone
+            color: access.sealed ? Theme.ink : access.tone
             visible: access.ready || access.sealed || access.show>0
             opacity: access.ready || access.sealed ? 1 : access.show
             Label {
-                anchors.centerIn: parent; color: "#110d14"
-                font.family: access.sealed || access.method!==0 ? "Chakra Petch" : "sans-serif"
+                anchors.centerIn: parent; color: Theme.background
+                font.family: access.sealed || access.method!==0 ? Theme.display : "sans-serif"
                 font.pixelSize: access.sealed || access.method!==0 ? 21 : 36
                 text: access.sealed ? "Deploy ICEbreaker  ↵" : access.method===0 ? "→" : "SCAN"
             }
@@ -194,12 +195,12 @@ Item {
                 Rectangle {
                     x: 4; y: 14; width: 11; height: 11
                     color: access.method === methodButton.modelData ? access.tone : "transparent"
-                    border.color: access.method === methodButton.modelData ? access.tone : "#c7a6b0"
+                    border.color: access.method === methodButton.modelData ? access.tone : Theme.muted
                 }
                 Label {
                     x: 25; height: parent.height; font.pixelSize: 16; font.letterSpacing: .9
                     text: ["PASSWORD","FACE","FINGERPRINT"][methodButton.modelData]
-                    color: access.method===methodButton.modelData ? access.tone : "#c7a6b0"
+                    color: access.method===methodButton.modelData ? access.tone : Theme.muted
                 }
                 MouseArea {
                     anchors.fill: parent; cursorShape: Qt.PointingHandCursor

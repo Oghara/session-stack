@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "CrimsonTheme.js" as Theme
 
 Item {
     id: frame
@@ -9,11 +10,11 @@ Item {
     property bool granted: false
     property bool showClock: true
     signal back()
-    readonly property color red: granted ? '#73d9ff' : '#ff5360'
-    readonly property color ink: '#73d9ff'
-    readonly property color beige: '#ffe9df'
-    readonly property color muted: '#c7a6b0'
-    readonly property color edge: '#52303c'
+    readonly property color red: granted ? Theme.ink : Theme.host
+    readonly property color ink: Theme.ink
+    readonly property color beige: Theme.paper
+    readonly property color muted: Theme.muted
+    readonly property color edge: Theme.edge
     property date now: new Date()
     FontLoader { source: "chakrapetch.woff2" }
     FontLoader { source: "sharetechmono.woff2" }
@@ -29,7 +30,7 @@ Item {
         gradient: Gradient {
             GradientStop { position: 0; color: "#140e15" }
             GradientStop { position: .42; color: "#1d1018" }
-            GradientStop { position: 1; color: "#110d14" }
+            GradientStop { position: 1; color: Theme.background }
         }
     }
     SwitchboardPath {
@@ -54,29 +55,29 @@ Item {
     Text {
         renderType: Text.CurveRendering
         x: 158; y: 43; width: 249; height: 59
-        font.family: "Chakra Petch"; font.pixelSize: 45; font.letterSpacing: 1.9
+        font.family: Theme.display; font.pixelSize: 45; font.letterSpacing: 1.9
         verticalAlignment: Text.AlignVCenter
         text: "MILITECH"; color: frame.red
     }
     Text {
         renderType: Text.CurveRendering
-        x: 161; y: 96; font.family: "Share Tech Mono"; font.pixelSize: 12; font.letterSpacing: 2.45
+        x: 161; y: 96; font.family: Theme.mono; font.pixelSize: 12; font.letterSpacing: 2.45
         text: "BATTLEFIELD CONTROL SYSTEMS"; color: frame.red
     }
     Column {
-        visible: !frame.warning
+        visible: !frame.warning && frame.width >= 1250
         y: 60; anchors.horizontalCenter: parent.horizontalCenter
         Text {
             renderType: Text.CurveRendering
             anchors.horizontalCenter: parent.horizontalCenter
             text: "MILITECH OS   /   V.10"; color: frame.red
-            font.family: "Chakra Petch"; font.pixelSize: 19; font.letterSpacing: 2.1
+            font.family: Theme.display; font.pixelSize: 19; font.letterSpacing: 2.1
         }
         Text {
             renderType: Text.CurveRendering
             anchors.horizontalCenter: parent.horizontalCenter
             text: "AUTHORIZED PERSONNEL ONLY"; color: frame.muted
-            font.family: "Share Tech Mono"; font.pixelSize: 13; font.letterSpacing: 2.7
+            font.family: Theme.mono; font.pixelSize: 13; font.letterSpacing: 2.7
         }
     }
     Text {
@@ -85,13 +86,13 @@ Item {
         anchors.right: parent.right; anchors.rightMargin: 79; y: 43; height: 62
         verticalAlignment: Text.AlignVCenter
         text: Qt.formatTime(frame.now,"HH:mm"); color: frame.beige
-        font.family: "Chakra Petch"; font.pixelSize: 42; font.letterSpacing: 1
+        font.family: Theme.display; font.pixelSize: 42; font.letterSpacing: 1
     }
     Text {
         renderType: Text.CurveRendering
         anchors.right: parent.right; anchors.rightMargin: 79; y: 96
         text: Qt.formatDate(frame.now,"dd MMM yyyy").toUpperCase()+"  ·  LOCAL"; color: frame.muted
-        font.family: "Share Tech Mono"; font.pixelSize: 14
+        font.family: Theme.mono; font.pixelSize: 14
     }
     Item {
         x: frame.width-417; y: 56; width: 162; height: 43
@@ -105,12 +106,12 @@ Item {
         Text {
             renderType: Text.CurveRendering
             x: 47; anchors.verticalCenter: parent.verticalCenter
-            text: "BACK  ESC"; color: frame.beige; font.family: "Share Tech Mono"; font.pixelSize: 18; font.letterSpacing: 1.8
+            text: "BACK  ESC"; color: frame.beige; font.family: Theme.mono; font.pixelSize: 18; font.letterSpacing: 1.8
         }
         MouseArea { id: backArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: frame.back() }
     }
     Item {
-        visible: !frame.power
+        visible: !frame.power && frame.width >= 1250
         x: frame.width-405; y: 64
         Repeater {
             model: 134
@@ -120,6 +121,6 @@ Item {
                 visible: index%7===0 || index%11===1 || index%5<2
             }
         }
-        Text { renderType: Text.CurveRendering; y: 30; text: "MT / 04-077-B"; font.family: "Share Tech Mono"; font.pixelSize: 14; font.letterSpacing: 1.7; color: frame.muted }
+        Text { renderType: Text.CurveRendering; y: 30; text: "MT / 04-077-B"; font.family: Theme.mono; font.pixelSize: 14; font.letterSpacing: 1.7; color: frame.muted }
     }
 }
