@@ -209,6 +209,25 @@ TestCase {
         verify(!controller.backendReusable);
     }
 
+    function test_failedCancellationPreservesRejectionAndRetiresBackend() {
+        verify(controller.begin("alpha", ["one"]));
+        verify(controller.submit("test"));
+        backend.prompt("Password:", false);
+        backend.authFailure("Incorrect password");
+        backend.state = 0;
+        backend.error("unable to send message: Connection refused (os error 111)");
+        compare(controller.phase, GreeterController.Failed);
+        verify(!controller.conversationActive);
+        verify(!controller.backendReusable);
+        compare(controller.queuedPassword, "");
+        verify(!controller.begin("alpha", ["one"]));
+        verify(!controller.submit("retry"));
+        backend.succeed();
+        verify(!controller.commitLaunch());
+        compare(backend.createCount, 1);
+        compare(backend.launchCount, 0);
+    }
+
     function test_transportErrorClearsQueuedPassword() {
         controller.biometricSelectionEnabled = true;
         verify(controller.begin("alpha", ["one"]));

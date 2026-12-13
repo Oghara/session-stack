@@ -31,8 +31,20 @@ install -d -m 0700 -- "$greeter_state_dir"
 export XDG_STATE_HOME=$greeter_state_dir
 systemctl --user set-environment XDG_STATE_HOME="$XDG_STATE_HOME"
 
-if env SESSION_STACK_GREETER_MODE=live \
-        quickshell --no-duplicate --path "$config_dir"; then
+# A rejected conversation cannot be reused. Only an explicit ICEbreaker
+# request with saved selection may restart the greeter. Failures use ReGreet.
+retry_file=$(mktemp "$greeter_state_dir/retry.XXXXXXXX")
+trap 'rm -f -- "$retry_file"' EXIT
+while true; do
+    launcher_status=0
+    env SESSION_STACK_GREETER_MODE=live SESSION_STACK_RETRY_FILE="$retry_file" \
+        quickshell --no-duplicate --path "$config_dir" || launcher_status=$?
+    if [[ $launcher_status != 42 || ! -s $retry_file ]]; then
+        break
+    fi
+done
+
+if (( launcher_status == 0 )); then
     # Clear VT text and hide its cursor during the compositor handoff.
     greeter_vt_number=${XDG_VTNR:-1}
     if [[ $greeter_vt_number =~ ^[0-9]+$ ]]; then
@@ -43,7 +55,6 @@ if env SESSION_STACK_GREETER_MODE=live \
     fi
     exit 0
 else
-    launcher_status=$?
     greeter_vt_number=${XDG_VTNR:-1}
     if [[ $greeter_vt_number =~ ^[0-9]+$ ]]; then
         greeter_vt="/dev/tty${greeter_vt_number}"

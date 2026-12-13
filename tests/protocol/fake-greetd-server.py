@@ -136,14 +136,21 @@ class ProtocolServer(threading.Thread):
                         self.requests.append(password)
                         if password != {"type": "post_auth_message_response", "response": SECRET + "-retry"}:
                             raise RuntimeError("invalid response to additional password prompt")
-                    if self.outcome == "reject":
+                    if self.outcome in ("reject", "reject-cleanup-error"):
                         send_frame(connection, {"type": "error", "error_type": "auth_error",
                                                 "description": "Authentication rejected"})
                         cancelled = receive_frame(connection)
                         self.requests.append(cancelled)
                         if cancelled != {"type": "cancel_session"}:
                             raise RuntimeError("expected cancellation after rejection")
-                        send_frame(connection, {"type": "success"})
+                        if self.outcome == "reject-cleanup-error":
+                            # greetd 0.10.3 may already have reaped the failed PAM worker.
+                            send_frame(connection, {
+                                "type": "error", "error_type": "error",
+                                "description": "unable to send message: Connection refused (os error 111)",
+                            })
+                        else:
+                            send_frame(connection, {"type": "success"})
                         if connection.recv(1):
                             raise RuntimeError("request after terminal failure; expected greeter exit")
                         self.complete.set()
@@ -213,36 +220,59 @@ def wait_for_ipc(process: subprocess.Popen[str]) -> None:
 
 def run_case(biometrics: bool, outcome: str) -> None:
     with tempfile.TemporaryDirectory(prefix="session-stack-greetd-test.") as temp:
-        socket_path = pathlib.Path(temp) / "greetd.sock"
-        server = ProtocolServer(socket_path, outcome)
-        server.start()
-        if not server.ready.wait(3) or server.failure:
-            raise RuntimeError(
-                f"fake greetd server failed to start: {server.failure!r}"
-            ) from server.failure
+        retry_file = pathlib.Path(temp) / "retry.json"
+        retry_file.touch(mode=0o600)
+        attempts = (["reject-cleanup-error", "reject", "success"]
+                    if outcome == "retry" else [outcome])
+        for generation, result in enumerate(attempts, start=1):
+            run_attempt(biometrics, result, retry_file, generation)
 
-        environment = os.environ.copy()
-        environment.update(
-            {
-                "GREETD_SOCK": str(socket_path),
-                "QT_QPA_PLATFORM": "offscreen",
-                "SESSION_STACK_GREETER_MODE": "protocol-test",
-                "SESSION_STACK_GREETER_BIOMETRIC_TEST": "1" if biometrics else "0",
-            }
-        )
-        process = subprocess.Popen(
-            ["quickshell", "--no-duplicate", "--path", str(CONFIG)],
-            env=environment,
-            text=True,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-        )
-        try:
-            wait_for_ipc(process)
-            status = json.loads(ipc_call("status").stdout)
-            if not status["passwordEnabled"] or status["faceEnabled"] != biometrics \
-                    or status["fingerprintEnabled"] != biometrics:
-                raise RuntimeError("unexpected authentication options in test case")
+
+def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
+                generation: int) -> None:
+    rejected = outcome.startswith("reject")
+    socket_path = retry_file.with_name("greetd.sock")
+    socket_path.unlink(missing_ok=True)
+    server = ProtocolServer(socket_path, outcome)
+    server.start()
+    if not server.ready.wait(3) or server.failure:
+        raise RuntimeError(
+            f"fake greetd server failed to start: {server.failure!r}"
+        ) from server.failure
+
+    environment = os.environ.copy()
+    environment.update(
+        {
+            "GREETD_SOCK": str(socket_path),
+            "QT_QPA_PLATFORM": "offscreen",
+            "SESSION_STACK_GREETER_MODE": "protocol-test",
+            "SESSION_STACK_RETRY_FILE": str(retry_file),
+            "SESSION_STACK_GREETER_BIOMETRIC_TEST": "1" if biometrics else "0",
+        }
+    )
+    process = subprocess.Popen(
+        ["quickshell", "--no-duplicate", "--path", str(CONFIG)],
+        env=environment,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    try:
+        wait_for_ipc(process)
+        status = json.loads(ipc_call("status").stdout)
+        if not status["passwordEnabled"] or status["faceEnabled"] != biometrics \
+                or status["fingerprintEnabled"] != biometrics:
+            raise RuntimeError("unexpected authentication options in test case")
+        if generation > 1:
+            deadline = time.monotonic() + 10
+            while not status["inputReady"] and time.monotonic() < deadline:
+                time.sleep(0.1)
+                status = json.loads(ipc_call("status").stdout)
+            if (not status["inputReady"] or status["busy"] or status["phase"] != 0
+                    or status["generation"] != generation or status["user"] != "beta"
+                    or status["system"] != "hyprland" or retry_file.read_bytes()):
+                raise RuntimeError(f"fresh greeter did not restore sign-in: {status}")
+        else:
             selected = ipc_call("selectUser", "beta")
             if selected.returncode != 0 or selected.stdout.strip() != "selected":
                 raise RuntimeError(f"pre-auth selection failed: {selected.stderr}")
@@ -252,86 +282,90 @@ def run_case(biometrics: bool, outcome: str) -> None:
                 raise RuntimeError(
                     f"pre-auth system selection failed: {selected_system.stderr}"
                 )
-            if server.create_received.wait(0.5):
-                raise RuntimeError(
-                    "selection created a greetd session before authentication"
-                )
-            submitted = ipc_call("submit", SECRET)
-            if submitted.returncode != 0 or submitted.stdout.strip() != "submitted":
-                raise RuntimeError(f"credential submission failed: {submitted.stderr}")
-            if not server.create_received.wait(5):
-                raise RuntimeError("QuickShell never created the greetd session")
-            locked = ipc_call("selectUser", "gamma")
-            if locked.returncode != 0 or locked.stdout.strip() != "locked":
-                raise RuntimeError(
-                    "selection changed during authentication: "
-                    f"stdout={locked.stdout!r} stderr={locked.stderr!r}"
-                )
-            locked_system = ipc_call("selectSystem", "hyprland-uwsm")
-            if locked_system.returncode != 0 \
-                    or locked_system.stdout.strip() != "locked":
-                raise RuntimeError(
-                    "system changed during authentication: "
-                    f"stdout={locked_system.stdout!r} "
-                    f"stderr={locked_system.stderr!r}"
-                )
-            server.allow_prompt.set()
-            wait_for_method_prompt(process, server)
-            if outcome == "reprompt":
-                if not server.additional_prompt_sent.wait(5):
-                    raise RuntimeError("additional password prompt was not sent")
-                deadline = time.monotonic() + 5
-                while time.monotonic() < deadline:
-                    status = json.loads(ipc_call("status").stdout)
-                    if status["phase"] == 2:
-                        if status["busy"]:
-                            raise RuntimeError("additional password prompt left input disabled")
-                        break
-                    time.sleep(0.05)
-                else:
-                    raise RuntimeError("additional password prompt never became interactive")
-                if ipc_call("submit", SECRET + "-retry").stdout.strip() != "submitted":
-                    raise RuntimeError("additional password submission was refused")
-            if outcome == "reject":
-                deadline = time.monotonic() + 10
-                while time.monotonic() < deadline:
-                    if ipc_call("retryAuthentication").stdout.strip() == "retrying":
-                        break
-                    time.sleep(0.1)
-                else:
-                    raise RuntimeError("password rejection never offered recovery")
+        if server.create_received.wait(0.5):
+            raise RuntimeError(
+                "selection created a greetd session before authentication"
+            )
+        submitted = ipc_call("submit", SECRET)
+        if submitted.returncode != 0 or submitted.stdout.strip() != "submitted":
+            raise RuntimeError(f"credential submission failed: {submitted.stderr}")
+        if not server.create_received.wait(5):
+            raise RuntimeError("QuickShell never created the greetd session")
+        locked = ipc_call("selectUser", "gamma")
+        if locked.returncode != 0 or locked.stdout.strip() != "locked":
+            raise RuntimeError(
+                "selection changed during authentication: "
+                f"stdout={locked.stdout!r} stderr={locked.stderr!r}"
+            )
+        locked_system = ipc_call("selectSystem", "hyprland-uwsm")
+        if locked_system.returncode != 0 \
+                or locked_system.stdout.strip() != "locked":
+            raise RuntimeError(
+                "system changed during authentication: "
+                f"stdout={locked_system.stdout!r} "
+                f"stderr={locked_system.stderr!r}"
+            )
+        server.allow_prompt.set()
+        wait_for_method_prompt(process, server)
+        if outcome == "reprompt":
+            if not server.additional_prompt_sent.wait(5):
+                raise RuntimeError("additional password prompt was not sent")
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                status = json.loads(ipc_call("status").stdout)
+                if status["phase"] == 2:
+                    if status["busy"]:
+                        raise RuntimeError("additional password prompt left input disabled")
+                    break
+                time.sleep(0.05)
+            else:
+                raise RuntimeError("additional password prompt never became interactive")
+            if ipc_call("submit", SECRET + "-retry").stdout.strip() != "submitted":
+                raise RuntimeError("additional password submission was refused")
+        if rejected:
+            deadline = time.monotonic() + 10
+            while time.monotonic() < deadline:
+                if ipc_call("retryAuthentication").stdout.strip() == "retrying":
+                    break
+                time.sleep(0.1)
+            else:
+                raise RuntimeError("password rejection never offered recovery")
+        try:
+            output, _ = process.communicate(timeout=20)
+        except subprocess.TimeoutExpired as error:
+            process.kill()
+            output, _ = process.communicate(timeout=3)
+            raise RuntimeError(
+                "QuickShell did not finish the authentication conversation; "
+                f"requests={server.requests!r}\n{output}"
+            ) from error
+        expected_exit = 42 if rejected else 0
+        if process.returncode != expected_exit:
+            raise RuntimeError(f"QuickShell exited with {process.returncode}:\n{output}")
+        if rejected and json.loads(retry_file.read_text()) != {
+            "user": "beta", "system": "hyprland", "generation": generation
+        }:
+            raise RuntimeError("unexpected state transferred between attempts")
+        if not server.complete.wait(2):
+            raise RuntimeError("native client never completed start_session")
+        if server.failure:
+            raise RuntimeError("fake greetd protocol failure") from server.failure
+        request_types = [request.get("type") for request in server.requests]
+        expected_requests = ["create_session", "post_auth_message_response", "post_auth_message_response"]
+        if outcome == "reprompt":
+            expected_requests.extend(["post_auth_message_response", "post_auth_message_response"])
+        expected_requests.append("cancel_session" if rejected else "start_session")
+        if request_types != expected_requests:
+            raise RuntimeError(f"unexpected request sequence: {request_types}")
+    finally:
+        server.allow_prompt.set()
+        if process.poll() is None:
+            process.terminate()
             try:
-                output, _ = process.communicate(timeout=20)
-            except subprocess.TimeoutExpired as error:
+                process.wait(timeout=3)
+            except subprocess.TimeoutExpired:
                 process.kill()
-                output, _ = process.communicate(timeout=3)
-                raise RuntimeError(
-                    "QuickShell did not finish the authentication conversation; "
-                    f"requests={server.requests!r}\n{output}"
-                ) from error
-            expected_exit = 1 if outcome == "reject" else 0
-            if process.returncode != expected_exit:
-                raise RuntimeError(f"QuickShell exited with {process.returncode}:\n{output}")
-            if not server.complete.wait(2):
-                raise RuntimeError("native client never completed start_session")
-            if server.failure:
-                raise RuntimeError("fake greetd protocol failure") from server.failure
-            request_types = [request.get("type") for request in server.requests]
-            expected_requests = ["create_session", "post_auth_message_response", "post_auth_message_response"]
-            if outcome == "reprompt":
-                expected_requests.extend(["post_auth_message_response", "post_auth_message_response"])
-            expected_requests.append("cancel_session" if outcome == "reject" else "start_session")
-            if request_types != expected_requests:
-                raise RuntimeError(f"unexpected request sequence: {request_types}")
-        finally:
-            server.allow_prompt.set()
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait(timeout=3)
+                process.wait(timeout=3)
 
     methods = "biometrics enabled" if biometrics else "password only"
     print(f"Native protocol, selection lock, and UI handoff passed: {methods}, {outcome}.", flush=True)
@@ -339,7 +373,7 @@ def run_case(biometrics: bool, outcome: str) -> None:
 
 def main() -> int:
     for biometrics, outcome in ((False, "success"), (False, "reprompt"),
-                                (False, "reject"), (True, "success")):
+                                (True, "retry"), (True, "success")):
         run_case(biometrics, outcome)
     return 0
 

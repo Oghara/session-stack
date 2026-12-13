@@ -108,6 +108,36 @@ for compatibility_mode in mismatch hang; do
     grep -q 'Qt compatibility check failed' "$test_root/greeter-compat.log"
 done
 
+# Only an explicit retry with saved selection may reopen the greeter.
+cat >"$test_root/local-lib/compat-bin/quickshell" <<'SH'
+#!/bin/bash
+if [[ $1 == --private-check-compat ]]; then exit 0; fi
+if [[ -s $SESSION_STACK_RETRY_FILE ]]; then
+    [[ $(cat "$SESSION_STACK_RETRY_FILE") == selection ]] || exit 3
+    touch /usr/local/lib/retried
+    exit 0
+fi
+if [[ $TEST_EXIT != empty ]]; then
+    echo selection > "$SESSION_STACK_RETRY_FILE"
+fi
+exit "${TEST_EXIT/empty/42}"
+SH
+printf '#!/bin/sh\nexit 0\n' >"$test_root/local-lib/compat-bin/systemctl"
+for outcome in 1 empty 42; do
+    result=0
+    run_isolated env \
+        PATH=/usr/local/lib/compat-bin:/usr/bin \
+        GREETD_SOCK=/usr/local/lib/test-greetd.sock \
+        XDG_RUNTIME_DIR=/usr/local/lib TEST_EXIT="$outcome" \
+        timeout 4 ./scripts/launch-greeter.sh || result=$?
+    if [[ $outcome == 42 ]]; then
+        [[ $result == 0 && -e $test_root/local-lib/retried ]]
+    else
+        [[ $result == "${outcome/empty/42}" && ! -e $test_root/local-lib/retried ]]
+    fi
+    [[ -z $(find "$test_root/local-lib/state" -name 'retry.*' -print -quit) ]]
+done
+
 current_link="$test_root/local-share/session-stack-greeter/current"
 cp -a -- "$project_root/quickshell/session-stack-greeter" \
     "$test_root/source-config"

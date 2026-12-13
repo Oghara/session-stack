@@ -19,7 +19,13 @@ sleep. The resume event clears that instance's authentication pause; the public
 
 `quickshell/session-stack-greeter/` owns account/session selection and the greetd
 conversation. It launches the selected command only after greetd reports
-readiness. Recovery opens a fresh connection through ReGreet; it cannot log in.
+readiness. QuickShell cancels a rejected session automatically. The PAM worker
+can already be gone, so an error from that cleanup leaves the rejection visible.
+The connection is retired in either case. Deploy ICEbreaker saves only the user,
+desktop ID and animation generation in a private runtime file, then exits with
+status 42. The launcher starts a fresh QuickShell process, which consumes that
+file and resolves the desktop ID against its own inventory. The user must
+authenticate again. Other failures fall back to ReGreet.
 The checked-in account and session inventory contains demo values only.
 
 Each entry point links `common` into its config directory because QuickShell's

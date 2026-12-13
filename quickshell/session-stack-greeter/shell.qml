@@ -38,6 +38,54 @@ ShellRoot {
         function onClearGenerationChanged() { credentialState.clear(); }
     }
 
+    // Only UI selection and animation state cross the process boundary.
+    // Always resolve the actual launch command from this process's inventory.
+    FileView {
+        id: retryState
+        path: root.fakeMode ? "" : (Quickshell.env("SESSION_STACK_RETRY_FILE") || "")
+        blockLoading: true
+        blockWrites: true
+    }
+
+    function restartForRetry() {
+        if (!retryState.path || !controller.authenticationRejected
+                || controller.backendReusable || controller.conversationActive) {
+            Qt.exit(1);
+            return;
+        }
+        retryState.setText(JSON.stringify({
+            user: selection.selectedUsername,
+            system: selection.selectedSystem.id,
+            generation: sceneFlow.generation
+        }));
+        // launch-greeter.sh starts a clean QuickShell and greetd connection.
+        Qt.exit(42);
+    }
+
+    function resumeRetry() {
+        const saved = retryState.text();
+        if (!saved) return;
+        retryState.setText("");
+        try {
+            const state = JSON.parse(saved);
+            const system = selection.systems.findIndex(s => s.id === state.system);
+            const user = selection.users.findIndex(u => u.username === state.user);
+            if (typeof state.user !== "string" || !state.user.trim()
+                    || !Number.isSafeInteger(state.generation) || state.generation < 1
+                    || !selection.selectSystem(system)
+                    || !(user >= 0 ? selection.selectUser(user)
+                                   : selection.selectManualUser(state.user)))
+                throw new Error("Invalid retry selection");
+            sceneFlow.generation = state.generation;
+            sceneFlow.endpoint = 8.8;
+            sceneFlow.sceneTime = 8.8;
+            sceneFlow.inject();
+        } catch (error) {
+            console.error("Could not restore greeter selection");
+            Qt.exit(1);
+        }
+    }
+
     function prepareSelectedAuthentication() {
         if (!selection.ready) {
             if (controller.conversationActive)
@@ -85,6 +133,8 @@ ShellRoot {
             Qt.callLater(function() { Qt.exit(1); });
             return;
         }
+        if (!fakeMode && retryState.path)
+            resumeRetry();
     }
 
     GreeterSelectionState {
@@ -130,12 +180,16 @@ ShellRoot {
         idleBlocked: controller.conversationActive || root.openMenu !== ""
         reducedMotion: Quickshell.env("SESSION_STACK_LOCK_REDUCED_MOTION") === "1"
         onCompleted: controller.commitLaunch()
+        onRecoveringChanged: {
+            if (recovering && !root.fakeMode && controller.authenticationRejected)
+                root.restartForRetry();
+        }
         onRecovered: {
             if (root.fakeMode) {
                 controller.backendReusable = true;
                 controller.phase = GreeterController.Idle;
                 controller.statusText = "GREETER LINK IDLE";
-            } else Qt.exit(1);
+            }
         }
     }
 
@@ -221,6 +275,8 @@ ShellRoot {
                 mode: root.requestedMode,
                 phase: controller.phase,
                 busy: controller.busy,
+                inputReady: sceneFlow.inputReady,
+                generation: sceneFlow.generation,
                 passwordEnabled: root.passwordAuthenticationEnabled,
                 faceEnabled: root.faceAuthenticationEnabled,
                 fingerprintEnabled: root.fingerprintAuthenticationEnabled,

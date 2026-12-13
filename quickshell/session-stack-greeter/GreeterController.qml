@@ -437,8 +437,8 @@ QtObject {
                     || controller.phase === GreeterController.Launching)
                 return;
             controller.conversationActive = false;
-            // QuickShell 0.3.0 reports idle before cancellation is acknowledged.
-            // Recovery must open a fresh connection.
+            // QuickShell reports idle before cancellation is acknowledged.
+            // Retire this connection permanently, even if cancellation fails.
             controller.backendReusable = false;
             controller.launchTimer.stop();
             controller.clearSecrets();
@@ -472,6 +472,12 @@ QtObject {
         }
 
         function onError(message) {
+            // greetd may report a second error when QuickShell automatically
+            // cancels a rejected session whose PAM worker has already exited.
+            // This channel is retired. Never let cleanup replace the verdict.
+            if (controller.authenticationRejected && !controller.conversationActive
+                    && !controller.backendReusable)
+                return;
             controller.enterInfrastructureError(
                 message || "GREETD TRANSPORT ERROR", false);
         }

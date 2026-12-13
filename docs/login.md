@@ -47,9 +47,11 @@ sudo ./scripts/manage-greeter.sh activate --recovery-ready
 ```
 
 Then perform an attended login test with TTY access available. Authentication
-must succeed before the animation can request the chosen session. A failed or
-broken live conversation exits to ReGreet after recovery because this QuickShell
-greetd connection cannot be safely reused. Recovery itself never logs in.
+must succeed before the animation can request the chosen session. If the
+password is rejected, press Enter or click Deploy ICEbreaker. Session Stack
+opens a fresh connection, restores the account and desktop selection and
+returns to an empty password prompt. The previous attempt cannot be reused.
+A service or startup failure still opens ReGreet.
 
 A successful fingerprint match authenticates the selected account and starts
 the selected desktop session. It does not require a password as well. A failed
