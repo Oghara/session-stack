@@ -51,18 +51,15 @@ Item {
         ? 0.75 * Math.sin(destruction * Math.PI)
         : 0
 
-    readonly property color bodyColor: active
-        ? Art.tint(tone.base, accentHex, 0.10)
-        : (hovered ? Art.tint(tone.base, accentHex, 0.05) : tone.base)
-    readonly property color rimColor: active || flash > 0.35
-        ? accent
-        : (hovered ? Art.tint(tone.rule, accentHex, 0.55) : tone.rule)
-    readonly property real rimWidth: active ? 2.8 : (hovered ? 2.0 : 1.6)
+    readonly property color bodyColor: Art.tint(tone.base, accentHex, active ? .12 : .018)
+    readonly property color rimColor: active || flash > .35 ? accent : Art.tint(tone.base, accentHex, lost ? .62 : .46)
+    readonly property color portColor: lost ? Art.err : frame.probe===branch ? "#ffb44b" : accent
+    readonly property string outline: "M0 0H295L310 15V120H14L0 106Z"
 
     readonly property int liveBots: relayState.bots.live
 
     // Personality activity inputs
-    readonly property bool spriteAlert: Boolean(
+    readonly property bool spriteAlert: !lost && !retired && Boolean(
         frame.probe === safeBranch || relayState.chip
         || (frame && ((safeBranch === 1 && (frame.tracing || frame.jamming || frame.scrubbing))
             || (safeBranch === 2 && frame.breaching && frame.iceIntegrity > 0)
@@ -84,41 +81,9 @@ Item {
     }
 
     readonly property real cardScale: Math.min(width / 310, height / 120)
-    readonly property string frostSvg: buildFrostPath()
-
-    function buildFrostPath() {
-        const segments = [
-            [[0, 0], [0, -26]],
-            [[-8, -21], [0, -13], [8, -21]],
-            [[-4, -9], [0, -5], [4, -9]]
-        ];
-        let d = "";
-        for (let arm = 0; arm < 6; arm++) {
-            const rad = arm * Math.PI / 3;
-            const c = Math.cos(rad);
-            const s = Math.sin(rad);
-            for (let k = 0; k < segments.length; k++) {
-                const pts = segments[k];
-                for (let p = 0; p < pts.length; p++) {
-                    const rx = pts[p][0] * c - pts[p][1] * s;
-                    const ry = pts[p][0] * s + pts[p][1] * c;
-                    d += (p === 0 ? "M" : "L") + rx.toFixed(2) + " " + ry.toFixed(2);
-                }
-            }
-        }
-        return d;
-    }
-
     Accessible.role: Accessible.Button
     Accessible.name: "Follow " + Art.programNames[safeBranch]
     Accessible.checked: active
-
-    component CardText: Text {
-        renderType: Text.CurveRendering
-        textFormat: Text.PlainText
-        font.family: Art.mono
-        color: root.tone.text
-    }
 
     Item {
         id: cardFrame
@@ -141,248 +106,135 @@ Item {
             scale: root.cardScale
             transformOrigin: Item.TopLeft
 
-            // Drop shadow
-            Rectangle {
-                x: 5
-                y: 5
-                width: 310
-                height: 120
-                color: Art.bg
-                border.color: root.tone.rule
-                border.width: 1
+            SwitchboardPath {
+                x:4; y:5; path:root.outline; fill:Art.bg; stroke:root.rimColor; opacity:.53
+            }
+            SwitchboardPath {
+                path:root.outline; fill:root.bodyColor; stroke:root.rimColor
+                thickness:root.active ? 2.5 : 1.4
+                Behavior on fill { enabled:root.animate; ColorAnimation { duration:145 } }
+                Behavior on stroke { enabled:root.animate; ColorAnimation { duration:145 } }
             }
 
-            // Main card body fill
-            Rectangle {
-                x: 0
-                y: 0
-                width: 310
-                height: 120
-                color: root.bodyColor
-                Behavior on color {
-                    enabled: root.animate
-                    ColorAnimation { duration: 110 }
+            // The portrait sits across the full height of the case.
+            SwitchboardPath {
+                path:"M1 1H105V96L94 107V119H15L1 105Z"
+                fill:Art.tint(root.tone.base,root.accentHex,root.active ? .23 : .12)
+                stroke:"transparent"
+            }
+            SwitchboardPath {
+                path:"M105 0V96L94 107V120M1 84V106L14 119H37"
+                stroke:root.rimColor; thickness:1.4
+            }
+            Repeater {
+                model:8
+                Rectangle {
+                    required property int index
+                    x:6; y:17+index*12; width:92; height:1
+                    color:root.accent; opacity:.082
                 }
             }
-
-            // Top header bar
-            Rectangle {
-                x: 1
-                y: 1
-                width: 308
-                height: 27
-                color: root.tone.shade
-            }
-
-            // Header angled tab
             SwitchboardPath {
-                path: "M0 0H153L167 14L153 28H0Z"
-                fill: root.accent
-                stroke: "transparent"
-            }
-
-            // Tab index ("01", "02", "03") and port heading ("INGRESS", "WATCHDOG", "FLOOD")
-            CardText {
-                x: 10
-                y: 20 - baselineOffset
-                font.pixelSize: 16
-                color: root.tone.base
-                text: "0" + (root.safeBranch + 1)
-            }
-            CardText {
-                x: 40
-                y: 20 - baselineOffset
-                font.pixelSize: 16
-                font.letterSpacing: 1
-                color: root.tone.base
-                text: Art.ports[root.safeBranch].toUpperCase()
-            }
-
-            // Three diagonal accent slashes
-            SwitchboardPath {
-                path: "M178 8l-6 12M185 8l-6 12M192 8l-6 12"
-                stroke: root.accent
-                thickness: 2
-            }
-
-            // PID readout (right-aligned at x=290 to clear the active corner triangle)
-            CardText {
-                x: 196
-                width: 94
-                y: 20 - baselineOffset
-                horizontalAlignment: Text.AlignRight
-                font.pixelSize: 16
-                font.letterSpacing: 1
-                color: root.accent
-                text: root.worker ? ("PID " + root.worker.pid) : ""
-            }
-
-            // Header bottom divider & left accent L-rail
-            Rectangle {
-                x: 1
-                y: 28.5
-                width: 308
-                height: 1
-                color: root.tone.rule
-            }
-            SwitchboardPath {
-                path: "M0 29V120H31"
-                stroke: root.accent
-                thickness: 2
-            }
-
-            // Portrait well + animated sprite
-            Rectangle {
-                x: 16
-                y: 42
-                width: 66
-                height: 64
-                color: root.tone.shade
+                path:"M9 33V24H18M86 10H95V19M8 92V101H17M78 109H86V101"
+                stroke:root.accent; opacity:root.active ? 1 : .6; thickness:1.65
             }
             CrimsonSprite {
-                objectName: "daemonSprite"
-                x: 16
-                y: 42
-                branch: root.safeBranch
-                ink: root.accent
-                wellColor: root.tone.shade
-                animate: root.animate
-                dead: root.lost
-                retired: root.retired
-                active: root.active
-                hovered: root.hovered
-                alert: root.spriteAlert
-                load: root.daemonLoad
+                objectName:"daemonSprite"
+                x:8; y:19; width:90
+                branch:root.safeBranch; ink:root.accent
+                animate:root.animate; dead:root.lost; retired:root.retired
+                active:root.active; alert:root.spriteAlert; load:root.daemonLoad
+                opacity:root.lost ? .52 : root.retired ? .78 : 1
+                scale:root.active ? 1.06 : 1
+                Behavior on scale { enabled:root.animate; NumberAnimation { duration:190; easing.type:Easing.OutCubic } }
                 vanish:root.animate && root.safeBranch===0 && root.frame.incident==="glitch"
                 fatigue:root.animate && root.safeBranch===2 && root.frame.encore && root.frame.finale!=="crew"
                         ? Art.span(root.frame.t,7.44,8.28) : 0
                 jump:root.animate && root.frame.encore && root.frame.finale==="crew"
                         ? Math.abs(Math.sin((root.frame.t-7.35)*8-root.safeBranch*.65))*Art.span(root.frame.t,7.35,7.58) : 0
-                pointerX: root.pointerX
-                pointerY: root.pointerY
+                pointerX:root.pointerX+102*root.cardScale
+                pointerY:root.pointerY-4*root.cardScale
+            }
+            // Numbered corner tab and case markings stay visible during ICE.
+            SwitchboardPath {
+                path:"M0 0H41L32 18H0Z"; fill:root.accent; stroke:"transparent"
+            }
+            DeckText {
+                x:7; y:0; height:18; text:"0"+(root.safeBranch+1)
+                font.pixelSize:16; font.letterSpacing:1; color:root.tone.base
             }
             SwitchboardPath {
-                path: "M16 53V42H27M70 106H82V94"
-                stroke: root.accent
-                thickness: 2
+                path:"M45 1l-8 16M51 1l-8 16M57 1l-8 16"
+                stroke:root.accent; thickness:2
             }
             SwitchboardPath {
-                visible: root.lost
-                path: "M22 48L78 100M22 100L78 48"
-                stroke: Art.err
-                thickness: 2.4
+                visible:root.lost
+                path:"M5 38L29 62L19 74M29 62L44 65L52 76L72 77L91 96M52 76L47 91L57 106L53 118M72 77L63 59L73 44L69 33L78 15M73 44L91 39L104 24"
+                stroke:"#b7eaff"; thickness:1.5
+                opacity:root.lost ? .94*Art.span(root.relayState.since,0,.26) : 0
             }
 
-            // Daemon name
-            CardText {
-                x: 96
-                y: 58 - baselineOffset
-                font.family: Art.pixel
-                font.pixelSize: 19
-                color: root.accent
-                text: Art.programNames[root.safeBranch]
+            // Compact title rail, with a bright edge on the selected branch.
+            SwitchboardPath {
+                path:"M105 0H295L310 15V30H105Z"
+                fill:Qt.alpha(root.accent,.085); stroke:"transparent"
+            }
+            SwitchboardPath {
+                path:"M106 1H196M277 1H295L309 15V24"
+                stroke:root.accent; thickness:root.active ? 3 : 1.55
+            }
+            DeckText {
+                x:118; height:30; text:Art.ports[root.safeBranch].toUpperCase()
+                font.pixelSize:16; font.letterSpacing:1.45; color:root.accent
+            }
+            DeckText {
+                x:214; width:80; height:30; horizontalAlignment:Text.AlignRight
+                font.pixelSize:15; color:root.tone.dim
+                text:"PID "+root.worker.pid
+            }
+            DeckText {
+                x:115; y:30; height:36; font.family:Art.pixel; font.pixelSize:26
+                text:Art.programNames[root.safeBranch]; color:root.lost ? root.accent : "#edf8ff"
+            }
+            SwitchboardPath {
+                x:285; y:48
+                path:root.lost ? "M-6 -6L6 6M6 -6L-6 6" : root.retired ? "M-7 0l5 5l9 -10" :
+                     root.active ? "M-9 0H9M0 -9V9M-6 -6H6V6H-6Z" : "M-7 0L0 -7L7 0L0 7Z"
+                fill:root.active || root.lost || root.retired ? "transparent" : Qt.alpha(root.portColor,.2)
+                stroke:root.portColor; thickness:2
+            }
+            Rectangle {
+                x:283; y:46; width:4; height:4; color:root.portColor
+                visible:!root.lost && !root.retired
+            }
+            DeckText {
+                x:118; y:64; height:22; width:183; font.pixelSize:18
+                color:root.lost ? "#ffd2c9" : root.tone.text; text:root.taskInfo.detail
             }
 
-            // Live bot count (hidden when lost or retired)
-            CardText {
-                visible: !root.lost && !root.retired
-                x: 210
-                width: 88
-                y: 57 - baselineOffset
-                horizontalAlignment: Text.AlignRight
-                font.pixelSize: 17
-                color: root.relayState.chip ? Art.err : root.tone.text
-                text: root.liveBots + "/32"
-            }
-
-            // Current task / story detail
-            CardText {
-                x: 96
-                width: 202
-                y: 82 - baselineOffset
-                font.pixelSize: root.lost ? 19 : 18
-                color: root.tone.text
-                elide: Text.ElideRight
-                text: root.taskInfo.detail
-            }
-
-            // Bottom link status: 8 link bars, or SIGNAL LOST, or RELEASED
             Repeater {
-                model: !root.lost && !root.retired ? 8 : 0
-                Rectangle {
-                    required property int index
-                    x: 96 + 25.5 * index
-                    y: 94
-                    width: 22
-                    height: 9
-                    color: index < root.relayState.connected ? root.accent : root.tone.shade
-                }
-            }
-            CardText {
-                visible: root.retired
-                x: 96
-                y: 105 - baselineOffset
-                font.pixelSize: 16
-                font.letterSpacing: 2
-                color: root.accent
-                text: "✓  RELEASED"
-            }
-            CardText {
-                visible: root.lost
-                x: 95
-                y: 105 - baselineOffset
-                font.pixelSize: 17
-                font.letterSpacing: 1.8
-                color: Art.err
-                text: "×  SIGNAL LOST"
-            }
-
-            // ICE frost crystal on signal loss
-            Item {
-                visible: root.lost && opacity > 0.001
-                x: 277
-                y: 75
-                scale: 27 / 26
-                opacity: root.lost ? 0.83 * Art.span(root.relayState.since, 0, 0.3) : 0
+                model:!root.lost && !root.retired ? 8 : 0
                 SwitchboardPath {
-                    path: root.frostSvg
-                    stroke: Art.iceBlue()
-                    thickness: 1.9
+                    required property int index
+                    x:117+15*index; y:95
+                    path:"M3 0H15L12 10H0Z"; stroke:"transparent"
+                    fill:index<root.relayState.connected ? root.accent : root.tone.rule
                 }
             }
-
-            // Active watched corner indicator
+            DeckText {
+                visible:!root.lost && !root.retired
+                x:237; width:59; y:88; height:24; horizontalAlignment:Text.AlignRight
+                color:root.relayState.chip ? Art.err : root.accent; font.pixelSize:17
+                text:root.liveBots+"/32"
+            }
+            DeckText {
+                visible:root.lost || root.retired
+                x:118; y:88; height:24; color:root.accent; font.pixelSize:17; font.letterSpacing:2
+                text:root.lost ? "SIGNAL LOST" : "RELEASED"
+            }
             SwitchboardPath {
-                visible: root.active
-                path: "M295 0h15v15Z"
-                fill: root.accent
-                stroke: "transparent"
-            }
-
-            // State-transition flash overlay
-            Rectangle {
-                visible: root.flash > 0.001
-                x: 1
-                y: 29
-                width: 308
-                height: 90
-                color: root.accent
-                opacity: root.flash * 0.16
-            }
-
-            // Card rim border on top so header and flash stay cleanly inset
-            Rectangle {
-                x: 0
-                y: 0
-                width: 310
-                height: 120
-                color: "transparent"
-                border.color: root.rimColor
-                border.width: root.rimWidth
-                Behavior on border.color {
-                    enabled: root.animate
-                    ColorAnimation { duration: 110 }
-                }
+                visible:root.flash>.001
+                path:root.outline; stroke:"transparent"; fill:root.accent; opacity:root.flash*.16
             }
         }
 

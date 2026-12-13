@@ -91,6 +91,43 @@ TestCase {
         compare(ui.credentials.text, "a");
     }
 
+    function test_daemonPortraitsFollowTheEncounter() {
+        const board = readyBoard();
+        const faces = [];
+        for (let i=0; i<3; i++) {
+            const card = findChild(board, "daemon"+i);
+            const face = findChild(card, "daemonSprite");
+            faces.push(face);
+            compare(face.branch, i);
+            compare(face.layers.length, 5);
+            verify(face.layers.every(path => path.startsWith("M")));
+            verify(!face.live);
+            compare(card.liveBots, board.frame.links[i].bots.live);
+        }
+        ui.screen.reducedMotion = false;
+        ui.flow.visualSeed = 0;
+        ui.flow.ambientTime = 3;
+        verify(faces[1].alert);
+        ui.flow.ambientTime = 8;
+        verify(!faces[1].alert);
+        mouseMove(board, 300, 180);
+        verify(faces[1].gazeX < 0);
+        mouseMove(board, 1500, 180);
+        verify(faces[1].gazeX > 0);
+        ui.flow.ambientTime = 13;
+        verify(faces[2].load > .5);
+        ui.flow.ambientTime = 18;
+        // The Wraith header glitch only lasts 750 ms.
+        verify(faces[0].vanish);
+        verify(ui.flow.resolve(false));
+        verify(faces.every(face => face.dead && !face.live && !face.vanish));
+        verify(ui.flow.inject());
+        verify(faces.every(face => face.live && !face.dead));
+        ui.flow.preview = true;
+        verify(ui.flow.resolve(true));
+        verify(faces.every(face => face.retired && !face.live));
+    }
+
     function test_monitorInspection() {
         const board = readyBoard();
         const monitors = findChild(board, "monitors");

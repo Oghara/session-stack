@@ -18,9 +18,8 @@ Item {
         visible:fx.glitch
         x:75; y:53
         Rectangle { width:76; height:59; color:"#140e15" }
-        SwitchboardPath {
-            x:8; y:8; path:Art.buildSpritePath(0)
-            fill:"#73d9ff"; stroke:"transparent"
+        CrimsonSprite {
+            x:7; y:0; width:62; branch:0; ink:Art.branchInk(0)
         }
         Repeater {
             model:3
@@ -42,9 +41,8 @@ Item {
             path:"M-205 -19l12 -12H205V19l-12 12H-205Z"
             fill:"#08111d"; stroke:"#73d9ff"; thickness:2
         }
-        SwitchboardPath {
-            x:-182; y:-22+4*Math.sin(fx.t*12); path:Art.buildSpritePath(1)
-            fill:"#73d9ff"; stroke:"transparent"
+        CrimsonSprite {
+            x:-182; y:-27+3*Math.sin(fx.t*12); width:56; branch:1; ink:Art.branchInk(1)
         }
         DeckText {
             x:-98; y:-26; text:"GHOST OS"; font.family:"Silkscreen"; font.pixelSize:28; color:"#73d9ff"

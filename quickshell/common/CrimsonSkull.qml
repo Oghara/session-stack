@@ -60,14 +60,12 @@ Item {
     }
     Repeater {
         model:skull.crew ? 3 : 0
-        SwitchboardPath {
+        CrimsonSprite {
             required property int index
-            x:(index-1)*76-30
-            y:71-18*Math.abs(Math.sin(skull.age*9-index*.65))
-            scale:.75; transformOrigin:Item.Center
-            width:60; height:44
+            x:(index-1)*76-27
+            y:63-18*Math.abs(Math.sin(skull.age*9-index*.65))
+            width:54; branch:index; ink:Art.branchInk(index)
             opacity:Art.span(skull.age,.18+index*.13,.47+index*.13)
-            path:Art.buildSpritePath(index); fill:Art.branchInk(index); stroke:"#110d14"; thickness:1.4
         }
     }
     Repeater {

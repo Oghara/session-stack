@@ -1,335 +1,184 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Shapes
-import "CrimsonDeck.js" as Art
+import "DaemonArt.js" as Art
 
+// One portrait definition for the card, the header stunts and the victory crew.
 Item {
     id: sprite
     required property int branch
     required property color ink
-    required property color wellColor
-    required property bool animate
-    required property bool dead
-    required property bool retired
-    required property bool active
-    required property bool hovered
-    required property bool alert
-    required property real load
-    required property real jump
-    required property real fatigue
-    required property bool vanish
-    required property real pointerX
-    required property real pointerY
+    property bool animate: false
+    property bool dead: false
+    property bool retired: false
+    property bool active: false
+    property bool alert: false
+    property real load: 0
+    property real jump: 0
+    property real fatigue: 0
+    property bool vanish: false
+    property real pointerX: -9999
+    property real pointerY: -9999
+    width: 88; height: width
 
-    width: 66
-    height: 64
-    clip: true
-
-    readonly property int safeBranch: Math.max(0, Math.min(2, branch))
-    readonly property bool liveMotion: animate && visible && !dead && !retired
-    readonly property string silhouettePath: Art.buildSpritePath(safeBranch)
-
-    // Continuous phases driven smoothly without jumps when load or state changes.
+    readonly property bool live: animate && visible && !dead && !retired
+    readonly property color black: "#030913"
+    readonly property color light: dead ? "#ffc2ab" : branch===2 ? "#f8eaff" : "#e4fcff"
+    readonly property color middle: dead ? "#a94342" : ["#2392ae","#427de0","#8e56df"][branch]
+    readonly property color shade: dead ? "#582639" : ["#13516c","#234890","#4d2e8c"][branch]
+    readonly property var colors: [black, shade, middle, ink, light]
+    readonly property var layers: Art.portraits[branch]
+    readonly property bool tracking: pointerX > -5000 && !alert
+    readonly property real gazeX: tracking ? pointerX / Math.hypot(pointerX,pointerY,95) : Math.sin(clock*(alert ? 4 : 1.5))
+    readonly property real gazeY: tracking ? pointerY / Math.hypot(pointerX,pointerY,95) : .24*Math.cos(clock*1.4)
     property real clock: 0
-    property real leechPhase: 0
-    property real smoothLoad: 0
-    property real smoothGazeX: 0
-    property real smoothGazeY: 0
-    property real wraithPulse: 0
+    property real beat: 0
+    property real energy: 0
+    property real flicker: 0
+    readonly property real phase: live && branch===0 ? Math.max(flicker,
+        Math.sin(Math.PI*Math.min(1,(clock%5.2)/.58))) : 0
+    readonly property real breath: live ? Math.sin(clock*2.7+branch) : 0
 
-    onHoveredChanged: {
-        if (hovered && safeBranch === 0 && liveMotion)
-            wraithPulse = Math.max(wraithPulse, 0.82);
-    }
-    onActiveChanged: {
-        if (active && safeBranch === 0 && liveMotion)
-            wraithPulse = Math.max(wraithPulse, 0.72);
-    }
-    onLiveMotionChanged: {
-        if (!liveMotion) {
-            wraithPulse = 0;
-            smoothGazeX = 0;
-            smoothGazeY = 0;
-            smoothLoad = 0;
-        }
-    }
-
+    onActiveChanged: if (active && live && branch===0) flicker=1
     FrameAnimation {
-        running: sprite.liveMotion
+        running: sprite.live
         onTriggered: {
-            const dt = Math.min(0.05, Math.max(0, frameTime));
-            sprite.clock += dt;
-
-            if (sprite.safeBranch === 0) {
-                if (sprite.wraithPulse > 0)
-                    sprite.wraithPulse = Math.max(0, sprite.wraithPulse - dt * 1.45);
-            } else if (sprite.safeBranch === 1) {
-                const px = sprite.pointerX;
-                const py = sprite.pointerY;
-                const dist = Math.hypot(px, py);
-                const norm = Math.hypot(px, py, 105);
-                const cx = px / norm;
-                const cy = py / norm;
-                const scanSpeed = sprite.alert ? 2.5 : 1.3;
-                const sx = Math.sin(sprite.clock * scanSpeed) * 0.88;
-                const sy = Math.sin(sprite.clock * 0.85) * 0.22;
-                const cursorBlend = px < -5000 || sprite.alert ? 0 : sprite.hovered ? 1.0 : Math.min(1.0, dist / 20.0);
-                const targetX = cursorBlend > 0
-                    ? Math.max(-1, Math.min(1, cx * (sprite.hovered ? 1.0 : 0.84) + sx * (sprite.hovered ? 0.0 : 0.18)))
-                    : sx;
-                const targetY = cursorBlend > 0
-                    ? Math.max(-1, Math.min(1, cy * (sprite.hovered ? 1.0 : 0.88) + sy * (sprite.hovered ? 0.0 : 0.12)))
-                    : sy;
-                const alpha = Math.min(1, dt * 11);
-                sprite.smoothGazeX += (targetX - sprite.smoothGazeX) * alpha;
-                sprite.smoothGazeY += (targetY - sprite.smoothGazeY) * alpha;
-            } else {
-                const target = Math.max(0, Math.min(1, sprite.load));
-                sprite.smoothLoad += (target - sprite.smoothLoad) * Math.min(1, dt * 6);
-                sprite.leechPhase += dt * (4.0 + 16.5 * sprite.smoothLoad);
+            const dt=Math.min(.05,frameTime);
+            sprite.clock+=dt;
+            if (sprite.branch===0) sprite.flicker=Math.max(0,sprite.flicker-dt*1.85);
+            if (sprite.branch===2) {
+                sprite.energy+=(sprite.load-sprite.energy)*Math.min(1,dt*7);
+                sprite.beat+=dt*(3.7+11*sprite.energy);
             }
         }
     }
 
-    // --- Wraith (branch 0) phase envelope ---
-    readonly property real wraithCyclePeriod: alert ? 2.7 : 4.9
-    readonly property real wraithCyclePos: (clock % wraithCyclePeriod) / wraithCyclePeriod
-    readonly property real wraithAutoPhase: {
-        if (!liveMotion || safeBranch !== 0) return 0;
-        const start = 0.76;
-        const width = 0.18;
-        if (wraithCyclePos < start || wraithCyclePos > start + width) return 0;
-        return Math.sin(Math.PI * (wraithCyclePos - start) / width);
-    }
-    readonly property real wraithPhase: liveMotion && safeBranch === 0
-        ? Math.min(1, Math.max(wraithAutoPhase, wraithPulse))
-        : 0
-    readonly property real wraithJitter: wraithPhase > 0
-        ? Math.sin(clock * 31.0) * 3.2 * wraithPhase
-        : 0
-    readonly property real wraithLeanX: liveMotion && safeBranch === 0
-        ? (pointerX / Math.hypot(pointerX, pointerY, 260)) * 1.4
-        : 0
+    component PixelPath: SwitchboardPath { stroke:"transparent"; thickness:0 }
 
-    // --- Ghost (branch 1) scanner & blink ---
-    readonly property real ghostScanSpeed: alert ? 2.5 : 1.3
-    readonly property real ghostScanNorm: 0.5 + 0.5 * Math.sin(clock * ghostScanSpeed)
-    readonly property real ghostBlink: {
-        if (!liveMotion || safeBranch !== 1 || alert) return 1.0;
-        const u = (clock + 1.7) % 5.2;
-        if (u > 0.14) return 1.0;
-        return Math.max(0.12, 1.0 - Math.sin(Math.PI * u / 0.14));
-    }
-
-    // --- Leech (branch 2) load-scaled motion ---
-    readonly property real leechPulse: Math.sin(leechPhase)
-    readonly property real leechBob: liveMotion && safeBranch === 2
-        ? leechPulse * (0.6 + 2.1 * smoothLoad)
-        : 0
-    readonly property real leechJitterX: liveMotion && safeBranch === 2 && smoothLoad > 0.25
-        ? Math.sin(leechPhase * 2.7) * (smoothLoad - 0.25) * 1.5
-        : 0
-    readonly property real leechScaleX: liveMotion && safeBranch === 2
-        ? 1.0 + leechPulse * (0.012 + 0.036 * smoothLoad)
-        : 1.0
-    readonly property real leechScaleY: liveMotion && safeBranch === 2
-        ? 1.0 - leechPulse * (0.012 + 0.036 * smoothLoad)
-        : 1.0
-
-    // --- Shared sprite offset ---
-    readonly property real spriteOffsetX: !liveMotion ? 0
-        : safeBranch === 0 ? wraithLeanX + wraithJitter * 0.26
-        : safeBranch === 2 ? leechJitterX
-        : 0
-    readonly property real spriteOffsetY: !liveMotion ? 0
-        : safeBranch === 0 ? Math.sin(clock * 2.1) * 1.25
-        : safeBranch === 1 ? Math.sin(clock * 2.3 + 1.1) * 1.05
-        : leechBob
-
-    // Ghost background radar sweep beam
     Item {
-        visible: sprite.safeBranch === 1 && sprite.liveMotion
-        anchors.fill: parent
-        readonly property real beamX: 4 + sprite.ghostScanNorm * 56
+        id: character
+        width:24; height:24
+        x:(sprite.width-24)/2
+        y:(sprite.height-24)/2 + sprite.height*(.019*sprite.breath-.095*sprite.jump+.09*sprite.fatigue)
+        scale:Math.min(sprite.width,sprite.height)/24
+        rotation:8*sprite.fatigue+(sprite.branch===0 ? -7 : 7)*sprite.jump
+        opacity:sprite.vanish ? 0 : 1
+        Behavior on opacity { enabled:sprite.live; NumberAnimation { duration:90 } }
 
-        Rectangle {
-            x: parent.beamX - 8
-            y: 3
-            width: 16
-            height: 58
-            opacity: sprite.alert ? 0.30 : (sprite.hovered || sprite.active ? 0.22 : 0.14)
-            gradient: Gradient {
-                orientation: Gradient.Horizontal
-                GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 0.5; color: sprite.ink }
-                GradientStop { position: 1.0; color: "transparent" }
-            }
-        }
-        Rectangle {
-            x: parent.beamX
-            y: 4
-            width: 1.4
-            height: 56
-            color: sprite.ink
-            opacity: sprite.alert ? 0.62 : (sprite.hovered || sprite.active ? 0.42 : 0.28)
-        }
-        Rectangle {
-            x: parent.beamX - 2
-            y: 2
-            width: 5.4
-            height: 1.5
-            color: sprite.ink
-            opacity: sprite.alert || sprite.hovered || sprite.active ? 0.65 : 0.35
-        }
-        Rectangle {
-            x: parent.beamX - 2
-            y: 60.5
-            width: 5.4
-            height: 1.5
-            color: sprite.ink
-            opacity: sprite.alert || sprite.hovered || sprite.active ? 0.65 : 0.35
-        }
-    }
-
-    // Leech load aura & rising energy siphon ticks beneath its 4 fangs
-    Item {
-        visible: sprite.safeBranch === 2 && sprite.liveMotion
-        anchors.fill: parent
-
-        Rectangle {
-            anchors.centerIn: parent
-            width: 54 + 6 * sprite.smoothLoad
-            height: 46 + 8 * sprite.smoothLoad
-            radius: 14
-            color: sprite.ink
-            opacity: (0.04 + 0.16 * sprite.smoothLoad) * (0.65 + 0.35 * sprite.leechPulse)
-        }
-
+        // Two short, offset afterimages leave the ears and cheek tufts readable.
         Repeater {
-            model: 4
+            model:sprite.branch===0 ? 2 : 0
+            PixelPath {
+                required property int index
+                visible:sprite.phase>.01
+                x:(index ? 1 : -1)*2*sprite.phase
+                path:sprite.layers[3]
+                fill:index ? sprite.middle : sprite.light
+                opacity:.55*sprite.phase
+            }
+        }
+        // Packets stream into the jaw while Leech is working.
+        Repeater {
+            model:sprite.branch===2 && sprite.live ? 3 : 0
             Rectangle {
                 required property int index
-                readonly property real u: ((sprite.leechPhase * 0.22 + index * 0.27) % 1 + 1) % 1
-                x: 19 + index * 8 + 0.5
-                y: 61 - u * 16
-                width: 3
-                height: 3 + 2.5 * sprite.smoothLoad
-                color: index % 2 === 0 ? sprite.ink : "#ffe9df"
-                opacity: (0.14 + 0.72 * sprite.smoothLoad) * Math.sin(u * Math.PI)
+                readonly property real rise: (sprite.beat*.18+index/3)%1
+                width:1; height:1+sprite.energy
+                x:8.5+3*index; y:23-5*rise
+                color:index===1 ? sprite.light : sprite.ink
+                opacity:Math.sin(Math.PI*rise)*sprite.energy
             }
         }
-    }
-
-    // Wraith spectral phase echoes (left & right split silhouettes)
-    Shape {
-        visible: sprite.safeBranch === 0 && sprite.wraithPhase > 0.01
-        x: 3 + sprite.wraithLeanX - (2.2 + 3.8 * sprite.wraithPhase) + sprite.wraithJitter * 0.55
-        y: 10 + sprite.spriteOffsetY - 9*sprite.jump + 9*sprite.fatigue - 0.6 * sprite.wraithPhase
-        opacity: 0.36 * sprite.wraithPhase
-        preferredRendererType: Shape.CurveRenderer
-        ShapePath {
-            strokeColor: "transparent"
-            fillColor: "#e1f4ff"
-            PathSvg { path: sprite.silhouettePath }
-        }
-    }
-    Shape {
-        visible: sprite.safeBranch === 0 && sprite.wraithPhase > 0.01
-        x: 3 + sprite.wraithLeanX + (2.2 + 3.8 * sprite.wraithPhase) - sprite.wraithJitter * 0.48
-        y: 10 + sprite.spriteOffsetY - 9*sprite.jump + 9*sprite.fatigue + 0.6 * sprite.wraithPhase
-        opacity: 0.30 * sprite.wraithPhase
-        preferredRendererType: Shape.CurveRenderer
-        ShapePath {
-            strokeColor: "transparent"
-            fillColor: sprite.ink
-            PathSvg { path: sprite.silhouettePath }
-        }
-    }
-
-    // Main pixel-art daemon silhouette
-    Item {
-        id: body
-        x: 3 + sprite.spriteOffsetX + (sprite.vanish ? 8 : 0)
-        y: 10 + sprite.spriteOffsetY - 9*sprite.jump + 9*sprite.fatigue
-        width: 60
-        height: sprite.safeBranch === 2 ? 40 : 44
-        opacity: sprite.vanish ? 0 : sprite.safeBranch === 0 ? (1.0 - 0.42 * sprite.wraithPhase) : 1.0
-        Behavior on x { enabled:sprite.liveMotion && sprite.safeBranch===0; NumberAnimation { duration:100 } }
-        Behavior on opacity { enabled:sprite.liveMotion; NumberAnimation { duration:90 } }
-        rotation: sprite.fatigue*9+sprite.jump*(sprite.safeBranch===0?-8:8)
-
-        transform: Scale {
-            origin.x: 30
-            origin.y: body.height * 0.5
-            xScale: sprite.leechScaleX
-            yScale: sprite.leechScaleY-.2*sprite.fatigue
-        }
-
-        Shape {
-            preferredRendererType: Shape.CurveRenderer
-            ShapePath {
-                strokeColor: "transparent"
-                fillColor: sprite.ink
-                PathSvg { path: sprite.silhouettePath }
-            }
-        }
-
-        // Ghost (branch 1): cursor-tracking & scanning pupils inside the two 8x8 eye sockets
+        // Each wing is hinged at its root. The beat follows swarm load.
         Repeater {
-            model: sprite.safeBranch === 1 && !sprite.dead ? 2 : 0
+            model:sprite.branch===2 ? 2 : 0
             Item {
+                id: wing
                 required property int index
-                x: index === 0 ? 16 : 36
-                y: 16
-                width: 8
-                height: 8
-                clip: true
-
-                Rectangle {
-                    width: 3.6
-                    height: (sprite.alert ? 5 : 3.6) * sprite.ghostBlink
-                    x: 2.2 + sprite.smoothGazeX * 1.95
-                    y: (8 - height) * 0.5 + sprite.smoothGazeY * 1.95
-                    color: sprite.alert ? "#ffe9df" : "#e1f4ff"
-                    opacity: sprite.liveMotion ? 0.94 : (sprite.retired ? 0.0 : 0.48)
+                x:index ? 18 : 6; y:13
+                transform: Scale { xScale:wing.index ? -1 : 1 }
+                Item {
+                    rotation:sprite.dead || sprite.retired ? -22 :
+                             -21*sprite.fatigue+(sprite.live ? Math.sin(sprite.beat)*(9+15*sprite.energy) : 0)
+                    PixelPath {
+                        path:"M0 -3H-1V-4H-3V-5H-5V3H-4V2H-2V3H-1V4H1V-3Z"
+                        fill:sprite.middle
+                    }
+                    PixelPath {
+                        path:"M0 -2H-2V-3H-4V1H-3V0H-1V1H0Z"
+                        fill:sprite.shade
+                    }
+                    PixelPath {
+                        path:"M0 -3H-1V-4H-3V-5H-5V-2H-4V-4H-3V-3H-1V-2H0Z"
+                        fill:sprite.ink
+                    }
                 }
-
-                // Upper eyelid during quick blink
-                Rectangle {
-                    visible: sprite.ghostBlink < 0.98
-                    width: 8
-                    height: 8 * (1 - sprite.ghostBlink)
-                    color: sprite.ink
+            }
+        }
+        Item {
+            id: face
+            x:sprite.phase*Math.sin(sprite.clock*44)*.9
+            opacity:1-.26*sprite.phase
+            Repeater {
+                model:5
+                PixelPath {
+                    required property int index
+                    path:sprite.layers[index]
+                    fill:sprite.colors[index]
                 }
             }
         }
 
-        // Leech (branch 2): glowing eyes that intensify with load
-        Repeater {
-            model: sprite.safeBranch === 2 && sprite.liveMotion ? 2 : 0
-            Rectangle {
-                required property int index
-                x: index === 0 ? 18 : 38
-                y: 16+2*sprite.fatigue
-                width: 4
-                height: 4-2*sprite.fatigue
-                color: "#ffe9df"
-                opacity: (0.12 + 0.78 * sprite.smoothLoad + .6*sprite.fatigue) * (0.65 + 0.35 * sprite.leechPulse)
+        // Wraith's mask breaks into displaced bands for a split second.
+        Item {
+            visible:sprite.branch===0 && sprite.phase>.01
+            opacity:sprite.phase
+            PixelPath {
+                x:Math.sin(sprite.clock*37)
+                path:"M0 10h8v1H0ZM14 14h10v1H14ZM4 18h6v1H4Z"
+                fill:sprite.ink
+            }
+            PixelPath { path:"M12 9h11v.6H12ZM1 15h13v.7H1Z"; fill:sprite.black }
+        }
+        // Ghost's iris moves independently of the hood.
+        Item {
+            id: iris
+            visible:sprite.branch===1
+            readonly property real blink: sprite.live && !sprite.alert ?
+                1-.95*Math.sin(Math.PI*Math.min(1,((sprite.clock+1.1)%4.7)/.16)) : 1
+            transform: Scale { origin.y:11.5; yScale:iris.blink }
+            PixelPath {
+                path:"M9 8H15V9H16V10H17V13H16V14H15V15H9V14H8V13H7V10H8V9H9Z"
+                fill:sprite.alert ? "#ffb44b" : sprite.ink
+            }
+            PixelPath { path:"M9 9H15V10H16V13H15V14H9V13H8V10H9Z"; fill:sprite.light }
+            Item {
+                x:sprite.live ? sprite.gazeX*1.65 : 0
+                y:sprite.live ? sprite.gazeY*.85 : 0
+                Behavior on x { enabled:sprite.live; SmoothedAnimation { velocity:15 } }
+                Behavior on y { enabled:sprite.live; SmoothedAnimation { velocity:10 } }
+                PixelPath { path:"M10 9.5h4v4h-4Z"; fill:sprite.middle }
+                PixelPath { path:"M10.5 10h3v3h-3Z"; fill:sprite.black }
+                PixelPath { path:"M12 10h1.5v1.5H12Z"; fill:sprite.light }
             }
         }
-    }
-
-    // Wraith phase-slice scan slivers across the portrait well
-    Repeater {
-        model: sprite.safeBranch === 0 && sprite.wraithPhase > 0.05 ? 2 : 0
-        Rectangle {
-            required property int index
-            x: 2
-            y: 10 + (((sprite.clock * (index === 0 ? 38 : -29) + index * 24) % 44) + 44) % 44
-            width: 62
-            height: index === 0 ? 1.5 : 2
-            color: index === 0 ? "#e1f4ff" : sprite.ink
-            opacity: 0.48 * sprite.wraithPhase
+        Item {
+            visible:sprite.branch===2
+            readonly property real pulse: sprite.live ? .5+.5*Math.sin(sprite.beat) : 0
+            PixelPath {
+                path:"M7.5 10.75H9.5V12H11V13H8V12H7.5ZM16.5 10.75H14.5V12H13V13H16V12H16.5Z"
+                fill:sprite.light
+                opacity:sprite.fatigue>.55 ? .32 : 1
+            }
+            PixelPath {
+                y:parent.pulse*(.45+1.3*sprite.energy)
+                path:"M7 17H9V18H15V17H17V19H15V20H9V19H7Z"
+                fill:sprite.middle
+            }
+            PixelPath { path:"M8 15H10V19H9V18H8ZM16 15H14V19H15V18H16Z"; fill:sprite.light }
+            PixelPath {
+                path:"M11 16h2v1h-2Z"; fill:"#ff83c5"
+                opacity:.4+.6*parent.pulse
+            }
         }
     }
 }

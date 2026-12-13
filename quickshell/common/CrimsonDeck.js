@@ -2,32 +2,6 @@
 
 // Presentation only. This module never sees credentials or a login backend.
 var bg='#110d14',mono='Share Tech Mono',pixel='Silkscreen';
-var stickers=[
-['  ##       ##  ','  ###     ###  ','  ############ ',' ############# ','####  ####  ###','####  ####  ###','###############',' ######### ### ','  ###  #  ###  ','   #########   ','    #  #  #    '],
-['     #####     ','   #########   ','  ###########  ',' ############# ',' ###  ###  ### ',' ###  ###  ### ',' ############# ',' ######  ##### ','###############','#### ##### ####',' #    ##    ## '],
-['    #######    ','  ###########  ',' ############# ',' ###  ###  ### ',' ##    #    ## ',' ###  ###  ### ','  ###########  ','   ### # ###   ','    #######    ','    # # # #    '],
-['      ###      ','     ###       ','    ###  ###   ','   ###  ###    ','  ###########  ',' ###########   ','      ####     ','     ###       ','    ##         ','   #           ']];
-function buildSpritePath(index) {
-    const rows = stickers[index];
-    if (!rows) return "";
-    let d = "";
-    for (let j = 0; j < rows.length; j++) {
-        const line = rows[j];
-        let i = 0;
-        while (i < line.length) {
-            if (line[i] === "#") {
-                const start = i;
-                while (i < line.length && line[i] === "#") i++;
-                const w = (i - start) * 4;
-                d += "M" + (start * 4) + " " + (j * 4) + "h" + w + "v4h-" + w + "Z";
-            } else {
-                i++;
-            }
-        }
-    }
-    return d;
-}
-
 var host='#ff5360', white='#ffe9df', sub='#c7a6b0', err='#ff7864';
 const ink='#73d9ff', violet='#c3a0ff';
 var span=(t,a,b)=>{const v=Math.min(1,Math.max(0,(t-a)/(b-a)));return v*v*(3-2*v)};
