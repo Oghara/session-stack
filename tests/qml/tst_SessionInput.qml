@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../quickshell/common/CrimsonDeck.js" as Art
 import "../../quickshell/common" as Common
+import "../../quickshell/session-stack-lock" as Lock
 
 TestCase {
     name: "SessionInput"
@@ -162,6 +163,52 @@ TestCase {
         keyClick(Qt.Key_Escape);
         compare(ui.credentials.text, "");
         second.screen.credentials = second.credentials;
+    }
+
+    Component {
+        id: opening
+        Lock.CrimsonDoors { width: 801; height: 450; progress: 0 }
+    }
+    function test_completedFrameOpensFully() {
+        let snapshot = null;
+        verify(ui.screen.grabToImage(result => snapshot=result));
+        tryVerify(() => snapshot !== null);
+        const doors = createTemporaryObject(opening, this, {source: snapshot.url});
+        tryCompare(doors, "ready", true);
+        compare(doors.gap, 0);
+        doors.progress = .2;
+        verify(doors.seam > 0);
+        compare(doors.gap, 0);
+        doors.progress = .5;
+        verify(doors.gap > 0 && doors.gap < doors.width/2);
+        doors.progress = 1;
+        verify(doors.gap >= doors.width/2);
+        compare(doors.light, 0);
+    }
+
+    function test_motionPostponesIdleWithoutStealingFocus() {
+        const board = readyBoard();
+        ui.flow.idleTimeout = 240;
+        keyClick(Qt.Key_A);
+        // Keep moving for several timeouts, including over child controls.
+        const card = findChild(board, "daemon0");
+        const deck = findChild(board, "monitors");
+        for (const [item,x,y] of [[card,50,45], [deck,153,61], [board,800,651], [board,800,656]]) {
+            for (let i=0; i<4; i++) {
+                mouseMove(item, x+i, y);
+                wait(75);
+                verify(ui.flow.inputReady);
+                compare(ui.credentials.text, "a");
+            }
+        }
+        keyClick(Qt.Key_B);
+        compare(ui.credentials.text, "ab");
+        // Parked on an interactive element, the cursor must still time out.
+        mouseMove(card, 50, 45);
+        tryCompare(ui.flow, "sceneTime", 0, 1000);
+        compare(ui.credentials.text, "");
+        mouseMove(ui.screen, 400, 150);
+        compare(ui.flow.sceneTime, 0);
     }
 
     function test_idleClearsDraftButWaitsForAuthentication() {

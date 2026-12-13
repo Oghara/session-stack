@@ -76,6 +76,16 @@ FocusScope {
         forceActiveFocus();
         if (demoUnlock || demoDanger) wake();
     }
+    // Observe movement anywhere, including over the password field and the
+    // interactive deck. Hover alone must neither wake the clock nor move focus.
+    HoverHandler {
+        id: activity
+        blocking: false
+        readonly property point position: point.position
+        onPositionChanged: {
+            if (surface.inputReady && hovered) surface.flow.interact();
+        }
+    }
     TapHandler { onPressedChanged: { if (pressed) surface.interact(); } }
     Keys.priority: Keys.BeforeItem
     Keys.onPressed: event => {

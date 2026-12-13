@@ -35,13 +35,24 @@ read-only release. Keep the symlinks when extracting or moving the source tree.
 ## Input and output behavior
 
 `CredentialState.qml` holds the shared draft. Escape, dormancy, recovery and
-backend clear requests erase it. Idle dormancy starts after 18 seconds; workers,
-queued responses, open login menus and extra prompts block it.
+backend clear requests erase it. Pointer movement on any output resets the
+18-second idle timer without changing keyboard ownership or waking a dormant
+screen. Workers, queued responses, open login menus and extra prompts block dormancy.
 
 `DisplayState.qml` prefers an external display and falls back when an output
 vanishes. Login assigns layer-shell keyboard ownership explicitly. Lock focus
 belongs to the compositor. Actual input and window activation determine which
 output runs ambient motion and distortion. Mirroring a menu never claims focus.
+
+## Unlock animation
+
+After authentication and the success sequence, each lock surface supplies
+its final frame to a private, input-transparent overlay on the same display.
+The lock handoff waits up to 250 ms for those overlays. It skips unready
+outputs and releases the compositor lock before the panels start moving.
+The captured frames stay in memory and disappear with the overlays.
+Reduced motion skips the capture and opening. The greeter launches its
+selected session directly.
 
 ## Checks
 

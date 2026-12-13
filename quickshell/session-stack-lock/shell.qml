@@ -63,7 +63,7 @@ ShellRoot {
     readonly property int clearGeneration: auth.clearGeneration
     readonly property bool passwordBusy: auth.passwordBusy
     property int workerCleanupChecks: 0
-    property var desktopRevealGrabResult: null
+    property bool cleanupComplete: false
 
     Common.CredentialState { id: credentialState }
     Common.DisplayState { id: displays; screens: Quickshell.screens }
@@ -73,30 +73,39 @@ ShellRoot {
         function onAcceptedChanged() { if (auth.accepted) credentialState.clear(); }
     }
 
-    function beginDesktopReveal(surfaceItem) {
-        if (!surfaceItem || !previewWindow.visible)
-            return;
+    function tryOpening() {
+        if (!realLock || !sceneFlow.handoffSent || unlockHandoff.releaseStarted) return;
+        for (const overlay of openings.instances) {
+            if (!overlay.prepared && !overlay.cancelled) return;
+        }
+        unlockHandoff.complete();
+    }
 
-        const targetScreen = previewWindow.screen;
-        const started = surfaceItem.grabToImage(function(result) {
-            if (!result || String(result.url) === "") {
-                console.warn("Live desktop reveal could not capture the completed lock frame");
-                return;
-            }
-
-            root.desktopRevealGrabResult = result;
-            desktopAccess.present(result.url, targetScreen);
-        });
-
-        if (!started)
-            console.warn("Live desktop reveal capture did not start");
+    // Rendering must never be necessary to release an authenticated lock.
+    Timer {
+        id: prepareDeadline
+        interval: 250
+        onTriggered: unlockHandoff.complete()
+    }
+    Timer {
+        id: revealLifetime
+        interval: 950
+        onTriggered: {
+            for (const overlay of openings.instances) overlay.dismiss();
+            if (root.cleanupComplete) Qt.quit();
+        }
     }
 
     function finishUnlock(method) {
         auth.statusText = method + " accepted. Unlocking…";
+        prepareDeadline.stop();
         sessionLock.locked = false;
         workerCleanupChecks = 0;
         unlockCleanupTimer.restart();
+        for (const overlay of openings.instances) {
+            if (overlay.prepared && !overlay.cancelled) revealLifetime.restart();
+            overlay.open();
+        }
     }
 
     // Inject service objects so the controller remains testable with fakes.
@@ -174,8 +183,18 @@ ShellRoot {
         onRecovered: auth.leaveQuarantine(false)
         onCompleted: {
             // Acceptance queues the handoff later in the same signal delivery.
-            if (root.realLock) Qt.callLater(unlockHandoff.complete);
-            else root.beginDesktopReveal(previewLoader.item);
+            if (root.realLock) {
+                if (reducedMotion) Qt.callLater(unlockHandoff.complete);
+                else {
+                    prepareDeadline.start();
+                    Qt.callLater(root.tryOpening);
+                }
+            } else if (reducedMotion) {
+                Qt.quit();
+            } else {
+                previewDeadline.start();
+                desktopAccess.capture(previewLoader.item);
+            }
         }
     }
 
@@ -217,7 +236,10 @@ ShellRoot {
     Process {
         id: unlockMarkerWriter
         command: ["/usr/bin/touch", root.unlockMarkerPath]
-        onExited: Qt.quit()
+        onExited: {
+            root.cleanupComplete = true;
+            if (!revealLifetime.running) Qt.quit();
+        }
     }
 
     IpcHandler {
@@ -292,6 +314,17 @@ ShellRoot {
             color: "#11111b"
 
             Common.SessionSurface {
+                id: lockArtwork
+                Connections {
+                    target: sceneFlow
+                    function onCompleted() {
+                        if (!root.realLock || !root.unlockCommitted || sceneFlow.reducedMotion
+                                || unlockHandoff.releaseStarted) return;
+                        for (const overlay of openings.instances) {
+                            if (overlay.modelData === lockSurface.screen) overlay.capture(lockArtwork);
+                        }
+                    }
+                }
                 flow: sceneFlow
                 anchors.fill: parent
                 ownsKeyboard: displays.keyboardScreen === displayName
@@ -324,20 +357,26 @@ ShellRoot {
         }
     }
 
+    // Keep each overlay independent of the WlSessionLockSurface lifetime.
+    Variants {
+        id: openings
+        model: root.realLock && !sceneFlow.reducedMotion ? Quickshell.screens : []
+        DesktopAccessSequence {
+            required property var modelData
+            screen: modelData
+            onReady: Qt.callLater(root.tryOpening)
+        }
+    }
+
+    Timer { id: previewDeadline; interval: 2400; onTriggered: Qt.quit() }
     DesktopAccessSequence {
         id: desktopAccess
-
-        onPrepared: previewWindow.visible = false
-        onRevealFinished: {
-            root.desktopRevealGrabResult = null;
-            if (!root.realLock)
-                Qt.quit();
+        screen: previewWindow.screen
+        onReady: {
+            previewWindow.visible = false;
+            open();
         }
-        onFailed: reason => {
-            console.warn("Live desktop reveal failed: " + reason);
-            abortAndHide();
-            root.desktopRevealGrabResult = null;
-        }
+        onFinished: if (!root.realLock) Qt.quit()
     }
 
     FloatingWindow {

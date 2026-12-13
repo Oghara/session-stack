@@ -1,0 +1,81 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+
+// Each shutter carries its own half of the same completed session frame.
+// The space between them is transparent, including the last frame.
+Item {
+    id: doors
+    required property url source
+    required property real progress
+    readonly property bool ready: leftWing.status === Image.Ready && rightWing.status === Image.Ready
+    readonly property bool failed: leftWing.status === Image.Error || rightWing.status === Image.Error
+    readonly property real unit: Math.min(width / 1600, height / 900)
+    readonly property real seam: ease(progress, .04, .27)
+    readonly property real travel: ease(progress, .23, 1)
+    readonly property real gap: Math.ceil(width / 2) * travel
+    readonly property real light: (1 - ease(progress, .85, 1)) * seam
+    function ease(t, start, end) {
+        const u = Math.max(0, Math.min(1, (t-start)/(end-start)));
+        return u*u*(3-2*u);
+    }
+
+    component Shutter: Item {
+        id: wing
+        required property int side
+        readonly property int status: frame.status
+        readonly property real origin: side < 0 ? 0 : Math.floor(doors.width / 2)
+        readonly property real edge: side < 0 ? width : 0
+        width: side < 0 ? Math.floor(doors.width / 2) : Math.ceil(doors.width / 2)
+        height: doors.height
+        x: origin + side * doors.gap
+        clip: true
+        Image {
+            id: frame
+            x: -wing.origin
+            width: doors.width; height: doors.height
+            source: doors.source
+            fillMode: Image.Stretch
+        }
+        // The locking seam ignites at the credential port, then splits.
+        Item {
+            x: wing.edge
+            y: wing.height / 2
+            transform: Scale { xScale: wing.side * doors.unit; yScale: doors.unit }
+            opacity: doors.light
+            Rectangle {
+                height: doors.seam * wing.height / Math.max(.001, doors.unit)
+                y: -height / 2; width: 42
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: "#b073d9ff" }
+                    GradientStop { position: .12; color: "#5573d9ff" }
+                    GradientStop { position: 1; color: "#0073d9ff" }
+                }
+            }
+            Rectangle {
+                height: doors.seam * wing.height / Math.max(.001, doors.unit)
+                y: -height / 2; width: 2; color: "#dbf7ff"
+            }
+            Repeater {
+                model: 2
+                Item {
+                    id: latch
+                    required property int index
+                    y: (index ? 1 : -1) * (54 + 210 * doors.seam + 130 * doors.travel)
+                    Repeater {
+                        model: 5
+                        Rectangle {
+                            required property int index
+                            x: 7; y: index * 9 * (latch.index ? 1 : -1)
+                            width: 15; height: 4
+                            rotation: latch.index ? -26 : 26
+                            color: index === 0 ? "#ffffff" : "#73d9ff"
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Shutter { id: leftWing; side: -1 }
+    Shutter { id: rightWing; side: 1 }
+}
