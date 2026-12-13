@@ -8,10 +8,13 @@ Item {
     required property bool animate
     readonly property real age: animate ? frame.sec-24.95 : 2
     readonly property real rise: Art.span(age,0,.42)
-    readonly property real jaw: Math.max(beat(.32,.68),beat(.7,1.02),beat(1.04,1.6))
+    readonly property bool bite:animate && frame.finale==="bite"
+    readonly property bool crew:animate && frame.finale==="crew"
+    readonly property real chomp:bite ? beat(.14,.55) : 0
+    readonly property real jaw: chomp>0 ? chomp*2.7 : Math.max(beat(.32,.68),beat(.7,1.02),beat(1.04,1.6))
     function beat(a,b){return Math.sin(Math.PI*Art.span(age,a,b))}
     visible: frame.accepted && frame.sec>=24.95
-    x: 800; y: 291-44*rise-7*jaw
+    x: 800; y: 291-44*rise-7*jaw+(bite ? 16*(1-Art.span(age,.45,.7)) : 0)
     opacity: rise; scale: .55+.55*rise
     rotation: (frame.variant===1 ? -1 : 1)*(jaw*7-3)
     SwitchboardPath {
@@ -34,12 +37,45 @@ Item {
             Rectangle { y: 8+10*skull.jaw; width: 5; height: 6; color: "#73d9ff" }
         }
     }
+    // Catch the stolen M between the teeth, then scatter its pixels.
+    SwitchboardPath {
+        visible:skull.bite && skull.age<.52
+        x:-33; y:19
+        path:"M0 0H66V50H52V20L36 50H30L14 20V50H0ZM21 9L33 29L45 9Z"
+        fill:"#ff5360"; stroke:"#110d14"; thickness:2
+        transform: Scale { origin.x:33; xScale:1.15-.45*skull.rise; yScale:.08+skull.chomp*.58 }
+    }
+    Repeater {
+        model:skull.bite ? 12 : 0
+        Rectangle {
+            required property int index
+            readonly property real travel:Art.span(skull.age,.47,.94)
+            visible:skull.age>=.47
+            x:(index%2?-1:1)*(16+travel*(42+index*4))
+            y:20+travel*(index*9-60)+travel*travel*21
+            width:5; height:5; rotation:travel*185
+            color:index%3 ? "#ff5360" : "#ffe9df"
+            opacity:1-travel
+        }
+    }
+    Repeater {
+        model:skull.crew ? 3 : 0
+        SwitchboardPath {
+            required property int index
+            x:(index-1)*76-30
+            y:71-18*Math.abs(Math.sin(skull.age*9-index*.65))
+            scale:.75; transformOrigin:Item.Center
+            width:60; height:44
+            opacity:Art.span(skull.age,.18+index*.13,.47+index*.13)
+            path:Art.buildSpritePath(index); fill:Art.branchInk(index); stroke:"#110d14"; thickness:1.4
+        }
+    }
     Repeater {
         model: 3
         DeckText {
             required property int index
             property bool toLeft: (index===1)!==(skull.frame.variant===1)
-            opacity: skull.beat([.32,.7,1.04][index],[.68,1.02,1.60][index])
+            opacity: skull.bite && index===0 ? 0 : skull.beat([.32,.7,1.04][index],[.68,1.02,1.60][index])
             x: toLeft ? -88-14*opacity : 51+14*opacity; y: -38-18*opacity
             rotation: toLeft ? -18 : 16
             font.family: "Permanent Marker"; font.pixelSize: 24

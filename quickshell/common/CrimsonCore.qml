@@ -182,6 +182,28 @@ Item {
             }
         }
 
+        // A host scan crosses the stack and turns blue at Ghost's intercept.
+        Item {
+            id:sweep
+            visible:core.frame.incident==="sweep" && core.animate
+            readonly property color pen: core.frame.phase<.6 ? "#ffb44b" : core.ink
+            property real progress:0
+            x:-145; y:-104+230*progress
+            opacity:Math.min(1,progress*8,(1-progress)*8)
+            NumberAnimation on progress {
+                running:sweep.visible
+                from:0; to:1; duration:2000
+            }
+            Rectangle {
+                width:290; height:37; y:-37
+                gradient: Gradient {
+                    GradientStop { position:0; color:"transparent" }
+                    GradientStop { position:1; color:Qt.alpha(sweep.pen,.22) }
+                }
+            }
+            SwitchboardPath { path:"M0 0H290M-7 -4L0 0L-7 4M297 -4L290 0L297 4"; stroke:sweep.pen; thickness:2 }
+        }
+
         Shape {
             preferredRendererType: Shape.CurveRenderer
             ShapePath {

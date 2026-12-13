@@ -22,6 +22,7 @@ Item {
     readonly property real mouseX: pointer.hovered ? pointer.point.position.x-layout.margin : -9999
     readonly property real mouseY: pointer.hovered ? (pointer.point.position.y-layout.boardY)/layout.boardScale : -9999
     function pin(index){
+        monitors.pinnedHop=-1
         if(monitors.pinnedBot<0 && pinned===index) pinned=-1
         else pinned=index
         if(monitors.pinnedBot>=0 && Math.floor(monitors.pinnedBot/32)!==index) monitors.pinnedBot=-1
@@ -37,7 +38,7 @@ Item {
         x:board.layout.margin
         CrimsonRoutes {
             layout:board.layout; frame:board.frame
-            animate:board.animate; watched:board.watched
+            animate:board.animate; watched:board.watched; inspecting:monitors.hop>=0
         }
         Item {
             id: field
@@ -112,6 +113,7 @@ Item {
             transform:Scale { xScale:board.layout.deck.sx; yScale:board.layout.deck.sy }
             frame:board.frame; watched:board.watched; animate:board.animate
             onPicked:branch => board.pin(branch)
+            onRoutePicked:board.pinned=-1
             onInspected:board.inspected()
         }
     }

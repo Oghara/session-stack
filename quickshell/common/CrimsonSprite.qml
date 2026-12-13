@@ -15,6 +15,9 @@ Item {
     required property bool hovered
     required property bool alert
     required property real load
+    required property real jump
+    required property real fatigue
+    required property bool vanish
     required property real pointerX
     required property real pointerY
 
@@ -24,28 +27,7 @@ Item {
 
     readonly property int safeBranch: Math.max(0, Math.min(2, branch))
     readonly property bool liveMotion: animate && visible && !dead && !retired
-    readonly property string silhouettePath: buildSpritePath(safeBranch)
-
-    function buildSpritePath(index) {
-        const rows = Art.stickers[index];
-        if (!rows) return "";
-        let d = "";
-        for (let j = 0; j < rows.length; j++) {
-            const line = rows[j];
-            let i = 0;
-            while (i < line.length) {
-                if (line[i] === "#") {
-                    const start = i;
-                    while (i < line.length && line[i] === "#") i++;
-                    const w = (i - start) * 4;
-                    d += "M" + (start * 4) + " " + (j * 4) + "h" + w + "v4h-" + w + "Z";
-                } else {
-                    i++;
-                }
-            }
-        }
-        return d;
-    }
+    readonly property string silhouettePath: Art.buildSpritePath(safeBranch)
 
     // Continuous phases driven smoothly without jumps when load or state changes.
     property real clock: 0
@@ -91,7 +73,7 @@ Item {
                 const scanSpeed = sprite.alert ? 2.5 : 1.3;
                 const sx = Math.sin(sprite.clock * scanSpeed) * 0.88;
                 const sy = Math.sin(sprite.clock * 0.85) * 0.22;
-                const cursorBlend = sprite.hovered ? 1.0 : Math.min(1.0, dist / 20.0);
+                const cursorBlend = px < -5000 || sprite.alert ? 0 : sprite.hovered ? 1.0 : Math.min(1.0, dist / 20.0);
                 const targetX = cursorBlend > 0
                     ? Math.max(-1, Math.min(1, cx * (sprite.hovered ? 1.0 : 0.84) + sx * (sprite.hovered ? 0.0 : 0.18)))
                     : sx;
@@ -242,7 +224,7 @@ Item {
     Shape {
         visible: sprite.safeBranch === 0 && sprite.wraithPhase > 0.01
         x: 3 + sprite.wraithLeanX - (2.2 + 3.8 * sprite.wraithPhase) + sprite.wraithJitter * 0.55
-        y: 10 + sprite.spriteOffsetY - 0.6 * sprite.wraithPhase
+        y: 10 + sprite.spriteOffsetY - 9*sprite.jump + 9*sprite.fatigue - 0.6 * sprite.wraithPhase
         opacity: 0.36 * sprite.wraithPhase
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
@@ -254,7 +236,7 @@ Item {
     Shape {
         visible: sprite.safeBranch === 0 && sprite.wraithPhase > 0.01
         x: 3 + sprite.wraithLeanX + (2.2 + 3.8 * sprite.wraithPhase) - sprite.wraithJitter * 0.48
-        y: 10 + sprite.spriteOffsetY + 0.6 * sprite.wraithPhase
+        y: 10 + sprite.spriteOffsetY - 9*sprite.jump + 9*sprite.fatigue + 0.6 * sprite.wraithPhase
         opacity: 0.30 * sprite.wraithPhase
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
@@ -267,17 +249,20 @@ Item {
     // Main pixel-art daemon silhouette
     Item {
         id: body
-        x: 3 + sprite.spriteOffsetX
-        y: 10 + sprite.spriteOffsetY
+        x: 3 + sprite.spriteOffsetX + (sprite.vanish ? 8 : 0)
+        y: 10 + sprite.spriteOffsetY - 9*sprite.jump + 9*sprite.fatigue
         width: 60
         height: sprite.safeBranch === 2 ? 40 : 44
-        opacity: sprite.safeBranch === 0 ? (1.0 - 0.42 * sprite.wraithPhase) : 1.0
+        opacity: sprite.vanish ? 0 : sprite.safeBranch === 0 ? (1.0 - 0.42 * sprite.wraithPhase) : 1.0
+        Behavior on x { enabled:sprite.liveMotion && sprite.safeBranch===0; NumberAnimation { duration:100 } }
+        Behavior on opacity { enabled:sprite.liveMotion; NumberAnimation { duration:90 } }
+        rotation: sprite.fatigue*9+sprite.jump*(sprite.safeBranch===0?-8:8)
 
         transform: Scale {
             origin.x: 30
             origin.y: body.height * 0.5
             xScale: sprite.leechScaleX
-            yScale: sprite.leechScaleY
+            yScale: sprite.leechScaleY-.2*sprite.fatigue
         }
 
         Shape {
@@ -302,7 +287,7 @@ Item {
 
                 Rectangle {
                     width: 3.6
-                    height: 3.6 * sprite.ghostBlink
+                    height: (sprite.alert ? 5 : 3.6) * sprite.ghostBlink
                     x: 2.2 + sprite.smoothGazeX * 1.95
                     y: (8 - height) * 0.5 + sprite.smoothGazeY * 1.95
                     color: sprite.alert ? "#ffe9df" : "#e1f4ff"
@@ -325,11 +310,11 @@ Item {
             Rectangle {
                 required property int index
                 x: index === 0 ? 18 : 38
-                y: 16
+                y: 16+2*sprite.fatigue
                 width: 4
-                height: 4
+                height: 4-2*sprite.fatigue
                 color: "#ffe9df"
-                opacity: (0.12 + 0.78 * sprite.smoothLoad) * (0.65 + 0.35 * sprite.leechPulse)
+                opacity: (0.12 + 0.78 * sprite.smoothLoad + .6*sprite.fatigue) * (0.65 + 0.35 * sprite.leechPulse)
             }
         }
     }

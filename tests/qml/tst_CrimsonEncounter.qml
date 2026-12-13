@@ -35,7 +35,7 @@ TestCase {
             compare(denied.hops, 0);
             const patch = scene(13.1, seed, false, true);
             const retry = scene(2.8, seed, false, false, 2);
-            compare(patch.route, retry.route);
+            compare(patch.route.hops, retry.route.hops);
             compare(patch.hops, 3);
             compare(retry.level, 2);
             for (let i=0; i<3; i++)
@@ -69,12 +69,67 @@ TestCase {
         }
     }
 
-    function test_scannerIsVisualOnly() {
-        const f = scene(2.8, 0, false, false, 1, 10);
-        compare(f.probe, 0);
-        verify(!f.fighting && !f.accepted && !f.alarm);
-        compare(f.hops, 3);
-        compare(scene(2.8, 0, false, false, 1, 12).probe, -1);
-        compare(scene(2.8, 0, false, false, 1, 23).probe, 1);
+    function test_sharedRoute() {
+        for (const t of [2.8,3.8,4.2,5.9,6.6,8.8]) {
+            const route = scene(t,0).route;
+            for (const seed of [1,2])
+                compare(scene(t,seed).route, route);
+            compare(route.count, route.hops.filter(h=>h.live).length);
+            compare(route.ms, route.hops.reduce((total,h)=>total+h.ms,0));
+            for (let i=0; i<3; i++)
+                compare(route.hops[i].live, i<route.count);
+            if (route.traced) {
+                verify(route.hops[route.count-1].targeted);
+                verify(route.progress>=0 && route.progress<=1);
+            }
+        }
+        // ICEbreaker rebuilds the shared route before all daemons return.
+        const patch = scene(10.68,0,false,true);
+        compare(patch.hops, 3);
+        verify(patch.workers.some(w=>w.dead));
+        compare(scene(4.5,1).route.target,1);
+        compare(scene(6,1).route.target,0);
+        compare(scene(7,1).route.uplink,0);
+        compare(scene(8.8,1).route.patch,0);
+        compare(scene(9.9,1,false,true).route.patch,1);
+        compare(scene(9.9,1,false,true).route.uplink,0);
+        compare(scene(12,1,false,true).route.uplink,1);
+        compare(scene(13,1,false,true).route.patch,0);
+        compare(scene(6.7,1,true).route.hops[2].id,"P04");
+        verify(scene(8.8,1,true).route.hops.every(h=>h.status==="RELEASED"));
+    }
+
+    function test_ambientIncidentsAreVisualOnly() {
+        const events=["sweep","lag","swarm","glitch"];
+        for (let seed=0; seed<4; seed++) {
+            const f=scene(2.8,seed,false,false,1,3);
+            compare(f.incident,events[seed]);
+            verify(!f.fighting && !f.accepted && !f.alarm);
+            compare(f.hops,3);
+            for (const clock of [0,4.75])
+                compare(scene(2.8,seed,false,false,1,clock).incident,"");
+            compare(scene(4,seed,false,false,1,3).incident,"");
+            if (f.incident==="lag") verify(f.route.ms>130);
+            if (f.incident==="sweep") compare(f.probe,1);
+            if (f.incident==="swarm") {
+                const bots=f.links[2].bots;
+                verify(bots.live<30 && bots.busted===0);
+                compare(Array.from({length:32},(_,i)=>Art.botState(bots,2,i)).filter(x=>x==="online").length,bots.live);
+            }
+        }
+    }
+
+    function test_victoryOnlyAfterSuccess() {
+        const endings=[];
+        for (let seed=0; seed<20; seed++) {
+            const win=scene(7.7,seed,true);
+            verify(win.encore);
+            endings.push(win.finale);
+            verify(!scene(7.7,seed).encore);
+            verify(!scene(6.9,seed,true).encore);
+        }
+        for (const name of ["laugh","header","bite","crew","farewell"])
+            verify(endings.includes(name));
+        compare(endings.filter(e=>e==="farewell").length,1);
     }
 }

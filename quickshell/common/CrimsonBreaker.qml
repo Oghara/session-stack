@@ -16,13 +16,16 @@ Item {
     readonly property color ink: live ? "#73d9ff" : "#c7a6b0"
     readonly property var exit: frame.departure
     readonly property string label: exit.active ? "STAY GHOST." : frame.recovering ?
-        (t<9.7?"OPENING BUS":"RESTORING") : frame.denied ?
+        (t<9.7?"BRIDGING":t<11.9?"AUX POWER":"UNPLUGGING") : frame.denied ?
         (button.containsMouse ? "DEPLOY  ↵" : "ARMED") : live ? "LOADING  "+Math.round(charge*100)+"%" : "STANDBY"
-    DeckText { y: -35; text: "MT–04  /  FAILSAFE"; font.pixelSize: 14; font.letterSpacing: 1.4; color: "#c7a6b0" }
+    DeckText { y: -35; text: breaker.frame.recovering ? "AUX–04  /  BRIDGE" : "AUX–04  /  LOCAL"; font.pixelSize: 14; font.letterSpacing: 1.4; color: "#c7a6b0" }
     Item {
         anchors.fill: parent
         opacity: breaker.frame.state===1 ? Art.span(breaker.t,Art.launchTime(3),Art.launchTime(3)+.35) : 1
-        transform: Scale { origin.y: 41; yScale: 1-breaker.exit.collapse }
+        transform: [
+            Scale { origin.y:41; yScale:1-breaker.exit.collapse },
+            Translate { x:breaker.animate ? -9*breaker.frame.route.patch : 0 }
+        ]
         SwitchboardPath {
             path: "M0 10L10 0H275V72L265 82H0Z"
             stroke: breaker.live ? breaker.ink : "#52303c"

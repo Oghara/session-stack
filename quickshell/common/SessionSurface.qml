@@ -182,6 +182,7 @@ FocusScope {
                 sourceComponent: surface.footerContent
             }
         }
+        CrimsonEncore { frame:surface.visual; animate:surface.animate }
         CrimsonClock {
             now: chrome.now
             time: surface.sceneTime

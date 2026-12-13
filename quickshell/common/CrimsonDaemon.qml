@@ -69,7 +69,8 @@ Item {
             || (worker && worker.attacked && !worker.replacement)))
     )
     readonly property real daemonLoad: {
-        if (!frame || !worker || lost || retired) return 0;
+        if (!frame || !worker || lost || retired || frame.encore) return 0;
+        if (safeBranch===2 && frame.incident==="swarm") return .7;
         const cpuLoad = Math.max(0, Math.min(1, (100 - frame.free) / 60));
         const breachLoad = safeBranch === 2 && frame.breaching && frame.iceIntegrity > 0
             ? 0.65 + 0.35 * (1 - frame.iceIntegrity)
@@ -252,6 +253,11 @@ Item {
                 hovered: root.hovered
                 alert: root.spriteAlert
                 load: root.daemonLoad
+                vanish:root.animate && root.safeBranch===0 && root.frame.incident==="glitch"
+                fatigue:root.animate && root.safeBranch===2 && root.frame.encore && root.frame.finale!=="crew"
+                        ? Art.span(root.frame.t,7.44,8.28) : 0
+                jump:root.animate && root.frame.encore && root.frame.finale==="crew"
+                        ? Math.abs(Math.sin((root.frame.t-7.35)*8-root.safeBranch*.65))*Art.span(root.frame.t,7.35,7.58) : 0
                 pointerX: root.pointerX
                 pointerY: root.pointerY
             }

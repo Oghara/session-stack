@@ -7,6 +7,27 @@ var stickers=[
 ['     #####     ','   #########   ','  ###########  ',' ############# ',' ###  ###  ### ',' ###  ###  ### ',' ############# ',' ######  ##### ','###############','#### ##### ####',' #    ##    ## '],
 ['    #######    ','  ###########  ',' ############# ',' ###  ###  ### ',' ##    #    ## ',' ###  ###  ### ','  ###########  ','   ### # ###   ','    #######    ','    # # # #    '],
 ['      ###      ','     ###       ','    ###  ###   ','   ###  ###    ','  ###########  ',' ###########   ','      ####     ','     ###       ','    ##         ','   #           ']];
+function buildSpritePath(index) {
+    const rows = stickers[index];
+    if (!rows) return "";
+    let d = "";
+    for (let j = 0; j < rows.length; j++) {
+        const line = rows[j];
+        let i = 0;
+        while (i < line.length) {
+            if (line[i] === "#") {
+                const start = i;
+                while (i < line.length && line[i] === "#") i++;
+                const w = (i - start) * 4;
+                d += "M" + (start * 4) + " " + (j * 4) + "h" + w + "v4h-" + w + "Z";
+            } else {
+                i++;
+            }
+        }
+    }
+    return d;
+}
+
 var host='#ff5360', white='#ffe9df', sub='#c7a6b0', err='#ff7864';
 const ink='#73d9ff', violet='#c3a0ff';
 var span=(t,a,b)=>{const v=Math.min(1,Math.max(0,(t-a)/(b-a)));return v*v*(3-2*v)};
@@ -41,14 +62,58 @@ function layout(width,height,room){
          accessY,accessScale,cards,ports,rows};
 }
 function paneStart(i){return .02+.17*i}
-function proxyNumber(w,i){
- return 'P'+String(((parseInt(w.pid,16)>>8)-1)*3+i+1).padStart(2,'0');
+// Local scene choreography only. Hops belong to the whole deck. They do
+// not reference a worker, PID, bot pool, real network or login backend.
+const aliases=['ORCHID','MIRAGE','FROST','COBALT','VIPER','RAVEN','KITE','ONYX','STATIC'];
+function sharedRoute(f) {
+ const t=f.t;
+ const building=f.state===1 || f.recovering;
+ const exitLost=!building && t>=4.05 && !(f.accepted && t>=6.15);
+ const count=f.held ? 0 : building ?
+   (f.recovering ? [9.65,10.15,10.65] : [.55,.98,1.41]).filter(x=>t>=x).length :
+   !f.accepted && t>=6.55 ? 0 : !f.accepted && t>=5.8 ? 1 : exitLost ? 2 : 3;
+ const sealed=!building && !count && !f.held;
+ const traced=f.fighting && !building && !(f.accepted && f.turned) && count>0;
+ const surge=f.incident==='lag' ? (f.generation+1)%3 : -1;
+ const hops=[0,1,2].map(i=>{
+   const live=i<count;
+   const nextExit=i===2 && f.accepted && t>=6.15;
+   const id=(f.generation-1)*3+i+1+(f.recovering?3:Number(nextExit));
+   const burned=!live && !building && !f.held;
+   const targeted=traced && i===count-1;
+   const ms=live ? 11+12*i+Math.round(3*Math.sin(f.clock*2+i)+
+     (surge===i ? 108*Math.sin(Math.PI*f.phase) : 0)) : 0;
+   const status=f.held?'RELEASED':burned?'BURNED':!live?'STAGING':targeted?'TRACED':
+     surge===i?'DELAYED':f.jamming && i===count-1?'JAMMED':'ONLINE';
+   return {id:'P'+String(id).padStart(2,'0'),name:aliases[(id-1)%aliases.length],ms,live,burned,targeted,status};
+ });
+ const target=count-1;
+ const progress=traced ? span(t,[5.8,4.05,3.2][target],[6.55,5.8,4.05][target]) : 0;
+ const uplink=f.recovering ? span(t,10.65,11.9) : f.state===1 ? span(t,.42,1.41) :
+   f.accepted ? 1-span(t,8.52,8.8) : 1-span(t,6.55,6.91);
+ const patch=f.recovering ? span(t,8.8,9.7)*(1-span(t,12.38,12.8)) : 0;
+ return {hops,count,building,sealed,traced,progress,target,uplink,patch,
+         ms:hops.reduce((n,h)=>n+h.ms,0)};
 }
+
+// A brief incident every five seconds while waiting for input. A zero
+// ambient clock (reduced motion) always leaves the board at rest.
+function ambientScene(f,seed){
+ const n=Math.floor(f.clock/5), age=f.clock%5;
+ const kind=['sweep','lag','swarm','glitch'][(n+seed)%4];
+ const duration=kind==='glitch'?.75:2;
+ f.incident=f.state===2 && age>=2.5 && age<2.5+duration ? kind : '';
+ f.phase=f.incident ? (age-2.5)/duration : 0;
+ f.probe=f.incident==='sweep'?1:-1;
+}
+
 function taskAt(f,i){
  const w=f.workers[i],claim=f.nodes[w.node].claim;
  // Each row describes the runner's action against a host target.
  const task=(label,detail,progress=null,danger=false)=>({label,detail,progress,danger});
- if(f.probe===i)return task('DEFLECTED','probe deflected');
+ if(f.probe===i)return f.phase<.6 ? task('INTERCEPT','scanner sweep',f.phase/.6) : task('DEFLECTED','probe deflected');
+ if(f.incident==='glitch' && i===0)return task('SPOOFING','spoofing logo');
+ if(f.incident==='swarm' && i===2)return task('REJOINING','syncing swarm',f.phase);
  if(f.held)return task(['UNLOCKED','CLEAR','DOWN'][i],'session open');
  if(w.dead)return task(['LOCKED OUT','EVICTED','LINK LOST'][i],'ICE quarantine',null,true);
  if(f.state===1&&f.t<=launchTime(i))return task('WAITING','standby');
@@ -114,7 +179,8 @@ function botsOnLink(w,i,f,connected,lost){
  const cap=botsPerDaemon,clock=f.clock;
  const step=Math.floor(clock*1.35);
  const fluctuation=connected===8?Math.floor(1.35*(1+Math.sin(step*2.33+i*7.9))):0;
- const live=Math.max(0,connected*4-fluctuation);
+ const drift=f.incident==='swarm' && i===2 ? Math.round(6*Math.sin(f.phase*Math.PI)) : 0;
+ const live=Math.max(0,connected*4-fluctuation-drift);
  const cut=lost?span(f.t,f.loss[i],f.loss[i]+.37):0;
  const hits=w.attacked&&!w.replacement&&!f.held?Math.round((1-w.health)*(6+f.level)):0;
  const busted=lost?Math.round(6+f.level+cut*(3+i*2)):Math.min(cap-live,hits);
@@ -141,7 +207,7 @@ function botCount(f,total,busted){
 }
 function healthStyle(pct,f){
  if(f.held)return {color:ink,status:'IDLE'};
- if(f.accepted&&f.turned&&pct<70){
+ if(f.accepted&&f.turned&&(pct<70 || f.encore)){
   return {color:ink,status:f.t<6.55?'RALLYING':f.iceIntegrity>0?'PEAK LOAD':'COOLING'};
  }
  if(f.denied||f.alarm&&f.t>=6.55)return {color:err,status:'ISOLATED'};
@@ -161,10 +227,10 @@ function decorate(model,generation,seed=0,clock=0) {
  f.variant=(seed+generation-1+Number(f.recovering))%3;
  // Keep daemon identities and positions stable. Rotate the damage tracks, then
  // rebuild each logical layer from its own worker when ICEbreaker takes over.
- f.route=[0,1,2].map(n=>(n+f.variant)%3);
- f.outer=f.route[2];
+ f.damageOrder=[0,1,2].map(n=>(n+f.variant)%3);
+ f.outer=f.damageOrder[2];
  f.jammer=f.outer===1?0:1;
- f.loss=f.route.map((_,i)=>lossTimes[f.route.indexOf(i)]);
+ f.loss=f.damageOrder.map((_,i)=>lossTimes[f.damageOrder.indexOf(i)]);
  f.nodes={};
  f.nodeStates.forEach(n=>{f.nodes[n.id]=n});
  f.state=f.recovering?5:t<2.8?1:t===2.8?2:f.accepted?6:4;
@@ -184,7 +250,7 @@ function decorate(model,generation,seed=0,clock=0) {
  f.sec=f.recovering?t+5.6:f.accepted?t+17.6:t<2.8?t+2.6:t===2.8?(generation>1?18.8:5.4):t+4.1;
  if (f.fighting && !f.recovering) {
   f.workers=model.workers.map((worker,i)=>{
-   const track=f.route.indexOf(i), damage=model.workers[track];
+   const track=f.damageOrder.indexOf(i), damage=model.workers[track];
    const w=Object.assign({},damage,{id:worker.id,node:worker.node,entry:worker.entry,start:worker.start});
    w.pid=((generation+Number(w.replacement))*256+i+1).toString(16).toUpperCase().padStart(3,'0');
    const claim=model.nodeStates.find(n=>n.id===damage.node).claim;
@@ -192,13 +258,16 @@ function decorate(model,generation,seed=0,clock=0) {
    return w;
   });
  }
- // At rest a periodic scanner pass briefly lights one route. It has no
- // connection to a real device, external network or authentication state.
- const beat=(clock+seed%5)%13;
- f.probe=f.state===2&&beat>=9&&beat<11?(Math.floor((clock+seed%5)/13)+seed)%3:-1;
+ // Most wins use the classic laugh. The four rarer finishes rotate
+ // independently of which daemon absorbs the first hit.
+ const roll=(seed+generation-1)%20;
+ f.finale=roll<13?'laugh':roll<15?'bite':roll<17?'header':roll<19?'crew':'farewell';
+ f.encore=f.accepted && t>=7.35;
+ ambientScene(f,seed);
+ f.route=sharedRoute(f);
+ f.hops=f.route.count;
  f.links=f.workers.map((w,i)=>relay(w,i,f));
  f.tasks=f.workers.map((_,i)=>taskAt(f,i));
- f.hops=f.links.filter(q=>q.connected>0).length;
  f.free=botnetHealth(f);
  f.vitals=healthStyle(f.free,f);
  return f;
@@ -237,26 +306,26 @@ function channelState(f,method,login,fx,serviceFailed){
   label=owned?'DECK ATTACHED':'HOST LOCK';
  }else if(f.recovering){
   title='ICEbreaker';label='RECOVERY';progress=span(t,8.8,13.2);
-  set(8.8,'breaker:~','rebuild chain','ICEbreaker starts a fresh proxy chain',true);
-  if(t>=9.7)set(9.7,'breaker:~','reload leech','Leech returns on a fresh proxy',true);
+  set(8.8,'breaker:~','bridge online','ICEbreaker opens a temporary connection',true);
+  if(t>=9.7)set(9.7,'breaker:~','reload leech','Leech restarts as the new route forms',true);
   if(t>=10.8)set(10.8,'leech:~','spawn ghost wraith','Ghost and Wraith rejoin the deck',true);
   if(t>=11.9)set(11.9,'breaker:~','detach --clean','ICEbreaker disconnects. Stay ghost.',true);
   if(t>=12.62)set(12.62,'runner@03','bind tty03','The terminal is yours again',true);
  }else{
   title='Black ICE';label='TRACE';progress=f.trace;
   set(2.8,'runner@03',['submit credential','scan face','scan fingerprint'][methodId],'Awaiting Militech response',true);
-  if(t>=3.2)set(3.2,'ice@03','trace '+proxyNumber(f.workers[f.outer],f.outer),'Black ICE finds the outer proxy');
-  if(t>=4.05)set(4.05,'ice@03','proxy burned',programNames[f.outer]+' is down. Two proxies left.');
+  if(t>=3.2)set(3.2,'ice@03','trace '+f.route.hops[2].id,'Black ICE finds the exit proxy');
+  if(t>=4.05)set(4.05,'ice@03','exit burned','Two hops left. '+programNames[f.outer]+' is down.');
   if(t>=5.2&&!f.accepted){
    title=error;label='CONTAINMENT';
    set(5.2,'ice@03',serviceFailed?'channel error':'reject credential','Militech is closing the route');
-   if(t>=5.8)set(5.8,'ice@03','proxy burned','One proxy left. '+programNames[f.route[0]]+' holds the line.');
+   if(t>=5.8)set(5.8,'ice@03','proxy burned','One proxy left. '+programNames[f.damageOrder[0]]+' holds the line.');
    if(t>=6.55)set(6.55,'ice@03','seal tty03','Last proxy burned. The deck cuts the link.');
-   if(t>=7.3){title='Emergency patch';set(7.3,'deck:~','load icebreaker','Routing ICEbreaker through the ejection bus',true);label='PATCH';progress=span(t,7.3,8.8)}
+   if(t>=7.3){title='Emergency patch';set(7.3,'deck:~','load icebreaker','Deck isolated. ICEbreaker on local power.',true);label='PATCH';progress=span(t,7.3,8.8)}
   }else if(t>=5.2){
    title='Counterattack';label='CAPTURE';progress=span(t,5.2,8.8);
    set(5.2,programNames[f.jammer].toLowerCase()+':~','jam trace',programNames[f.jammer]+' jams the trace. Two proxies still up.',true);
-   if(t>=6.15)set(6.15,programNames[f.jammer].toLowerCase()+':~','restore '+programNames[f.outer].toLowerCase(),'New proxy online. '+programNames[f.outer]+' is back.',true);
+   if(t>=6.15)set(6.15,programNames[f.jammer].toLowerCase()+':~','restore '+programNames[f.outer].toLowerCase(),'Exit restored. '+programNames[f.outer]+' is back.',true);
    if(t>=6.55)set(6.55,'leech:~','flood relay','The ICE relay is losing integrity',true);
    if(t>=7.35)set(7.35,'runner@03','open session','Black ICE is down. The credential port opens.',true);
   }
@@ -277,34 +346,32 @@ function channelState(f,method,login,fx,serviceFailed){
  return {ready,running,prefix,text,title,note,paint,owned,progress,label,stamp,methodId}
 }
 
-// Per-pip identities are stable for the life of a proxy. All labels, route
-// details and counters come from the same observation as the three cards.
-function callSign(f,i) {
- const names=['ORCHID','MIRAGE','FROST','COBALT','VIPER','RAVEN','KITE','ONYX','STATIC'];
- const n=(parseInt(f.workers[i].pid,16)>>8)-1;
- return names[(3*n+i)%names.length];
-}
-function botName(f,i,j){return proxyNumber(f.workers[i],i)+'-'+String(j+1).padStart(2,'0')}
-function traceTarget(f){return f.route.slice().reverse().find(i=>f.links[i].connected>0)}
+function botName(i,j){return 'B'+String(i*botsPerDaemon+j+1).padStart(2,'0')}
 function headline(f) {
- const i=traceTarget(f);
+ const r=f.route;
  if(f.held)return 'route released';
  if(f.recovering)return f.hops===3?'new route masked':'rebuilding route';
  if(f.state===1)return 'linking proxies';
- if(f.probe>=0)return 'probe deflected / '+proxyNumber(f.workers[f.probe],f.probe);
+ if(f.incident==='lag')return 'latency spike';
  if(f.accepted&&f.turned)return f.jamming?'trace jammed':f.scrubbing?'erasing trail':'trail erased';
- if(!f.hops)return 'link cut / identity safe';
- return f.fighting?'ICE tracing '+proxyNumber(f.workers[i],i):'identity masked';
+ if(r.sealed)return 'link cut / identity safe';
+ return r.traced?'ICE tracing '+r.hops[r.target].name:'identity masked';
 }
 function eventText(f){
  if(f.held)return ['session granted / proxies released','false trail planted / route closed','signal clear / crew extracted'][f.variant];
- if(f.state===2)return f.probe>=0?callSign(f,f.probe)+' / scanner probe deflected':f.generation>1?'fresh route / ready for retry':'waiting for operator';
+ if(f.state===2){
+  if(f.incident==='sweep')return f.phase<.6?'Militech / routine scan':'Ghost / probe deflected';
+  if(f.incident==='lag')return 'route / '+f.route.hops.find(h=>h.status==='DELAYED').name+' latency spike';
+  if(f.incident==='swarm')return 'Leech / recovering lost bots';
+  if(f.incident==='glitch')return 'Wraith / corporate identity borrowed';
+  return f.generation>1?'fresh route / ready for retry':'waiting for operator';
+ }
  if(f.state===1)return f.t<.9?'bringing monitors online':f.t<1.8?'starting '+programNames[Math.min(2,Math.floor((f.t-.9)/.29))]:'loading ICEbreaker into standby';
- if(f.recovering)return f.t<10.1?'opening return channel':f.t<11.9?'rebuilding chain / '+f.hops+' hops online':'fresh residents / detaching patch';
+ if(f.recovering)return f.t<9.7?'ICEbreaker / bridging isolated deck':f.t<11.9?'rebuilding chain / '+f.hops+' hops online':'route restored / removing bridge';
  if(f.denied)return 'recovery image verified';
  if(f.patching)return 'loading emergency patch';
  if(f.accepted&&f.turned)return f.t<6.15?programNames[f.jammer]+' / trace stalled':f.t<6.55?programNames[f.outer]+' / new proxy':f.t<7.35?'Leech / ICE integrity falling':'relay offline / opening session';
  if(!f.fighting)return 'credential pending';
- const last=f.route.find(i=>f.workers[i].dead);
- return last===undefined?'outer hop under trace':programNames[last]+' / '+proxyNumber(f.workers[last],last)+' burned';
+ const last=f.damageOrder.find(i=>f.workers[i].dead);
+ return last===undefined?'exit under trace':f.route.sealed?'uplink severed / deck isolated':f.route.hops[f.hops].name+' burned / '+programNames[last]+' offline';
 }

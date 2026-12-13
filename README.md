@@ -37,11 +37,18 @@ success, or another word for rejection. ICEbreaker recovery returns to credentia
 entry. The lock preview also supports F5/F6 for success/failure and paused scene
 inspection through IPC.
 
-Hover over a core plate, daemon or terminal row to follow its route. Click to
-pin it, then click again to release it. Click a terminal header to expand its
-live details. Each dot in the botnet panel represents a simulated bot you can
-follow through an encounter. You can keep typing while inspecting the deck.
-Escape clears both the selection and the credential field.
+Click any terminal header to expand it. The deck simulates the entire encounter
+locally. Its three views share one connection.
+
+- **Route** shows the proxy chain. Select a hop to see its callsign, latency
+  and neighbors. When the last hop burns, the deck stays on local power.
+- **Breach** follows each daemon and its target. Hover over a row, daemon or
+  core plate to highlight the circuit. Click to pin it and click again to release.
+- **Swarm** shows the bot pool. Select a dot to track that bot by ID.
+
+You can keep typing while inspecting the deck. Escape clears both the
+selection and the credential field. After a rejection, deploy ICEbreaker to
+watch the temporary connection come up and the regular route rebuild.
 
 For a usable lockscreen, follow [lockscreen setup](docs/lockscreen.md), then run:
 
