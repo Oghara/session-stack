@@ -1,9 +1,34 @@
 .pragma library
 .import "Timeline.js" as T
 
+const aliases = ['ORCHID','MIRAGE','FROST','COBALT','VIPER','RAVEN','KITE','ONYX','STATIC']
+function hopIdentity(id) {
+    return {id: 'P' + String(id).padStart(2, '0'), name: aliases[(id - 1) % aliases.length]}
+}
+
+// Keep the newest nine casualties. An additional prompt can skip a generation
+// without burning it, so only include routes the flow actually lost.
+function burnLedger(generation, previous) {
+    const history = []
+    for (const g of previous) {
+        for (let i = 1; i <= 3; ++i)
+            history.push(hopIdentity((g - 1) * 3 + i))
+    }
+    const ledger = [history]
+    for (let count = 1; count <= 3; ++count) {
+        const lost = hopIdentity(generation * 3 + 1 - count)
+        ledger.push([lost].concat(ledger[count - 1].slice(0, 8)))
+    }
+    return ledger
+}
+
+// Alternate signatures are observable in the cover and the next ambush.
+// The same author must survive long enough to attempt the first cover.
+function coverFor(victim) { return victim === 1 ? 0 : 1 }
+
 // Plan once per attempt. A seek reads the same events as real-time playback.
 // No outcome is placed in the visible frame before the result cue.
-function plan(seed, generation, repairs, lastBurned) {
+function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
     const tier = Math.min(4, 1 + repairs)
     const variant = (seed + repairs) % 3
     let outer = (variant + 2) % 3
@@ -11,7 +36,7 @@ function plan(seed, generation, repairs, lastBurned) {
     if (tier === 2) {
         // Ambush the previous jammer. Wraith covers if Ghost fell first.
         const firstCasualty = (seed + 2) % 3
-        outer = firstCasualty === 1 ? 0 : 1
+        outer = coverFor(firstCasualty)
         next = firstCasualty
     } else if (tier === 4) {
         // Stable permutation across monitors and seeks, varied on each retry.
@@ -19,7 +44,10 @@ function plan(seed, generation, repairs, lastBurned) {
         next = (outer + 1 + (seed + repairs) % 2) % 3
     }
     const last = 3 - outer - next
-    const jammer = outer === 1 ? 0 : 1
+    const jammer = coverFor(outer)
+    const signature = (seed * 23 + 7) % 60
+    const burned = burnedGenerations.length ? burnedGenerations.slice(0, 3) : lastBurned ? [lastBurned] : []
+    const ledger = burnLedger(generation, burned)
     const damageOrder = [last, next, outer]
     const loss = []
     const attack = []
@@ -29,7 +57,8 @@ function plan(seed, generation, repairs, lastBurned) {
         loss[victim] = time
         return event(time, 'lost', hops, target, victim)
     }
-    attack[outer] = T.firstAttack
+    // The ambush has a lock on the old signature before the eye opens.
+    attack[outer] = tier === 2 ? T.traceStarted : T.firstAttack
     attack[next] = tier >= 3 ? T.firstAttack : T.secondAttack
     attack[last] = tier === 4 ? T.secondAttack : T.finalAttack
     const common = [
@@ -71,7 +100,7 @@ function plan(seed, generation, repairs, lastBurned) {
         payoff = tier === 1 ? 'clean' : tier === 2 ? 'rescue' : 'shatter'
     else if (roll < 8)
         payoff = ['spoof', 'hijack', 'swarm'][outer]
-    return {seed, generation, repairs, lastBurned, variant, tier, outer, jammer,
+    return {seed, generation, repairs, lastBurned, burned, ledger, variant, tier, outer, jammer, signature,
             tactic: ['trace', 'ambush', 'containment', 'elite'][tier-1],
             damageOrder, loss, attack, success, failure, recovery, finale, payoff}
 }

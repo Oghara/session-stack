@@ -8,6 +8,7 @@ Item {
     required property var frame
     required property var layout
     required property bool animate
+    property bool cinematic: animate
     required property int watched
     required property bool inspecting
     y: layout.boardY
@@ -29,7 +30,7 @@ Item {
             readonly property real row: spine.layout.rows[index >> 1] + 33
             readonly property real topY: index < 2 ? 279 : 391
             readonly property bool lost: !spare && spine.frame.links[index].lost
-            readonly property bool hit: !spare && spine.frame.target === index
+            readonly property bool hit: !spare && (spine.frame.threats.includes(index) || spine.frame.probe === index)
             readonly property bool chosen: spine.watched === index || hit
             readonly property color pen: spare ? (spine.route.patch ? Theme.ink : Theme.host)
                 : lost || hit ? Theme.danger : Art.branchInk(index)
@@ -44,7 +45,7 @@ Item {
                 strength: socket.spare ? .25 + .75 * spine.route.patch : socket.lost ? .25 : 1
                 dashed: socket.lost || socket.spare && !spine.route.patch
                 animate: spine.animate && !spine.frame.held && !socket.lost && (!socket.spare || spine.route.patch > 0)
-                reverse: !socket.hit
+                reverse: !socket.hit; hostile: socket.hit
                 stream: socket.spare ? spine.route.patch > 0 : spine.frame.assist === socket.index
             }
             Item {
@@ -54,8 +55,15 @@ Item {
                     color: Theme.background; border.color: socket.pen; border.width: 2
                     Rectangle { anchors.centerIn: parent; width: 6; height: 6; color: socket.pen }
                 }
+                DeckText {
+                    x: socket.index < 2 ? (socket.side < 0 ? -150 : 20) : (socket.side < 0 ? 20 : -150)
+                    y: -11; width: 130; height: 22
+                    horizontalAlignment: Text.AlignHCenter
+                    color: socket.pen; font.pixelSize: 16
+                    text: socket.spare ? "AUX–04" : spine.frame.tasks[socket.index].target
+                }
                 CrimsonProtocol {
-                    branch: socket.index; frame: spine.frame; animate: spine.animate
+                    branch: socket.index; frame: spine.frame; animate: spine.cinematic
                 }
             }
         }
@@ -64,7 +72,7 @@ Item {
         route: "M800 456V" + spine.port
         ink: spine.ink; hot: spine.frame.breaching || spine.frame.recovering
         animate: spine.animate && !spine.frame.held && !spine.frame.denied
-        reverse: spine.frame.tracing
+        reverse: spine.frame.tracing; hostile: spine.frame.tracing
     }
     Repeater {
         model: 2
@@ -76,7 +84,7 @@ Item {
             ink: spine.ink; hot: spine.inspecting
             strength: Math.max(spine.route.uplink, index ? spine.route.patch : 0)
             visible: strength > 0
-            animate: spine.animate; reverse: !spine.frame.tracing
+            animate: spine.animate; reverse: !spine.frame.tracing; hostile: spine.frame.tracing
         }
     }
     Item {

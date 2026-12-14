@@ -2,18 +2,20 @@
 
 // Shared by the deck projection and native drawing components. Keep the
 // hexadecimal strings available to the interpolation code as well as Qt.
-var background = "#110d14"
-var host = "#ff5360"
-var ink = "#73d9ff"
-var paper = "#ffe9df"
-var muted = "#c7a6b0"
-var edge = "#52303c"
+var housing = "#211e18"
+var background = "#101011"
+var host = "#ffc348"
+var ink = "#6eeaff"
+var paper = "#ffeac1"
+var muted = "#d4c7b2"
+var edge = "#655233"
 var warning = "#ffb44b"
-var danger = "#ff7864"
+var danger = "#ff5865"
 var violet = "#c3a0ff"
-var branches = [ink, "#76cbff", violet]
-var terminal = {base:"#08111d", shade:"#101f30", rule:"#355168", dim:"#93afc5", text:"#e1f4ff"}
-var mono = "Share Tech Mono"
+var branches = [ink, "#bbacff", "#ff82c9"]
+var deckGround = "#090f1f"
+var terminal = {base:"#070d19", shade:"#121e33", rule:"#445475", dim:"#93afc5", text:"#e1f4ff"}
+var mono = "Session Stack Mono"
 var display = "Chakra Petch"
 var pixel = "Silkscreen"
 var marker = "Permanent Marker"

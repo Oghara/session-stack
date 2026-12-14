@@ -35,12 +35,13 @@ Item {
                 ? WlrKeyboardFocus.Exclusive : WlrKeyboardFocus.None
 
             onOwnsKeyboardChanged: {
-                if (ownsKeyboard && surfaceLoader.item) {
-                    Qt.callLater(function() {
-                        surfaceLoader.item.forceActiveFocus(
-                            Qt.ActiveWindowFocusReason);
-                    });
-                }
+                if (ownsKeyboard && surfaceLoader.item) Qt.callLater(restoreSurface)
+            }
+            function restoreSurface() {
+                const surface = surfaceLoader.item as Common.SessionSurface;
+                if (!ownsKeyboard || !surface) return;
+                surface.forceActiveFocus(Qt.ActiveWindowFocusReason);
+                surface.restoreInput();
             }
 
             anchors {

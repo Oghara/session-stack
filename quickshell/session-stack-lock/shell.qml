@@ -3,7 +3,6 @@
 import QtQuick
 import QtQuick.Window
 import "common" as Common
-import "common/Timeline.js" as Timeline
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -29,6 +28,7 @@ ShellRoot {
     readonly property bool lockGuardValid: lockAcknowledgement === "I_HAVE_TTY_RECOVERY"
         && unlockMarkerPath !== ""
     readonly property bool realLock: requestedMode === "lock" && lockGuardValid
+        && enabledMethods.includes("password")
     readonly property bool authenticatingMode: requestedMode === "pam-check"
         || requestedMode === "auth-check" || localAuthCheck || realLock
     readonly property var enabledMethods: (Quickshell.env("SESSION_STACK_ENABLED_METHODS") || "password").split(",")
@@ -43,8 +43,8 @@ ShellRoot {
         if (fingerprintEnabled) methods.push(2);
         return methods;
     }
-    readonly property string initialStatusText: requestedMode === "lock" && !lockGuardValid
-        ? "Lock guard refused. Showing a preview."
+    readonly property string initialStatusText: requestedMode === "lock" && !realLock
+        ? "Lock guard refused."
         : requestedMode === "auth-check" || localAuthCheck
             ? "Authentication test. Your session is not locked."
             : requestedMode === "pam-check"
@@ -72,6 +72,11 @@ ShellRoot {
         target: auth
         function onClearGenerationChanged() { credentialState.clear(); }
         function onAcceptedChanged() { if (auth.accepted) credentialState.clear(); }
+        function onSystemSleepPendingChanged() {
+            if (!auth.systemSleepPending || unlockHandoff.releaseStarted) return;
+            prepareDeadline.stop();
+            for (const overlay of openings.instances) overlay.dismiss();
+        }
     }
 
     function tryOpening() {
@@ -100,6 +105,7 @@ ShellRoot {
     function finishUnlock(method) {
         auth.statusText = method + " accepted. Unlocking…";
         prepareDeadline.stop();
+        auth.shutdownAuthentication();
         sessionLock.locked = false;
         workerCleanupChecks = 0;
         unlockCleanupTimer.restart();
@@ -139,10 +145,11 @@ ShellRoot {
 
     LockSleepMonitor {
         id: sleepMonitor
-        shouldRun: root.realLock && !auth.accepted
+        shouldRun: root.realLock && !unlockHandoff.releaseStarted
         onStateRead: state => auth.handleSleepEvent(state)
         onFailed: {
-            if (root.realLock && !auth.accepted) {
+            if (shouldRun) {
+                auth.shutdownAuthentication();
                 console.error("Sleep monitor unavailable; handing the lock to Hyprlock recovery");
                 Qt.exit(1);
             }
@@ -167,6 +174,11 @@ ShellRoot {
         lifecycleManaged: root.authenticatingMode
 
         onAuthenticationAccepted: method => unlockHandoff.queue(method)
+        onLockUnconfirmed: {
+            // No unlock marker. The managed launcher takes over with Hyprlock.
+            console.error("Compositor lock unconfirmed; requesting Hyprlock recovery");
+            Qt.exit(1);
+        }
     }
 
     Common.SwitchboardFlow {
@@ -179,7 +191,8 @@ ShellRoot {
         idleBlocked: auth.workersActive
         preview: root.requestedMode === "preview"
         sleepPending: auth.systemSleepPending
-        reducedMotion: Quickshell.env("SESSION_STACK_LOCK_REDUCED_MOTION") === "1"
+        reducedMotion: ["1","true","yes"].includes(
+            (Quickshell.env("SESSION_STACK_LOCK_REDUCED_MOTION") || "").toLowerCase())
         onQuarantineRequested: auth.enterQuarantine()
         onRecovered: auth.leaveQuarantine(false)
         onCompleted: {
@@ -201,7 +214,7 @@ ShellRoot {
 
     LockUnlockHandoff {
         id: unlockHandoff
-        enabled: root.realLock
+        enabled: auth.releaseAuthorized
         onReleaseRequested: method => root.finishUnlock(method)
     }
 
@@ -209,8 +222,9 @@ ShellRoot {
         // Never replace a live ext-session-lock client through hot reload.
         Quickshell.watchFiles = false;
 
-        if (requestedMode === "lock" && !lockGuardValid) {
-            console.error("Real lock refused: launch it through the managed session-stack-lock helper");
+        if (requestedMode === "lock" && !realLock) {
+            console.error("Real lock requires the managed launcher and a password fallback");
+            Qt.callLater(function() { Qt.exit(1); });
         } else if (requestedMode === "auth-check" || localAuthCheck) {
             Qt.callLater(auth.beginBiometricWorkers);
         }
@@ -266,23 +280,36 @@ ShellRoot {
         }
 
         function prepareForSleep(): string {
+            if (!root.realLock) return "";
+            if (!sessionLock.secure || unlockHandoff.releaseStarted)
+                return "stopping";
             const paused = auth.pauseForSleep();
-            return paused && (!root.realLock || sleepMonitor.ready) ? "paused" : "stopping";
+            return paused && sleepMonitor.ready ? "paused" : "stopping";
         }
 
         function retryBiometrics(): string {
+            // A preview cannot vouch for a lock or obscure a managed Hyprlock.
+            if (!root.realLock) return "";
+            if (!sessionLock.secure || unlockHandoff.releaseStarted)
+                return "stopping";
             return auth.resumeFromSleep() ? "retrying" : "stopping";
         }
 
         function previewScene(time: real, outcome: string, recovery: bool): string {
             if (root.requestedMode !== "preview" || !previewLoader.item)
                 return "refused";
-            const scene = sceneFlow;
-            scene.paused = true;
-            scene.outcome = outcome === "success" ? "success" : "failure";
-            scene.recovering = recovery;
-            scene.sceneTime = Math.max(0, Math.min(Timeline.recoveryComplete, time));
-            return "ready";
+            return sceneFlow.seek({time, outcome, recovery}) ? "ready" : "invalid";
+        }
+
+        function previewReplay(descriptor: string): string {
+            if (root.requestedMode !== "preview" || !previewLoader.item) return "refused";
+            try {
+                const spec = JSON.parse(descriptor);
+                if (!sceneFlow.seek(spec)) return "invalid";
+                return "ready";
+            } catch (error) {
+                return "invalid";
+            }
         }
 
         function capturePreview(path: string): string {
@@ -361,7 +388,8 @@ ShellRoot {
     // Keep each overlay independent of the WlSessionLockSurface lifetime.
     Variants {
         id: openings
-        model: root.realLock && !sceneFlow.reducedMotion ? Quickshell.screens : []
+        model: root.realLock && !auth.systemSleepPending && !sceneFlow.reducedMotion
+            ? Quickshell.screens : []
         DesktopAccessSequence {
             required property var modelData
             screen: modelData
@@ -382,7 +410,7 @@ ShellRoot {
 
     FloatingWindow {
         id: previewWindow
-        visible: !root.realLock
+        visible: root.requestedMode !== "lock"
         implicitWidth: 960
         implicitHeight: 680
         color: "#11111b"
@@ -395,7 +423,7 @@ ShellRoot {
         Loader {
             id: previewLoader
             anchors.fill: parent
-            active: !root.realLock
+            active: root.requestedMode !== "lock"
             sourceComponent: motionSurfaceComponent
 
             Component {
@@ -407,9 +435,9 @@ ShellRoot {
                     authenticationMode: root.requestedMode !== "preview"
                     displayName: root.requestedMode === "preview"
                         ? "preview" : "authentication test"
-                    passwordStatus: root.passwordStatus
-                    faceStatus: root.faceStatus
-                    fingerprintStatus: root.fingerprintStatus
+                    passwordStatus: root.requestedMode === "preview" ? "Preview  /  type demo" : root.passwordStatus
+                    faceStatus: root.requestedMode === "preview" ? "Preview  /  F5 pass  F6 fail" : root.faceStatus
+                    fingerprintStatus: root.requestedMode === "preview" ? "Preview  /  F5 pass  F6 fail" : root.fingerprintStatus
                     availableMethods: root.availableMethods
                     busy: root.passwordBusy
                     credentials: credentialState

@@ -8,7 +8,7 @@ Item {
     required property date now
     required property real time
     anchors.fill: parent
-    readonly property real open: Timeline.span(time,0,1.08)
+    readonly property real open: Timeline.span(time,0,Timeline.clockDocked)
     visible: open < 1
     Repeater {
         model: 2
@@ -31,13 +31,29 @@ Item {
                     }
                 }
                 Repeater {
-                    model: 60
-                    Item {
+                    model: 2
+                    SwitchboardPath {
                         required property int index
-                        rotation: index*6
-                        Rectangle { x: -1; y: -320; width: 2; height: parent.index%5===0 ? 18 : 5; color: parent.index%5===0 ? Theme.host : Theme.edge }
+                        stroke: index ? Theme.host : Theme.edge; thickness: 2
+                        path: {
+                            let ticks = "";
+                            for (let i=0; i<60; ++i) {
+                                if (Number(i%5===0) !== index) continue;
+                                const a=i*Math.PI/30, x=Math.sin(a), y=-Math.cos(a);
+                                const inner=index ? 302 : 315;
+                                ticks += "M"+(x*320)+" "+(y*320)+"L"+(x*inner)+" "+(y*inner);
+                            }
+                            return ticks;
+                        }
                     }
                 }
+            }
+            // A relay fault climbs the seam before the two shutters clear.
+            Rectangle {
+                x: shutter.index ? 0 : shutter.width-5
+                width: 5; height: shutter.height*Timeline.span(clock.time,.03,.49)
+                anchors.bottom: parent.bottom
+                color: Theme.ink
             }
             Rectangle { x: shutter.index ? 0 : shutter.width-2; width: 2; height: shutter.height; color: Theme.host; opacity: Timeline.span(clock.time,0,.1) }
         }
@@ -51,7 +67,7 @@ Item {
         }
         Text { renderType: Text.CurveRendering; anchors.horizontalCenter: parent.horizontalCenter; y: 281; text: "MILITECH  /  OS 10"; color: Theme.host; font.family: Theme.display; font.pixelSize: 20; font.letterSpacing: 3 }
         Text { renderType: Text.CurveRendering; anchors.horizontalCenter: parent.horizontalCenter; y: 532; text: Qt.formatDate(clock.now,"dddd d MMMM").toUpperCase(); color: Theme.muted; font.family: Theme.mono; font.pixelSize: 21; font.letterSpacing: 4 }
-        Text { renderType: Text.CurveRendering; anchors.horizontalCenter: parent.horizontalCenter; y: 630; text: "[ PRESS A KEY TO JACK IN ]"; color: Theme.ink; font.family: Theme.mono; font.pixelSize: 20; font.letterSpacing: 2 }
+        Text { renderType: Text.CurveRendering; anchors.horizontalCenter: parent.horizontalCenter; y: 630; text: "[ PRESS ANY KEY ]"; color: Theme.paper; font.family: Theme.mono; font.pixelSize: 20; font.letterSpacing: 2 }
     }
     Text {
         renderType: Text.CurveRendering

@@ -31,8 +31,8 @@ install -d -m 0700 -- "$greeter_state_dir"
 export XDG_STATE_HOME=$greeter_state_dir
 systemctl --user set-environment XDG_STATE_HOME="$XDG_STATE_HOME"
 
-# A rejected conversation cannot be reused. Only an explicit ICEbreaker
-# request with saved selection may restart the greeter. Failures use ReGreet.
+# Only an explicit repair or account change can request a fresh channel.
+# A transport failure still falls back to ReGreet.
 retry_file=$(mktemp "$greeter_state_dir/retry.XXXXXXXX")
 trap 'rm -f -- "$retry_file"' EXIT
 while true; do

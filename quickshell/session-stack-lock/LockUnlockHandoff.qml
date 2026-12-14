@@ -10,6 +10,15 @@ QtObject {
 
     signal releaseRequested(string method)
 
+    // Both the animation and watchdog are consumers of the same grant.
+    // Neither may retain it through sleep or loss of compositor security.
+    onEnabledChanged: {
+        if (!enabled) {
+            watchdog.stop();
+            pendingMethod = "";
+        }
+    }
+
     function queue(method) {
         if (!enabled || releaseStarted || pendingMethod !== "")
             return false;

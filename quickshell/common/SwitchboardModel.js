@@ -5,13 +5,13 @@
 // The simulation is a pure projection of scene time and the attempt plan.
 // It has no reference to credentials, authentication workers or the launcher.
 function span(t, a, b) { return T.span(t, a, b) }
-function plan(seed, generation, repairs, lastBurned) {
-    return Events.plan(seed, generation, repairs, lastBurned)
+function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
+    return Events.plan(seed, generation, repairs, lastBurned, burnedGenerations)
 }
 const programs = [
-    {id:'wraith', node:'display', start:.9, capture:[1.82, 2.07]},
-    {id:'ghost', node:'policy', start:1.02, capture:[1.99, 2.24]},
-    {id:'leech', node:'broker', start:1.14, capture:[2.15, 2.42]}
+    {id:'wraith', node:'display', start:T.launch[0], capture:[1.82, 2.07]},
+    {id:'ghost', node:'policy', start:T.launch[1], capture:[1.99, 2.24]},
+    {id:'leech', node:'broker', start:T.launch[2], capture:[2.15, 2.42]}
 ]
 
 function breakerDeparture(m) {
@@ -37,8 +37,8 @@ function resident(p, i, f, encounter) {
     const rebuildEnd = seedAt + (accepted ? .4 : .7)
     const rebuild = replacement ? span(t, seedAt, rebuildEnd) : 0
     const destruction = killed ? span(t, lostAt, lostAt + .3)*(1-rebuild) : 0
-    const loading = replacement ? t < seedAt + T.imageDuration : t >= p.start && t < p.start + .4
-    const running = !dead && !loading && t >= p.start + .4
+    const loading = replacement ? t < seedAt + T.imageDuration : t >= p.start && t < p.start + T.bootDuration
+    const running = !dead && !loading && t >= p.start + T.bootDuration
     const attacked = t >= attackAt && !replacement && (!accepted || t < T.jammerRestored)
     const pressure = attackAt < T.authPending ? span(t, attackAt, T.authPending) : 0
     let health = 1
@@ -83,7 +83,8 @@ function defensiveAssist(f) {
         return f.workers[2].running ? 2 : -1
     }
     if (f.accepted) return f.encore ? -1 : f.breaching ? 2 : f.jammer
-    if (f.target < 0 || f.tier === 1) return -1
+    if (f.tier === 1) return f.cover
+    if (f.target < 0) return -1
     // A survivor covers the target until the last proxy goes down.
     const preferred = f.tier === 3 ? [0,1,2] : [1,0,2]
     for (const i of preferred) {
@@ -108,8 +109,12 @@ function frame(t, outcome, recovery, generation, encounter) {
         + span(t, T.secondAttack, T.secondProxyLost)
         + span(t, 5.85, T.lastProxyLost))/3
     const trace = recovering ? 0 : accepted ? Math.min(progress, .5)*(1-span(t, T.exitRestored, T.relayBreached)) : progress
+    const burned = t < T.firstProxyLost ? 0 : accepted || t < T.secondProxyLost ? 1 :
+        t < T.lastProxyLost ? 2 : 3
     const f = {
         t, generation, seed:e.seed, repairs:e.repairs, lastBurned:e.lastBurned, variant:e.variant,
+        burnedGenerations:e.burned, history:e.ledger[burned],
+        signature:e.signature, cover:event.type === 'trace' && e.tier <= 2 ? (e.tier === 1 ? e.jammer : e.outer) : -1,
         outer:e.outer, jammer:e.jammer, tier:e.tier, level:e.tier, tactic:e.tactic,
         damageOrder:e.damageOrder, loss:e.loss, target:event.target, event,
         accepted, recovering, turned, fighting, held, denied, encore, trace, iceIntegrity,
@@ -120,6 +125,17 @@ function frame(t, outcome, recovery, generation, encounter) {
         tracing:fighting && !turned, finale:e.finale, payoff:accepted ? e.payoff : ''
     }
     f.workers = programs.map((p, i) => resident(p, i, f, e))
+    // An attack can have several live contacts. The reticle sweeps among
+    // them while target continues to identify the next scheduled casualty.
+    f.threats = []
+    if (f.target >= 0) {
+        f.threats.push(f.target)
+        for (let i = 0; i < f.workers.length; ++i)
+            if (i !== f.target && f.workers[i].running && f.workers[i].attacked)
+                f.threats.push(i)
+    }
+    const beat = Math.floor((t - event.time) / T.sightBeat)
+    f.sight = e.tier === 4 && f.threats.length > 1 ? f.threats[beat % f.threats.length] : f.target
     f.nodes = {access:{claim:accepted ? span(t, T.portAdvance, T.sessionReady) : 0}}
     for (const w of f.workers) f.nodes[w.node] = {claim:w.claim}
     f.assist = defensiveAssist(f)

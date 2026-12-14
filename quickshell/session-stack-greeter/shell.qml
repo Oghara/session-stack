@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import "common" as Common
 import "common/Timeline.js" as Timeline
 import Quickshell
@@ -47,6 +48,22 @@ ShellRoot {
         blockWrites: true
     }
 
+    function changeAccount() {
+        if (!controller.canChangeAccount) return;
+        openMenu = "";
+        credentialState.clear();
+        controller.cancel();
+        if (fakeMode) {
+            controller.backendReusable = true;
+            openMenu = "user";
+            return;
+        }
+        // Never start another conversation on a cancelled connection.
+        if (!retryState.path) { Qt.exit(1); return; }
+        retryState.setText(JSON.stringify({chooseAccount:true}));
+        Qt.exit(42);
+    }
+
     function restartForRetry() {
         if (!retryState.path || !controller.authenticationRejected
                 || controller.backendReusable || controller.conversationActive) {
@@ -58,6 +75,7 @@ ShellRoot {
             system: selection.selectedSystem.id,
             generation: sceneFlow.generation,
             seed: sceneFlow.visualSeed,
+            burned: sceneFlow.burnedGenerations,
             repairs: sceneFlow.repairs
         }));
         // launch-greeter.sh starts a clean QuickShell and greetd connection.
@@ -70,6 +88,16 @@ ShellRoot {
         retryState.setText("");
         try {
             const state = JSON.parse(saved);
+            if (state.chooseAccount === true) {
+                sceneFlow.awaitResponse();
+                openMenu = "user";
+                return;
+            }
+            const burned = state.burned || [];
+            if (!Array.isArray(burned) || burned.length > 3 || burned.length > state.repairs
+                    || !burned.every((id,i) => Number.isSafeInteger(id) && id > 0
+                        && id < (i ? burned[i-1] : state.generation)))
+                throw new Error("Invalid encounter history");
             const system = selection.systems.findIndex(s => s.id === state.system);
             const user = selection.users.findIndex(u => u.username === state.user);
             if (typeof state.user !== "string" || !state.user.trim()
@@ -80,6 +108,8 @@ ShellRoot {
                     || !(user >= 0 ? selection.selectUser(user)
                                    : selection.selectManualUser(state.user)))
                 throw new Error("Invalid retry selection");
+            sceneFlow.burnedGenerations = burned;
+            sceneFlow.lastBurned = burned[0] || 0;
             sceneFlow.generation = state.generation;
             sceneFlow.visualSeed = state.seed;
             sceneFlow.repairs = state.repairs;
@@ -184,7 +214,8 @@ ShellRoot {
         busy: controller.busy
         awaitingResponse: controller.responseRequired
         idleBlocked: controller.conversationActive || root.openMenu !== ""
-        reducedMotion: Quickshell.env("SESSION_STACK_LOCK_REDUCED_MOTION") === "1"
+        reducedMotion: ["1","true","yes"].includes(
+            (Quickshell.env("SESSION_STACK_LOCK_REDUCED_MOTION") || "").toLowerCase())
         onCompleted: controller.commitLaunch()
         onRecoveringChanged: {
             if (recovering && !root.fakeMode && controller.authenticationRejected)
@@ -229,10 +260,13 @@ ShellRoot {
             reducedMotion: sceneFlow.reducedMotion
             menuOpen: root.openMenu !== ""
             onCloseMenuRequested: root.openMenu = ""
+            onDiscardQueuedRequested: controller.discardQueuedResponse()
             footerContent: Component {
                 LoginMenus {
                     panelScale: greeterSurface.panelScale
                     selection: root.currentSelection
+                    canChangeAccount: controller.canChangeAccount
+                    onChangeAccountRequested: root.changeAccount()
                     openMenu: root.openMenu
                     onMenuRequested: name => root.openMenu = name
                     onInteracted: greeterSurface.interact()
@@ -274,6 +308,21 @@ ShellRoot {
         onLoaded: item.greeterSurfaceComponent = greeterSurfaceComponent
     }
 
+    // Popups are siblings of the preview in the Qt window overlay. Composite
+    // both layers on demand without keeping a second live texture per frame.
+    Component {
+        id: previewComposite
+        Item {
+            id: composite
+            required property Item surface
+            width: surface.width
+            height: surface.height
+            visible: false
+            ShaderEffectSource { anchors.fill: parent; sourceItem: composite.surface }
+            ShaderEffectSource { anchors.fill: parent; sourceItem: composite.surface.Overlay.overlay }
+        }
+    }
+
     IpcHandler {
         target: "sessionStackGreeter"
 
@@ -284,6 +333,7 @@ ShellRoot {
                 busy: controller.busy,
                 inputReady: sceneFlow.inputReady,
                 generation: sceneFlow.generation,
+                burned: sceneFlow.burnedGenerations,
                 repairs: sceneFlow.repairs,
                 seed: sceneFlow.visualSeed,
                 passwordEnabled: root.passwordAuthenticationEnabled,
@@ -298,7 +348,15 @@ ShellRoot {
         function capturePreview(path: string): string {
             if (!root.fakeMode || !previewLoader.item)
                 return "refused";
-            previewLoader.item.grabToImage(result => result.saveToFile(path));
+            const image = previewComposite.createObject(previewWindow.contentItem, {surface: previewLoader});
+            if (!image) return "unavailable";
+            if (!image.grabToImage(result => {
+                result.saveToFile(path);
+                image.destroy();
+            })) {
+                image.destroy();
+                return "unavailable";
+            }
             return "capturing";
         }
 
@@ -316,6 +374,13 @@ ShellRoot {
             if (!root.protocolTestMode)
                 return "refused";
             return root.submitSelected(response) ? "submitted" : "not-ready";
+        }
+
+        function cancelForAccountChange(): string {
+            if (!root.protocolTestMode || !controller.canChangeAccount)
+                return "refused";
+            Qt.callLater(root.changeAccount);
+            return "retiring";
         }
 
         function retryAuthentication(): string {

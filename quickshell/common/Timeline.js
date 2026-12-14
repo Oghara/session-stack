@@ -2,6 +2,7 @@
 
 // Scene seconds. The animation can hold at credentialReady, authPending or
 // sessionReady. Only the flow decides when a hold may end.
+var clockDocked = 1.08
 var credentialReady = 2.8
 var traceStarted = 3.2
 var firstAttack = 3.35
@@ -28,9 +29,13 @@ var bridgeReturn = 12.38
 var rebind = 12.62
 var recoveryComplete = 13.2
 var imageDuration = .28
+var bootDuration = .6
 var launch = [.90, 1.19, 1.48, 1.77]
 var bootHops = [.55, .98, 1.41]
 var rebuildHops = [9.65, 10.15, 10.65]
+var sightBeat = .32
+var incidentSlot = 5
+var repairDebrief = 2.5
 
 function span(t, a, b) {
     const x = Math.min(1, Math.max(0, (t-a)/(b-a)))

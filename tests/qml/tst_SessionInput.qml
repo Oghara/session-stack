@@ -107,6 +107,209 @@ TestCase {
         second.screen.flow = second.flow;
     }
 
+    function test_keyTransferKeepsDraftAndMethod() {
+        readyBoard();
+        const second = createTemporaryObject(fixture, this);
+        second.screen.ownsKeyboard = false;
+        second.screen.flow = ui.flow;
+        second.screen.credentials = ui.credentials;
+        ui.screen.forceActiveFocus();
+        ui.screen.restoreInput();
+        keyClick(Qt.Key_A);
+        compare(ui.credentials.text, "a");
+        ui.screen.ownsKeyboard = false;
+        second.screen.ownsKeyboard = true;
+        second.screen.forceActiveFocus(Qt.ActiveWindowFocusReason);
+        wait(30);
+        keyClick(Qt.Key_B);
+        compare(ui.credentials.text, "ab");
+        second.screen.ownsKeyboard = false;
+        ui.credentials.method = 1;
+        ui.screen.ownsKeyboard = true;
+        wait(30);
+        compare(ui.credentials.method, 1);
+        second.screen.credentials = second.credentials;
+        second.screen.flow = second.flow;
+    }
+    function test_keyboardInspection() {
+        const board = readyBoard();
+        const deck = findChild(board,"monitors");
+        keyClick(Qt.Key_A);
+        keyClick(Qt.Key_F4);
+        compare(deck.expanded,2);
+        keyClick(Qt.Key_Up);
+        keyClick(Qt.Key_Right);
+        compare(deck.pinnedBot,81);
+        compare(board.pinned,2);
+        keyClick(Qt.Key_F3);
+        keyClick(Qt.Key_Down);
+        compare(board.pinned,1);
+        keyClick(Qt.Key_F2);
+        keyClick(Qt.Key_Left);
+        compare(deck.pinnedId,"P03");
+        keyClick(Qt.Key_B);
+        compare(ui.credentials.text,"ab");
+        ui.flow.paused = true;
+        ui.flow.outcome = "success";
+        ui.flow.sceneTime = 6.32;
+        verify(deck.replaced && deck.info.includes("P03") && deck.info.includes("P04"));
+        keyClick(Qt.Key_Escape);
+        compare(ui.credentials.text,"");
+        compare(deck.expanded,-1);
+    }
+    function test_followupPrompt() {
+        const board = readyBoard();
+        ui.screen.passwordStatus = "Verification code\n".repeat(12);
+        ui.screen.awaitingResponse = true;
+        wait(30);
+        const prompt = findChild(ui.screen, "promptScroll");
+        verify(prompt.visible && prompt.contentHeight > prompt.height);
+        keyClick(Qt.Key_PageDown);
+        verify(prompt.contentY > 0);
+        keyClick(Qt.Key_F4);
+        compare(findChild(board,"monitors").expanded,-1);
+        ui.screen.passwordStatus = "New code";
+        compare(prompt.contentY,0);
+        ui.screen.awaitingResponse = false;
+        verify(!prompt.visible);
+        ui.screen.queued = true;
+        let cancelled = 0;
+        ui.screen.discardQueuedRequested.connect(()=>cancelled++);
+        keyClick(Qt.Key_Escape);
+        compare(cancelled,1);
+    }
+    function test_portraitBotMatrix() {
+        ui.width = 900; ui.height = 1600;
+        const board = readyBoard();
+        const deck = findChild(board,"monitors");
+        keyClick(Qt.Key_F4);
+        const bot = findChild(deck,"botCell72");
+        verify(bot && bot.visible);
+        mouseClick(bot,20,10);
+        compare(deck.pinnedBot,72);
+        compare(board.pinned,2);
+        verify(deck.info.includes("B73"));
+    }
+    function test_rareIncidentAndDamageReplay() {
+        ui.flow.preview = true;
+        const board = findChild(ui.screen,"sessionArtwork");
+        const sprite = findChild(findChild(board,"daemon1"),"daemonSprite");
+        for (const ambient of [2.75,3.0,3.25]) {
+            verify(ui.flow.seek({time:2.8,seed:22,ambient,outcome:"failure"}));
+            const effect = findChild(board,"intercept");
+            verify(effect && effect.copy);
+            fuzzyCompare(sprite.challenge, (ambient-2.5)/2.5, .001);
+        }
+        const hit = {time:4.11,seed:0,outcome:"success"};
+        verify(ui.flow.seek(hit));
+        const leech = findChild(board,"daemon2");
+        const core = findChild(board,"sessionCore");
+        verify(leech.cardHit > .9 && core.impactAt(2) > .9);
+        verify(ui.flow.seek({time:6.62,seed:0,outcome:"success"}));
+        compare(core.impactAt(0),0);
+        verify(ui.flow.seek(hit));
+        verify(leech.cardHit > .9 && core.impactAt(2) > .9);
+    }
+    function test_crewOverprintsFollowCapturedSockets() {
+        ui.flow.preview = true;
+        const notes = findChild(ui.screen, "crewComment");
+        const policy = findChild(ui.screen, "policyAmendment");
+        const code = findChild(ui.screen, "relaySerial");
+        const consoleLayer = findChild(ui.screen, "runnerConsole");
+        const deck = findChild(ui.screen, "localDeck");
+        const fields = [0,1,2].map(i => findChild(ui.screen, "breachField"+i));
+        function sample(time,seed=0,outcome="failure",recovery=false) {
+            verify(ui.flow.seek({time,seed,outcome,recovery}));
+            const f = ui.flow.visual;
+            fuzzyCompare(consoleLayer.width / 920, Math.max(f.nodes.display.claim, f.route.patch), .001);
+            fuzzyCompare(policy.width / policy.extent, f.nodes.policy.claim, .001);
+            compare(findChild(code, "inventoryNumber").text, "04–077 / B");
+            for (let i=0;i<3;i++) compare(fields[i].claim, f.workers[i].claim);
+            return fields.map(field => field.claim);
+        }
+        sample(.75);
+        compare(code.opacity,0);
+        compare(sample(1.7),[0,0,0]);
+        compare(code.opacity,1);
+        const boot = sample(2.1);
+        verify(boot[0]===1 && boot[1]>0 && boot[1]<1 && boot[2]===0);
+        compare(sample(2.8),[1,1,1]);
+        verify(policy.visible && consoleLayer.visible);
+        for (let seed=0;seed<3;seed++) {
+            const trace = sample(4.9,seed);
+            compare(trace.filter(c => c===0).length,1);
+            compare(sample(4.9,seed,"success"),trace);
+            compare(sample(8.8,seed),[0,0,0]);
+            verify(!consoleLayer.visible && deck.visible);
+            compare(notes.text, "still here.");
+            compare(sample(9.8,seed,"failure",true),[0,0,0]);
+            verify(consoleLayer.visible, "local bridge precedes crew recovery");
+            compare(sample(10.9,seed,"failure",true),[0,0,1]);
+            compare(sample(12,seed,"failure",true),[1,1,1]);
+            compare(sample(7.7,seed,"success"),[1,1,1]);
+        }
+        compare(sample(2.1),boot);
+    }
+
+    function test_compactOverprintWithReducedMotion() {
+        ui.width=900; ui.height=1600;
+        readyBoard();
+        const policy = findChild(ui.screen,"policyAmendment");
+        const code = findChild(ui.screen,"relaySerial");
+        verify(policy.visible && !policy.clip);
+        const clock = findChild(ui.screen, "headerClock");
+        verify(policy.mapToItem(ui.screen,policy.width,0).x < clock.mapToItem(ui.screen,0,0).x);
+        verify(!code.visible);
+        verify(findChild(ui.screen,"crewComment").visible);
+        verify(findChild(ui.screen,"runnerConsole").visible);
+        keyClick(Qt.Key_A);
+        compare(ui.credentials.text,"a");
+    }
+
+    function test_stickerCommentsAndRepair() {
+        const board = readyBoard();
+        const note = findChild(board,"crewComment");
+        const heart = findChild(board,"deckHeart");
+        const inventory = findChild(ui.screen, "inventoryNumber");
+        verify(heart.visible && inventory.visible);
+        compare(note.text,"act natural.");
+        keyClick(Qt.Key_A);
+        for (const [i, line] of [[1, "don't blink."], [2, "free snacks!"], [0, "act natural."]]) {
+            mouseClick(findChild(board, "daemon"+i), 40, 50);
+            compare(board.pinned,i);
+            compare(note.text, line);
+            verify(!note.truncated);
+        }
+        keyClick(Qt.Key_B);
+        compare(ui.credentials.text,"ab");
+        board.reset();
+        verify(ui.flow.resolve(false));
+        compare(note.text,"still here.");
+        verify(ui.flow.inject());
+        compare(note.text,"good as new.");
+        compare(inventory.text,"04–077 / B");
+        for (const [w,h] of [[1600,900],[1024,768],[1600,1600],[3440,1440],[900,1600]]) {
+            ui.width=w; ui.height=h;
+            const corner = note.mapToItem(board,note.width,note.height);
+            const l = ui.screen.layout;
+            if (l.portrait) verify(corner.y < l.boardY+279);
+            else verify(corner.x < board.width/2-451*l.accessScale);
+            verify(heart.visible && !note.truncated);
+        }
+    }
+
+    function test_heldArtwork() {
+        const board = findChild(ui.screen,"sessionArtwork");
+        ui.flow.preview = true;
+        ui.screen.ownsKeyboard = false;
+        verify(ui.flow.seek({time:7.77,seed:13,outcome:"success"}));
+        verify(findChild(board,"victorySkull").visible);
+        verify(!board.animate && board.cinematic);
+        verify(ui.flow.seek({time:13.15,seed:13,outcome:"failure",recovery:true}));
+        const light = findChild(board,"breakerAfterglow");
+        verify(light.visible && light.opacity > 0 && light.opacity < 1);
+    }
+
     function test_followCircuitWithoutTakingFocus() {
         const board = readyBoard();
         const core = findChild(board, "sessionCore");

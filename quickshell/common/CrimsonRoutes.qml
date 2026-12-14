@@ -9,6 +9,7 @@ Item {
     required property var layout
     required property var frame
     required property bool animate
+    property bool cinematic: animate
     required property int watched
     readonly property real rail: layout.rail
     readonly property var deck: layout.deck
@@ -62,7 +63,7 @@ Item {
             readonly property int dir:index===0 ? 1 : -1
             readonly property int slot:spare ? 3 : index
             readonly property real lane:[94,1506,1474][index]-dir*routes.layout.margin
-            readonly property real sx:routes.layout.cards[slot]+[-4,280,275][index]-(spare && routes.animate ? 9*routes.network.patch : 0)
+            readonly property real sx:routes.layout.cards[slot]+[-4,280,275][index]-(spare && routes.cinematic ? 9*routes.network.patch : 0)
             readonly property real sy:routes.layout.boardY+routes.layout.boardScale*(routes.layout.rows[spare?1:0]+40)
             readonly property real split:routes.layout.boardY+routes.layout.boardScale*(routes.layout.rows[1]+40)
             readonly property real dx:[150,1450,1391][index]-dir*routes.layout.spread
@@ -89,7 +90,7 @@ Item {
                     x:-parent.x; y:-parent.y; route:cable.line
                     ink:cable.pen; hot:cable.hot; strength:cable.hot ? 1 : .68
                     animate:routes.animate; period:cable.spare ? 690 : 1580
-                    reverse:!cable.spare && routes.network.traced
+                    hostile: !cable.spare && routes.network.traced; reverse: hostile
                 }
                 Item {
                     visible:cable.index===0 && parent.y<=cable.split
@@ -97,7 +98,7 @@ Item {
                     CrimsonLink {
                         route:"M"+cable.lane+" "+cable.split+"H"+(routes.layout.cards[2]-4)
                         ink:cable.pen; hot:cable.hot; strength:.8
-                        animate:routes.animate; period:850; reverse:routes.network.traced
+                        animate:routes.animate; period:850; reverse:routes.network.traced; hostile: routes.network.traced
                     }
                     Rectangle { x:cable.lane-4; y:cable.split-4; width:8; height:8; color:cable.pen }
                 }
@@ -117,18 +118,18 @@ Item {
                 id: wire
                 required property int index
                 readonly property bool spare: index===3
-                readonly property bool focused: routes.frame.target === index || routes.frame.assist === index
+                readonly property bool focused: routes.frame.threats.includes(index) || routes.frame.assist === index
                 readonly property bool hot: spare ? patching : focused || routes.watched===index || routes.frame.probe===index
                 readonly property int dir: index%2 ? -1 : 1
                 readonly property real joint: routes.layout.ports[index%2]
                 readonly property real bend: joint+dir*(60+routes.layout.spread*.24)
                 readonly property real sy: routes.layout.rows[index>>1]+40
                 readonly property real ey: index>1 ? 399 : 282
-                readonly property real sx: routes.layout.cards[index]+(dir===1 ? 275 : 0)-(spare && routes.animate ? 9*routes.network.patch : 0)
+                readonly property real sx: routes.layout.cards[index]+(dir===1 ? 275 : 0)-(spare && routes.cinematic ? 9*routes.network.patch : 0)
                 readonly property var task: spare ? null : routes.frame.tasks[index]
                 readonly property bool patching: routes.network.patch>0
                 readonly property real bridge: Timeline.span(routes.network.patch,.55,1)
-                readonly property bool hostile: !spare && (task.danger || routes.frame.target===index || routes.frame.probe===index)
+                readonly property bool hostile: !spare && (task.danger || routes.frame.threats.includes(index) || routes.frame.probe===index)
                 readonly property color pen: spare ? (patching ? Theme.ink : Theme.host)
                     : routes.frame.probe===index ? Theme.warning : hostile ? Theme.danger :
                     routes.frame.held ? Theme.terminal.dim : routes.frame.links[index].connected ? Art.branchInk(index) : Theme.host
@@ -143,7 +144,7 @@ Item {
                     visible:!wire.spare || wire.bridge>0
                     route: "M"+wire.sx+" "+wire.sy+"H"+wire.bend+"L"+
                         (wire.bend+Math.abs(wire.sy-wire.ey)*wire.dir)+" "+wire.ey+"H"+(800-wire.dir*37)
-                    ink:wire.pen; hot:wire.hot; reverse:wire.hostile
+                    ink:wire.pen; hot:wire.hot; reverse:wire.hostile; hostile:wire.hostile
                     strength:wire.spare ? wire.bridge : wire.task.danger && !routes.frame.workers[wire.index].running ? .24 : 1
                     dashed:!wire.spare && routes.frame.workers[wire.index].dead
                     animate: routes.animate && !routes.frame.held && (wire.spare ? wire.patching : routes.frame.workers[wire.index].running)
@@ -158,11 +159,11 @@ Item {
                         Rectangle { anchors.centerIn:parent; width:10; height:10; rotation:45; color:wire.pen }
                     }
                     CrimsonProtocol {
-                        branch: wire.index; frame: routes.frame; animate: routes.animate
+                        branch: wire.index; frame: routes.frame; animate: routes.cinematic
                     }
                     DeckText {
                         width:224; x:-112+wire.dir*9; y:-55; horizontalAlignment:Text.AlignHCenter
-                        text: wire.spare ? routes.frame.recovering ? "BACKDOOR" : "EJECTION BUS" : Art.targets[wire.index]
+                        text: wire.spare ? routes.frame.recovering ? "BACKDOOR" : "EJECTION BUS" : wire.task.target
                         font.pixelSize:15; font.letterSpacing:1; color:Theme.paper
                     }
                     DeckText {
@@ -170,7 +171,7 @@ Item {
                         text:wire.status; color:wire.pen; font.pixelSize:14; font.letterSpacing:1.3
                     }
                     Rectangle {
-                        readonly property real pulse: wire.spare || !routes.animate ? 0 : routes.frame.links[wire.index].flash
+                        readonly property real pulse: wire.spare || !routes.cinematic ? 0 : routes.frame.links[wire.index].flash
                         visible: pulse>0
                         anchors.centerIn: parent; width:32+45*(1-pulse); height:width; radius:width/2
                         border.color:wire.pen; color:"transparent"; opacity:pulse; border.width:2
@@ -197,7 +198,7 @@ Item {
             CrimsonLink {
                 route:"M800 432V"+((routes.layout.accessY-routes.layout.boardY)/routes.layout.boardScale+1)
                 ink:port.pen; animate:routes.animate && routes.frame.fighting && !routes.frame.held && !routes.network.sealed
-                reverse:!routes.frame.breaching && !routes.frame.recovering; period:port.assault ? 330 : 980
+                hostile: routes.network.traced; reverse:!routes.frame.breaching && !routes.frame.recovering; period:port.assault ? 330 : 980
             }
             Rectangle {
                 x:788; y:496; width:24; height:24; color:Theme.background; border.color:port.pen; border.width:2

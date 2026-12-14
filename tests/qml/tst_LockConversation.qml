@@ -56,6 +56,20 @@ TestCase {
             onRecovered: controller.leaveQuarantine(false)
         }
     }
+    Component {
+        id: handoffFactory
+        Lock.LockUnlockHandoff {
+            id: handoff
+            required property var authController
+            property int releases: 0
+            enabled: authController.releaseAuthorized
+            onReleaseRequested: releases += 1
+            property Connections events: Connections {
+                target: handoff.authController
+                function onAuthenticationAccepted(method) { handoff.queue(method); }
+            }
+        }
+    }
     property var auth
     property var password
     function init() {
@@ -76,6 +90,185 @@ TestCase {
         verify(!auth.passwordBusy);
         verify(!auth.responseSecret);
         verify(!auth.accepted);
+    }
+    function secureFakeLock() {
+        // All channels are inert test objects. No compositor or PAM is used.
+        auth.requestedMode = "lock";
+        auth.localAuthCheck = false;
+        auth.realLock = true;
+        auth.sessionSecure = true;
+        auth.handleSessionSecurityChanged(true);
+        return createTemporaryObject(handoffFactory, this, { authController: auth });
+    }
+    function acceptPassword() {
+        auth.submit("fixture");
+        password.prompt("Password:", true, false);
+        password.active = false;
+        password.completed(true);
+        verify(auth.accepted);
+    }
+    function test_sleepRevokesPendingUnlock_data() {
+        return [{ tag: "victory", time: 2 }, { tag: "capturing", time: 10 }];
+    }
+    function test_sleepRevokesPendingUnlock(data) {
+        const handoff = secureFakeLock();
+        const flow = createTemporaryObject(flowFactory, this, { controller: auth });
+        flow.animation.running = false;
+        flow.wake();
+        flow.advance(3);
+        handoff.watchdogInterval = 30;
+        acceptPassword();
+        flow.advance(data.time);
+        compare(flow.handoffSent, data.time === 10);
+        compare(handoff.pendingMethod, "Password");
+        auth.handleSleepEvent("sleep");
+        verify(!auth.accepted);
+        verify(!auth.releaseAuthorized);
+        compare(auth.authenticationMethod, "");
+        compare(handoff.pendingMethod, "");
+        verify(!handoff.watchdog.running);
+        verify(!handoff.complete());
+        auth.handleSleepEvent("resume");
+        wait(60);
+        compare(handoff.releases, 0);
+        verify(!flow.handoffSent);
+        verify(flow.inputReady);
+        verify(!handoff.complete());
+        acceptPassword();
+        flow.advance(10);
+        verify(flow.handoffSent);
+        verify(handoff.complete());
+        verify(!handoff.complete());
+        compare(handoff.releases, 1);
+    }
+    function test_watchdogRequiresLiveGrantAndReleasesOnce() {
+        const handoff = secureFakeLock();
+        handoff.watchdogInterval = 20;
+        verify(!handoff.queue("Password"));
+        verify(!handoff.complete());
+        acceptPassword();
+        // Simulate missing presentation callbacks after a valid acceptance.
+        tryCompare(handoff, "releases", 1);
+        verify(!handoff.complete());
+        verify(!handoff.queue("Password"));
+        compare(handoff.releases, 1);
+    }
+    function test_securityLossInvalidatesQueuedRelease() {
+        const handoff = secureFakeLock();
+        acceptPassword();
+        auth.sessionSecure = false;
+        auth.handleSessionSecurityChanged(false);
+        verify(!handoff.complete());
+        auth.sessionSecure = true;
+        verify(auth.shuttingDown);
+        verify(!handoff.complete());
+        compare(handoff.releases, 0);
+    }
+    function test_missingConfirmationRequestsRecoveryWithoutUnlock() {
+        let failures = 0;
+        auth.lockUnconfirmed.connect(() => failures++);
+        auth.securityTimeout = 20;
+        auth.realLock = true;
+        auth.submit("fixture");
+        compare(password.starts, 0);
+        tryVerify(() => failures === 1);
+        verify(auth.shuttingDown);
+        verify(!auth.releaseAuthorized);
+    }
+    function test_noOutputsAndWakeRequireSecurityButNoRendering() {
+        const handoff = secureFakeLock();
+        auth.securityTimeout = 20;
+        auth.lifecycleManaged = true;
+        compare(auth.activeSurfaceTokens.length, 0);
+        let failures = 0;
+        auth.lockUnconfirmed.connect(() => failures++);
+        auth.handleSleepEvent("sleep");
+        auth.handleSleepEvent("resume");
+        wait(60);
+        compare(failures, 0);
+        verify(!auth.shuttingDown);
+        auth.submit("fresh");
+        auth.sessionSecure = false;
+        auth.handleSessionSecurityChanged(false);
+        compare(failures, 1);
+        verify(!password.active);
+        password.completed(true);
+        verify(!handoff.complete());
+        verify(!auth.accepted);
+    }
+    function test_contextErrorsCannotBeOverriddenByLateSuccess() {
+        const handoff = secureFakeLock();
+        auth.submit("fixture");
+        password.failed("fixture");
+        password.active = false;
+        password.completed(true);
+        verify(auth.infrastructureError);
+        verify(!auth.accepted);
+        auth.biometricsEnabled = true;
+        auth.faceEnabled = true;
+        auth.fingerprintEnabled = true;
+        auth.handleLidState("open");
+        verify(auth.requestFaceAuthentication());
+        auth.faceChannel.prompt("unexpected", true, false);
+        auth.faceChannel.completed(true);
+        auth.fingerprintChannel.failed("fixture");
+        auth.fingerprintChannel.active = false;
+        auth.fingerprintChannel.completed(true);
+        verify(!auth.accepted);
+        verify(!handoff.complete());
+    }
+    function test_sleepClearsWithoutSurfacesAndDrainsAbortedContext() {
+        secureFakeLock();
+        const before = auth.clearGeneration;
+        auth.submit("old");
+        auth.pauseForSleep();
+        verify(auth.clearGeneration > before);
+        compare(auth.pendingSecret, "");
+        auth.resumeFromSleep();
+        password.active = true; // delayed teardown
+        auth.submit("too early");
+        compare(password.starts, 1);
+        const after = auth.clearGeneration;
+        password.active = false;
+        password.completed(true);
+        verify(!auth.accepted);
+        compare(auth.clearGeneration, after);
+        acceptPassword();
+    }
+    function test_biometricWinThenSleepRequiresFreshLidAndAttempt() {
+        const handoff = secureFakeLock();
+        auth.biometricsEnabled = true;
+        auth.faceEnabled = true;
+        auth.fingerprintEnabled = true;
+        auth.handleLidState("open");
+        verify(auth.fingerprintChannel.active);
+        verify(auth.requestFaceAuthentication());
+        auth.submit("draft");
+        auth.faceChannel.active = false;
+        auth.faceChannel.completed(true);
+        compare(handoff.pendingMethod, "Face");
+        verify(!password.active);
+        verify(!auth.fingerprintChannel.active);
+        auth.pauseForSleep();
+        auth.handleLidState("open");
+        auth.resumeFromSleep();
+        verify(!auth.lidStateKnown);
+        verify(!auth.fingerprintChannel.active);
+        password.completed(true);
+        auth.fingerprintChannel.completed(true);
+        verify(!auth.accepted);
+        verify(!handoff.complete());
+        auth.handleLidState("closed");
+        verify(!auth.requestFaceAuthentication());
+        verify(!auth.fingerprintChannel.active);
+        auth.handleLidState("open");
+        verify(auth.fingerprintChannel.active);
+        verify(!auth.faceChannel.active);
+        auth.fingerprintChannel.active = false;
+        auth.fingerprintChannel.completed(true);
+        compare(handoff.pendingMethod, "Fingerprint");
+        verify(handoff.complete());
+        compare(handoff.releases, 1);
     }
     function test_followupUsesExistingConversation() {
         requestSecondPrompt();

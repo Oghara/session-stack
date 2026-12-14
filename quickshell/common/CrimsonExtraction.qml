@@ -24,8 +24,50 @@ Item {
         x: -38; y: -37 - 13 * Math.sin(Math.PI * effect.phase)
         scale: .65 + .35 * Timeline.span(effect.phase, 0, .35)
     }
+    // Three recovered residents return in formation, still bearing repairs.
+    Repeater {
+        model: effect.kind === "rescue" ? 3 : 0
+        CrimsonSprite {
+            required property int index
+            branch: index; ink: Art.branchInk(index); width: 56
+            repairs: effect.frame.repairs
+            readonly property real join: Timeline.span(effect.phase,.04*index,.6+.08*index)
+            x: (index-1)*(128-67*join) - width/2
+            y: -27 - (index===1 ? 18 : 0) - 25*Math.sin(join*Math.PI)
+            opacity: join
+        }
+    }
+    // Sixteen columns by six rows, just like the operator's matrix. B73
+    // returns last and completes the formation below Leech's wing.
+    Repeater {
+        model: effect.kind === "swarm" ? 96 : 0
+        Rectangle {
+            required property int index
+            readonly property real arrive: Timeline.span(effect.phase,
+                index === 72 ? .61 : index%8*.042, index === 72 ? .98 : .72+index%8*.025)
+            readonly property real angle: index * 2.4 + arrive * 2
+            x: (1-arrive)*175*Math.cos(angle) + arrive*((index%16-7.5)*9 + (index%16<8 ? -41 : 41))
+            y: (1-arrive)*91*Math.sin(angle) + arrive*(Math.floor(index/16)-3)*9
+            color: index === 72 ? Theme.warning : Art.branchInk(Math.floor(index/32))
+            width: index === 72 ? 7 : 5; height: width
+            opacity: Timeline.span(effect.phase,0,.12)
+        }
+    }
+    Repeater {
+        model: effect.kind === "shatter" ? 2 : 0
+        SwitchboardPath {
+            id: fragment
+            required property int index
+            readonly property real split: Timeline.span(effect.phase,0,.72)
+            transform: Scale { xScale: fragment.index ? -1 : 1 }
+            x: (index ? -1 : 1) * (10+68*split); y: -15 + 19*split*split
+            rotation: (index ? -1 : 1)*43*split
+            path: "M0 -34L23 -33L54 0L23 33H0L11 14L-5 7L6 -6L-7 -16Z"
+            stroke: Theme.host; fill: "#460e23"; thickness: 3
+        }
+    }
     SwitchboardPath {
-        visible: effect.hero < 0
+        visible: effect.kind === "clean"
         path: "M-32 -19L0 -37L32 -19V19L0 37L-32 19ZM-16 0L-4 12L17 -11"
         stroke: effect.ink; fill: Theme.terminal.base; thickness: 4
         scale: .65 + .35 * Timeline.span(effect.phase, 0, .35)
@@ -39,19 +81,19 @@ Item {
         fill: Theme.host; stroke: Theme.background; thickness: 3
     }
     Repeater {
-        model: effect.animate && effect.phase < 1 ? (effect.kind === "swarm" ? 36 :
-            effect.kind === "shatter" ? 20 : 6) : 0
+        model: effect.animate && effect.phase < 1 && effect.kind !== "swarm"
+            ? (effect.kind === "shatter" ? 20 : 6) : 0
         Rectangle {
             required property int index
             readonly property real wave: Timeline.span(effect.age, index % 6 * .07, 1.32)
-            readonly property real angle: index * 2.4 + (effect.kind === "swarm" ? wave * 4 : 0)
-            readonly property real reach: effect.kind === "swarm" ? 160 - 125 * wave : 38 + 125 * wave
+            readonly property real angle: index * 2.4
+            readonly property real reach: 38 + 125 * wave
             x: Math.cos(angle) * reach
             y: Math.sin(angle) * reach * .64
             rotation: angle * 57.3 + wave * 80
             color: effect.kind === "shatter" ? Theme.danger : effect.ink
             opacity: Math.sin(wave * Math.PI)
-            width: effect.kind === "swarm" ? 6 : 12; height: 4
+            width: 12; height: 4
         }
     }
     DeckText {

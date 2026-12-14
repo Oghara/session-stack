@@ -10,7 +10,17 @@ The interface is drawn with QML shapes and text. This does not establish
 independent authorship of every shape or grant rights to third-party names
 or artwork. Cyberpunk 2077 and Militech appear as an unaffiliated fan concept.
 
-DejaVu Sans Mono is used from the system; no font file is bundled.
+DejaVu Sans Mono is used from the system. Chakra Petch and Silkscreen (SIL Open
+Font License 1.1) and Permanent Marker (Apache License 2.0) are bundled in
+`quickshell/common/`, subset to Latin characters and converted to WOFF2.
+
+Session Stack Mono (`sessionstackmono.woff2`) is a modified version of Share
+Tech Mono by Carrois Type Design, subset to Latin characters and converted to
+WOFF2. It is renamed because the SIL Open Font License reserves the name "Share"
+for the original font, and it remains under that license.
+
+License texts for all four fonts are in
+[FONT-LICENSES.txt](quickshell/common/FONT-LICENSES.txt).
 
 ## QuickShell
 

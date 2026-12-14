@@ -15,11 +15,8 @@ Item {
         (branch === 0 && frame.incident === "glitch") ||
         (branch === 1 && (frame.probe === 1 || frame.jamming && frame.jammer === 1)) ||
         (branch === 2 && (frame.incident === "swarm" || frame.breaching && frame.iceIntegrity > 0))
-    property real phase: 0
-    NumberAnimation on phase {
-        from: 0; to: 1; duration: 620; loops: Animation.Infinite
-        running: fx.visible
-    }
+    // Cue phase survives seeking and does not depend on delegate creation time.
+    readonly property real phase: ((frame.t + frame.clock) / .62) % 1
     visible: animate && casting && (branch === 3 || !frame.workers[branch].dead) && !frame.held
     transform: Scale { xScale:fx.direction }
 

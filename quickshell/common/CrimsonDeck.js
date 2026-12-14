@@ -1,6 +1,7 @@
 .pragma library
 .import "CrimsonTheme.js" as Theme
 .import "Timeline.js" as T
+.import "EncounterEvents.js" as Events
 .import "SwitchboardModel.js" as Model
 .import "Narrative.js" as Narrative
 
@@ -15,7 +16,6 @@ function tones(){return Theme.terminal}
 function iceBlue(){return '#76cbff'}
 function warningInk(){return Theme.warning}
 var programNames=['WRAITH','GHOST','LEECH'];
-var ports=['ingress','watchdog','flood'];
 var targets=['LOGIN PROMPT','TRACE SCANNER','ICE RELAY'];
 var paneX=[0,474,990],paneWidth=[474,516,450];
 
@@ -27,12 +27,13 @@ function tint(a,b,r){
 // the edges independently of the core, leaving longer routes between them.
 function layout(width,height,room){
  const margin=(width-1600)/2, spread=margin*.73;
- const extra=height-900, boardY=10+extra*.14, boardScale=.9+.1*room;
- const sx=1324/1440+(width-1600)*.0004,sy=.88+.16*room;
- const deck={x:800-720*sx,y:height-190-46*room,sx,sy};
+ const extra=height-900, compact=span(height/(900+180*room),1.1,1.35);
+ const boardY=10+extra*.14+36*compact, boardScale=.9+.1*room+.1*compact;
+ const sx=1324/1440+(width-1600)*.0004+.05*compact, sy=.88+.16*room+.09*compact;
+ const deck={x:800-720*sx,y:height-190-46*room-22*compact,sx,sy};
  const rail=deck.y-22-9*room;
  const accessY=515+extra*.52;
- const accessScale=1+.075*room;
+ const accessScale=1+.075*room+.23*compact;
  const cards=[175-spread,1150+spread,175-spread,1150+spread];
  const ports=[522-spread*.58,1078+spread*.58];
  const rows=[211,398+18*room];
@@ -42,10 +43,6 @@ function layout(width,height,room){
 function paneStart(i){return .02+.17*i}
 // Local scene choreography only. Hops belong to the whole deck. They do
 // not reference a worker, PID, bot pool, real network or login backend.
-const aliases=['ORCHID','MIRAGE','FROST','COBALT','VIPER','RAVEN','KITE','ONYX','STATIC'];
-function hopIdentity(id) {
- return {id:'P'+String(id).padStart(2,'0'), name:aliases[(id-1)%aliases.length]};
-}
 function sharedRoute(f) {
  const t=f.t;
  const building=f.state===1 || f.recovering;
@@ -63,7 +60,7 @@ function sharedRoute(f) {
      (surge===i ? 108*Math.sin(Math.PI*f.phase) : 0)) : 0;
    const status=f.held?'RELEASED':burned?'BURNED':!live?'STAGING':targeted?'TRACED':
      surge===i?'DELAYED':f.jamming && i===count-1?'JAMMED':'ONLINE';
-   return Object.assign(hopIdentity(id),{ms,live,burned,targeted,status});
+   return Object.assign(Events.hopIdentity(id),{ms,live,burned,targeted,status});
  });
  const target=count-1;
  const progress=traced ? span(t,[T.secondProxyLost,T.firstProxyLost,T.traceStarted][target],[T.lastProxyLost,T.secondProxyLost,T.firstProxyLost][target]) : 0;
@@ -74,30 +71,59 @@ function sharedRoute(f) {
          ms:hops.reduce((n,h)=>n+h.ms,0)};
 }
 
-// A brief incident every five seconds while waiting for input. A zero
-// ambient clock (reduced motion) always leaves the board at rest.
+// Each quartet visits the four crew routines in a different order. A
+// second, longer cycle inserts quiet beats and rare encounters. No random
+// state to advance when seeking or when a second output comes online.
+const routines = ['sweep','lag','swarm','glitch']
 function ambientScene(f,seed){
- // Give the returning crew a quiet beat before the next ambient incident.
- const local=f.repairAge>=0 ? f.repairAge : f.clock;
- const n=Math.floor(local/5), age=local%5;
- const kind=['sweep','lag','swarm','glitch'][(n+seed)%4];
- const duration=kind==='glitch'?.75:2;
- f.incident=f.state===2 && age>=2.5 && age<2.5+duration ? kind : '';
- f.phase=f.incident ? (age-2.5)/duration : 0;
- f.probe=f.incident==='sweep'?1:-1;
+ f.incident = ''
+ f.phase = 0
+ f.probe = -1
+ if (f.state !== 2 || f.resumed) return
+ const local = f.repairAge >= 0 ? f.repairAge : f.clock
+ const slot = Math.floor(local / T.incidentSlot)
+ const quartet = Math.floor(slot / 4)
+ const roll = (13 * seed + 11 * f.repairs + 7 * slot + 3 * quartet) % 41
+ const start = slot === 0 ? T.repairDebrief : T.repairDebrief - (roll % 7) * .25
+ const age = local % T.incidentSlot - start
+ if (age < 0 || (roll >= 34 && roll <= 36)) return
+ const stride = (seed + quartet + f.repairs) % 2 ? 3 : 1
+ const offset = seed + 2 * (quartet + Math.floor(quartet / 4))
+ const rare = roll === 40 ? 'counterfeit' : roll === 38 ? 'courier' :
+     roll === 37 && f.history.length >= 3 ? 'echo' : ''
+ const kind = rare || routines[(offset + slot * stride) % 4]
+ const duration = rare ? 2.5 : kind === 'glitch' ? .75 : 2
+ if (age >= duration) return
+ f.incident = kind
+ f.phase = age / duration
+ if (kind === 'sweep') f.probe = 1
+ if (kind === 'counterfeit' && f.phase >= .5) f.assist = 0
+ if (kind === 'courier') f.assist = 2
+ if (kind === 'echo') f.assist = 1
 }
 
 function taskAt(f,i){
  const w=f.workers[i],claim=f.nodes[w.node].claim;
  // Each row describes the runner's action against a host target.
- const task=(label,detail,progress=null,danger=false)=>({label,detail,progress,danger});
+ // A replacement may take over another daemon's post. Keep that assignment
+ // through release so the wire, the card and the breach log agree.
+ const post = f.accepted && f.jammer===0 && i!==2 ? 1-i : i;
+ const task=(label,detail,progress=null,danger=false,target=targets[post])=>({label,detail,progress,danger,target});
  if(f.probe===i)return f.phase<.6 ? task('INTERCEPT','scanner sweep',f.phase/.6) : task('DEFLECTED','probe deflected');
- if(f.incident==='glitch' && i===0)return task('SPOOFING','spoofing logo');
+ if(f.incident==='glitch' && i===0)return task('SPOOFING','spoofing logo',null,false,'HOST SEAL');
  if(f.incident==='swarm' && i===2)return task('REJOINING','syncing swarm',f.phase);
- if(f.held)return task(['UNLOCKED','CLEAR','DOWN'][i],'session open');
+ if(f.incident==='counterfeit'){
+   if(i===1 && f.phase<.5)return task('DUPLICATE','unknown image',null,true,'GHOST COPY');
+   if(i===0)return f.phase<.5 ? task('CHECKING','testing blink',f.phase*2,false,'GHOST COPY') :
+     task('REMOVED','copy discarded',null,false,'GHOST COPY');
+ }
+ if(f.incident==='courier' && i===2)return f.phase<.5 ? task('CALLING','one bat short',f.phase*2,false,'BOT B73') :
+   task('RETRIEVED','B73 back in sync',null,false,'BOT B73');
+ if(f.incident==='echo' && i===1)return task('DIVERTING','looping old ID',f.phase,false,f.history[2].id+' ECHO');
+ if(f.held)return task(['UNLOCKED','CLEAR','DOWN'][post],'session open');
  if(w.dead)return task(['LOCKED OUT','EVICTED','LINK LOST'][i],'ICE quarantine',null,true);
  if(f.state===1&&f.t<=launchTime(i))return task('WAITING','standby');
- const boot=f.state===1?span(f.t,launchTime(i),launchTime(i)+.6):1;
+ const boot=f.state===1?span(f.t,launchTime(i),launchTime(i)+T.bootDuration):1;
  if(boot<1)return task('LOADING','loading '+Math.round(boot*100)+'%',boot);
  if(w.loading){
   const seed=w.seedAt;
@@ -114,7 +140,7 @@ function taskAt(f,i){
   return f.iceIntegrity>0?task('FLOODING','flooding relay',1-f.iceIntegrity):task('DOWN','relay offline');
  }
  if(f.assist===i){
-  if(i===0)return task('SPOOFING','decoy signature');
+  if(i===0)return task('SPOOFING','decoy signature',null,false,'TRACE SCANNER');
   if(i===1)return task('SHIELDING','decoy route');
   return task('SWARMING','covering crew');
  }
@@ -124,13 +150,13 @@ function taskAt(f,i){
   if(i===0)return task('HOLDING','holding prompt');
  }
  if(claim<.999)return task(['BINDING','LINKING','ARMING'][i],['binding prompt','linking scanner','arming flood'][i],claim);
- return task(['HIJACKED','WATCHING','ARMED'][i],['prompt bound','watching for ICE','flood ready'][i]);
+ return task(['HIJACKED','WATCHING','ARMED'][i],['prompt bound','watching ICE','swarm loaded'][i]);
 }
 function relay(w,i,f){
  const lost=w.dead;
  const chipped=w.attacked&&w.health<.999;
  const retired=f.held;
- const linked=w.running?Math.min(w.health,span(f.t,w.start+.3,w.start+.92)):0;
+ const linked=w.running?Math.min(w.health,span(f.t,w.start+T.bootDuration,w.start+.92)):0;
  const connected=retired||lost?0:Math.min(8,Math.ceil(linked*8));
  const boot=w.replacement?w.seedAt:w.start;
  const since=f.t-(lost?f.loss[i]:boot);
@@ -166,19 +192,22 @@ function botsOnLink(w,i,f,connected,lost){
  const step=Math.floor(clock*1.35);
  const fluctuation=connected===8?Math.floor(1.35*(1+Math.sin(step*2.33+i*7.9))):0;
  const drift=f.incident==='swarm' && i===2 ? Math.round(6*Math.sin(f.phase*Math.PI)) : 0;
- const live=Math.max(0,connected*4-fluctuation-drift);
+ const courier=f.incident==='courier' && i===2;
+ const live=Math.max(0,connected*4-fluctuation-drift-Number(courier && f.phase<.5));
  const cut=lost?span(f.t,f.loss[i],f.loss[i]+.37):0;
  const hits=w.attacked&&!w.replacement&&!f.held?Math.round((1-w.health)*(6+f.level)):0;
  const busted=lost?Math.round(6+f.level+cut*(3+i*2)):Math.min(cap-live,hits);
- return {live,busted,offset:(i*11+Math.floor(step/4)*3)%cap};
+ // Rotate the permutation rather than overriding one pip and skewing the
+ // counters. B73 is slot 8 on Leech's link, last out and first back.
+ const offset=courier ? cap-botRank(i,8)-Number(f.phase<.5) :
+   live>=30 ? (i*11+Math.floor(step/4)*3)%cap : 0;
+ return {live,busted,offset};
 }
+function botRank(i,j){return (j*13+i*7)%botsPerDaemon}
 function botState({live,busted,offset},i,j){
- const rank=(j*13+i*7)%botsPerDaemon;
+ const rank=botRank(i,j);
  if(rank<busted)return 'busted';
- return (rank-busted+(live>=30?offset:0))%(botsPerDaemon-busted)<live?'online':'standby';
-}
-function botTitle(i,{live,busted}){
- return programNames[i]+' · '+live+' online, '+busted+' busted, '+(botsPerDaemon-live-busted)+' on standby';
+ return (rank-busted+offset)%(botsPerDaemon-busted)<live?'online':'standby';
 }
 function watchText(f,i,q){
  return programNames[i]+'  #'+f.workers[i].pid+'  '+q.status+(q.retired?'':'  '+q.bots.live+'/32');
@@ -205,19 +234,18 @@ function healthStyle(pct,f){
   status:['NOMINAL','UNDER LOAD','DEGRADED','CRITICAL'][level]
  };
 }
-function decorate(model,generation,seed=model.seed,clock=0,lastRepairTime=-1) {
+function decorate(model,generation,seed=model.seed,clock=0,lastRepairTime=-1,resumed=false) {
  // Production has a shared, precomputed plan. Preview and tests may replay
  // the same frame against another seed without mutating its worker state.
  const f=seed===model.seed && generation===model.generation ? Object.assign({},model) :
     Model.frame(model.t,model.accepted?'success':'failure',model.recovering,generation,
-                Model.plan(seed,generation,model.repairs,model.lastBurned));
+                Model.plan(seed,generation,model.repairs,model.lastBurned,model.burnedGenerations));
  f.clock=clock;
+ f.resumed=resumed;
  f.repairAge=lastRepairTime<0 ? -1 : clock-lastRepairTime;
  f.sec=f.t+clock+(generation-1)*(T.recoveryComplete-T.credentialReady);
- const burned=f.recovering ? generation : f.lastBurned;
- f.history=burned ? [1,2,3].map(i=>hopIdentity((burned-1)*3+i)) : [];
  ambientScene(f,seed);
- if(f.probe>=0) f.target=f.probe;
+ if(f.probe>=0) f.sight=f.target=f.probe;
  f.route=sharedRoute(f);
  f.hops=f.route.count;
  f.links=f.workers.map((w,i)=>relay(w,i,f));
@@ -261,13 +289,13 @@ function channelState(f,method,login,fx,serviceFailed){
   label=owned?'DECK ATTACHED':'HOST LOCK';
  }else if(f.recovering){
   title='ICEbreaker';label='RECOVERY';progress=span(t,T.sessionReady,T.recoveryComplete);
-  set(T.sessionReady,'breaker:~','bridge online','ICEbreaker opens a temporary connection',true);
-  if(t>=T.bridgeReady)set(T.bridgeReady,'breaker:~','reload leech','Leech restarts as the new route forms',true);
+  set(T.sessionReady,'breaker:~','bridge online','ICEbreaker / ' + f.history[2].name + ' burned. Bypass on my mark.',true);
+  if(t>=T.bridgeReady)set(T.bridgeReady,'breaker:~','reload leech','ICEbreaker / Leech first. I need those wings.',true);
   if(t>=T.reload[1])set(T.reload[1],'leech:~','spawn ghost wraith',[
-   'Ghost and Wraith rejoin the deck', 'Ghost lays a false trail for the scanner',
-   'Wraith spoofs a maintenance channel', 'All three daemons mask the new route'
+   'Leech / Ghost, Wraith. Sound off.', 'Leech / Give that eye a false trail.',
+   'Leech / Wraith, steal us a service badge.', 'Leech / Three channels. Change formation.'
   ][f.tier-1],true);
-  if(t>=T.residentReady)set(T.residentReady,'breaker:~','detach --clean','ICEbreaker disconnects. Stay ghost.',true);
+  if(t>=T.residentReady)set(T.residentReady,'breaker:~','detach --clean','ICEbreaker / Your bridge now. Stay ghost.',true);
   if(t>=T.rebind)set(T.rebind,'runner@03','bind tty03','The terminal is yours again',true);
  }else{
   const cue=Narrative.terminal(f,method,serviceFailed,programNames);

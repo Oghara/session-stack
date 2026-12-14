@@ -8,7 +8,39 @@ Item {
     required property var frame
     required property int watched
     required property bool animate
+    property bool cinematic: animate
     signal picked(int branch)
+    signal keyboardPicked(int branch)
+    property bool keyboard: false
+    property string pinnedId: ""
+    readonly property bool replaced: pinnedHop >= 0 && pinnedId !== ""
+        && routeState.hops[pinnedHop].id !== pinnedId
+    function inspectKey(key) {
+        const terminal = [Qt.Key_F2,Qt.Key_F3,Qt.Key_F4].indexOf(key);
+        if (terminal >= 0) {
+            const close = keyboard && expanded === terminal;
+            reset();
+            keyboardPicked(-1);
+            if (close) return true;
+            keyboard = true;
+            expanded = terminal;
+        } else if (!keyboard || ![Qt.Key_Up,Qt.Key_Down,Qt.Key_Left,Qt.Key_Right].includes(key)) {
+            return false;
+        }
+        const horizontal = key === Qt.Key_Left || key === Qt.Key_Right;
+        const sign = key === Qt.Key_Left || key === Qt.Key_Up ? -1 : 1;
+        const step = terminal >= 0 ? 0 : sign;
+        if (expanded === 0) {
+            pinnedHop = (Math.max(0,pinnedHop)+step+3)%3;
+            pinnedId = routeState.hops[pinnedHop].id;
+        } else if (expanded === 1) {
+            keyboardPicked(terminal >= 0 ? 0 : (watched+step+3)%3);
+        } else {
+            pinnedBot = (Math.max(0,pinnedBot)+step*(horizontal ? 1 : 16)+96)%96;
+            keyboardPicked(Math.floor(pinnedBot/32));
+        }
+        return true;
+    }
     signal inspected()
     property real stackHeight: 0
     readonly property bool stacked: stackHeight > 0
@@ -20,17 +52,19 @@ Item {
     property int overBot: -1
     property int pinnedBot: -1
     property int pane: -1
-    readonly property int bot: overBot>=0 ? overBot : pinnedBot
+    readonly property int bot: !keyboard && overBot>=0 ? overBot : pinnedBot
     readonly property int active: watched>=0 ? watched : frame.outer
     property int pinnedHop: -1
     property int overHop: -1
-    readonly property int hop: overHop>=0 ? overHop : hovered>=0 ? -1 : pinnedHop
+    readonly property int hop: keyboard ? pinnedHop : overHop>=0 ? overHop : hovered>=0 ? -1 : pinnedHop
     readonly property var routeState: frame.route
     readonly property var selected: hop>=0 ? routeState.hops[hop] : null
     signal routePicked()
     function inspectProxy(index) {
+        keyboard = false
         pinnedBot=-1
-        pinnedHop=pinnedHop===index ? -1 : index
+        pinnedHop=pinnedHop===index && !replaced ? -1 : index
+        pinnedId=pinnedHop<0 ? "" : routeState.hops[index].id
         routePicked()
         inspected()
     }
@@ -50,21 +84,23 @@ Item {
     readonly property color base: Theme.terminal.base
     readonly property color shade: Theme.terminal.shade
     readonly property bool chasing: routeState.traced
-    readonly property string info: selected && watched<0 ?
+    readonly property string info: replaced && (keyboard || overHop < 0) && watched<0 ?
+        pinnedId + " BURNED   →   " + routeState.hops[pinnedHop].id + " REPLACEMENT"
+        : selected && watched<0 ?
         selected.id+"  "+selected.name+"  /  "+selected.status+(selected.live?"   "+selected.ms+" ms":"")
         : bot>=0 && Math.floor(bot/32)===active ?
         Art.botName(active,bot%32)+"  /  "+Art.botState(links[active].bots,active,bot%32).toUpperCase()+"  /  "+Art.programNames[active]
         : watched>=0 ? Art.watchText(frame,active,links[active])
-        : expanded>=0 ? "CLICK HEADER TO COLLAPSE" : frame.state===2 ? "CLICK A HEADER TO EXPAND" : frame.held ? "SESSION OPEN" : "ICE "+frame.tier+"  /  "+frame.tactic.toUpperCase()
+        : expanded>=0 ? "CLICK HEADER TO COLLAPSE" : frame.state===2 ? "F2–F4  /  INSPECT" : frame.held ? "SESSION OPEN" : stacked ? "F2–F4  /  INSPECT" : "ICE "+frame.tier+"  /  "+frame.tactic.toUpperCase()
     function reset(){
-        pinnedHop=-1; overHop=-1; expanded=-1; hovered=-1; overBot=-1; pinnedBot=-1; pane=-1
+        keyboard=false; pinnedId=""; pinnedHop=-1; overHop=-1; expanded=-1; hovered=-1; overBot=-1; pinnedBot=-1; pane=-1
     }
     function inspect(index,cell){
-        pinnedBot=cell>=0 && pinnedBot!==cell ? cell : -1;
+        keyboard=false; pinnedBot=cell>=0 && pinnedBot!==cell ? cell : -1;
         picked(index)
     }
     readonly property string history: frame.history && frame.history.length
-        ? "BURNED  /  " + frame.history.map(h => h.id + " " + h.name).join("  ·  ") : ""
+        ? "BURNED  /  " + frame.history.slice(0,3).map(h => h.id + " " + h.name).join("  ·  ") : ""
     function header(i){
         if(i===0)return frame.held ? "RELEASED" : routeState.sealed ? "ISOLATED" : frame.hops+" / 3 HOPS"
         if(i===1)return frame.probe>=0 ? "HOST SCAN" : frame.fighting ? "ICE "+Math.round(frame.iceIntegrity*100)+"%" : frame.state===1 ? "LINKING" : "ICE DORMANT"
@@ -95,18 +131,18 @@ Item {
                 deck.frame.iceIntegrity>0 ? deck.danger : deck.ink : deck.dim
             // The struck terminal briefly picks up the color of the event.
             readonly property string cue: deck.frame.event.type
-            readonly property bool pulse: deck.animate && (index === 0 ? ["lost","restore","hop"] :
+            readonly property bool pulse: deck.cinematic && (index === 0 ? ["lost","restore","hop"] :
                 index === 1 ? ["trace","jam","rejected","open"] : ["flood","reload"]).includes(cue)
             readonly property real flash: pulse ? 1-Art.span(deck.frame.t-deck.frame.event.time,0,.42) : 0
             z: big ? 3 : 1
             x: deck.stacked || big ? 0 : Art.paneX[index]
             y: deck.stacked && !big ? index * deck.step : 0
-            transform: Scale {
-                xScale: deck.stacked ? deck.width / pane.normalWidth : 1
-                yScale: deck.stacked ? (pane.big ? 1.8 : (deck.step - 10) / 125) : 1
-            }
+            readonly property real fit: deck.stacked
+                ? Math.min(deck.width / normalWidth, (big ? 225 : deck.step-10) / 125) : 1
+            transform: Scale { xScale: pane.fit; yScale: pane.fit }
             Behavior on y { enabled:deck.animate && deck.expanded >= 0; NumberAnimation { duration:260; easing.type:Easing.OutCubic } }
-            width: big && !deck.stacked ? 1440 : 54+(normalWidth-54)*Art.span(open,0,.78)
+            width: big && !deck.stacked ? 1440 :
+                54+((deck.stacked ? deck.width/fit : normalWidth)-54)*Art.span(open,0,.78)
             height: 27+98*Art.span(open,.19,.92)
             Behavior on x { enabled:deck.animate && !deck.stacked; NumberAnimation { duration:260; easing.type:Easing.OutCubic } }
             Behavior on width { enabled:deck.animate && deck.frame.state!==1; NumberAnimation { duration:260; easing.type:Easing.OutCubic } }
@@ -118,11 +154,11 @@ Item {
                 x:1; y:1; height:26; width:parent.width-2
                 color: title.containsMouse ? "#1d384b" : deck.shade
                 SwitchboardPath {
-                    path:"M0 0H43l10 13-10 13H0Z"; fill:pane.big || title.containsMouse ? deck.ink : deck.dim; stroke:"transparent"
+                    path:"M0 0H41V7H48V19H41V26H0Z"; fill:pane.big || title.containsMouse ? Theme.terminal.text : Theme.branches[pane.index]; stroke:"transparent"
                 }
                 DeckText { x:10; height:26; text:"0"+(pane.index+1); color:deck.base }
                 DeckText {
-                    x:64; height:26; text:["~/route","~/breach","~/swarm"][pane.index]
+                    x:64; height:26; text:["~/route","~/breach","~/swarm"][pane.index]; color:Theme.branches[pane.index]
                     font.pixelSize:18; font.letterSpacing:.6
                 }
                 DeckText {
@@ -145,6 +181,7 @@ Item {
                 MouseArea {
                     id:title; anchors.fill:parent; hoverEnabled:true; cursorShape:Qt.PointingHandCursor
                     onClicked: {
+                        deck.keyboard = false
                         deck.expanded=pane.big ? -1 : pane.index
                         deck.inspected()
                     }
@@ -157,6 +194,7 @@ Item {
                 z: 2
             }
             Loader {
+                x: deck.stacked ? (pane.width-pane.normalWidth)/2 : 0
                 width:pane.normalWidth; height:125
                 sourceComponent: [route,login,swarm][pane.index]
                 opacity:Art.span(pane.open,.8,1)
@@ -171,8 +209,13 @@ Item {
 
     Loader {
         active: deck.stacked && deck.expanded >= 0
-        y: 234; width: deck.width; height: 192
-        sourceComponent: details
+        y: 234; width: deck.width; height: deck.height-y-73
+        sourceComponent: CrimsonInspector {
+            frame: deck.frame; tab: deck.expanded; branch: deck.watched
+            hop: deck.hop; bot: deck.bot
+            onSelectProxy: slot => deck.inspectProxy(slot)
+            onSelectBranch: (slot,cell) => deck.inspect(slot,cell)
+        }
     }
     Component {
         id:route
@@ -219,7 +262,7 @@ Item {
                     id:proxy
                     required property int index
                     readonly property var node:deck.routeState.hops[index]
-                    readonly property bool selected:deck.hop===index
+                    readonly property bool selected:deck.hop===index && (!deck.replaced || deck.overHop===index)
                     readonly property color pen:node.burned ? deck.danger : node.targeted || node.status==="DELAYED" ?
                         Theme.warning : node.live ? deck.ink : deck.dim
                     x:node.live ? 74+chain.spacing*(index+1) : 153+79*index
@@ -285,7 +328,7 @@ Item {
                         x:139; y:14; stroke:task.pen; thickness:2
                         path:deck.links[task.index].lost ? "M-16 0H-7M7 0H16M-4 -5L4 5M-4 5L4 -5" : "M-16 0H13M6 -6L13 0L6 6"
                     }
-                    DeckText { x:169; height:29; text:Art.targets[task.index]; font.pixelSize:18 }
+                    DeckText { x:169; height:29; text:task.stateInfo.target; font.pixelSize:18 }
                     Rectangle {
                         x:352; y:3; width:139; height:23; color:Qt.alpha(task.pen,.12)
                         DeckText { anchors.centerIn:parent; text:task.stateInfo.label; color:task.pen; font.pixelSize:16; font.letterSpacing:.8 }
@@ -305,6 +348,11 @@ Item {
                     id:pool
                     required property int index
                     readonly property var link:deck.links[index]
+                    // Only invalidate the 32 glyphs when the membership changes.
+                    readonly property int online: link.bots.live
+                    readonly property int busted: link.bots.busted
+                    readonly property int offset: link.bots.offset
+                    readonly property var membership: ({live:online,busted,offset})
                     x:2; y:32+index*30; width:281; height:29
                     color:deck.watched===index ? "#193049" : "transparent"
                     DeckText { x:9; height:29; text:"0"+(pool.index+1); font.pixelSize:16; color:pool.link.lost ? deck.danger : deck.dim }
@@ -313,10 +361,10 @@ Item {
                         Rectangle {
                             id:bot
                             required property int index
-                            readonly property string status:Art.botState(pool.link.bots,pool.index,index)
+                            readonly property string status:Art.botState(pool.membership,pool.index,index)
                             x:39+10.5*(index%16)+4*Math.floor((index%16)/4)
                             y:4+12*Math.floor(index/16); width:8; height:8
-                            color:status==="online" ? deck.ink : status==="busted" ? "transparent" : deck.rule
+                            color:status==="online" ? Theme.branches[pool.index] : status==="busted" ? "transparent" : deck.rule
                             border.color:Theme.paper; border.width:deck.bot===pool.index*32+index ? 2 : 0
                             SwitchboardPath { visible:bot.status==="busted"; path:"M0 0L8 8M0 8L8 0"; stroke:deck.danger; thickness:2 }
                         }
@@ -355,8 +403,8 @@ Item {
                     readonly property var link:deck.links[index]
                     readonly property var worker:deck.frame.workers[index]
                     readonly property color pen:routeRow ? (proxy.burned ? deck.danger : deck.ink) : link.color
-                    x:13; y:index*(deck.stacked ? 61 : 31); width:parent.width-13
-                    height: deck.stacked ? 61 : 29
+                    x:13; y:index*31; width:parent.width-13
+                    height: 29
                     color:(routeRow ? deck.hop===index : deck.watched===index) ? Qt.alpha(pen,.13) : "transparent"
                     DeckText {
                         x:12; height:29; color:record.pen
@@ -365,11 +413,11 @@ Item {
                     DeckText {
                         x:205; height:29; color:deck.dim
                         text:record.routeRow ? record.proxy.status+(record.proxy.live ? "    "+record.proxy.ms+" ms" : "") :
-                            deck.expanded===1 ? Art.targets[record.index]+"   /   "+(record.link.retired?"FREE":record.link.connected+"/8 LINK") :
+                            deck.expanded===1 ? deck.frame.tasks[record.index].target+"   /   "+(record.link.retired?"FREE":record.link.connected+"/8 LINK") :
                             record.link.bots.live+" LIVE    "+record.link.bots.busted+" LOST    "+(32-record.link.bots.busted-record.link.bots.live)+" IDLE"
                     }
                     DeckText {
-                        x:deck.stacked ? 12 : 525; y:deck.stacked ? 29 : 0
+                        x:525; y:0
                         width: parent.width - x - 8; height:29
                         text:record.routeRow ? !record.proxy.live ? (record.proxy.burned ? "REMOVED FROM ROUTE" : "NO CARRIER") :
                             (record.index===0 ? "DECK" : deck.routeState.hops[record.index-1].name)+"  →  "+record.proxy.name+
@@ -388,22 +436,25 @@ Item {
         width:deck.width; height:deck.stacked ? 65 : 28; color:deck.shade
         opacity:deck.frame.state===1 ? Art.span(deck.frame.t,.86,1.18) : 1
         DeckText {
-            visible: deck.stacked && deck.expanded === 0
-            x: 12; y: -34; height: 30; color: deck.danger; text: deck.history
-        }
-        DeckText {
             visible: deck.stacked
             x: 540; y: 32; width: 350; height: 28; horizontalAlignment: Text.AlignRight
             color: deck.frame.alarm ? deck.danger : deck.dim
             text: "ICE  " + deck.frame.tier + "   /   " + deck.frame.tactic.toUpperCase()
         }
-        SwitchboardPath { path:"M0 0H182l14 14-14 14H0Z"; fill:deck.ink; stroke:"transparent" }
-        DeckText { x:15; height:28; text:"runner@node03"; color:deck.base; font.pixelSize:18 }
+        CrimsonFoil { path:"M0 0H192L175 28H0Z"; start:0; end:192 }
+        SwitchboardPath {
+            x:30; y:14; path:"M0 -12L3 -3L11 0L3 3L0 12L-3 3L-11 0L-3 -3Z"
+            fill:deck.base; stroke:"transparent"
+        }
+        DeckText {
+            x:55; height:28; text:"SKULD"; color:deck.base
+            font.family: Theme.display; font.pixelSize: 23; font.italic:true; font.letterSpacing:3
+        }
         DeckText { x:214; height:28; text:"["+deck.frame.sec.toFixed(2).padStart(5,"0")+"]"; color:deck.dim }
         DeckText { x:deck.stacked ? 12 : 310; y:deck.stacked ? 32 : 0; height:28; width:520; text:Art.eventText(deck.frame); font.pixelSize:18 }
         DeckText { x:deck.stacked ? 310 : 835; width:397; height:28; horizontalAlignment:Text.AlignRight; text:deck.info; color:deck.watched<0 ? deck.hop>=0 ? deck.ink : deck.dim : deck.links[deck.active].color }
         SwitchboardPath {
-            x:deck.width-186; path:"M12 0H186V28H12L0 14Z"; fill:deck.frame.denied ? deck.base : deck.chasing ? deck.danger : deck.ink; stroke:deck.ink
+            x:deck.width-186; path:"M10 0H186V28H10V21H0V7H10Z"; fill:deck.frame.denied ? deck.base : deck.chasing ? deck.danger : deck.ink; stroke:deck.ink
             DeckText {
                 x:12; width:174; height:28; horizontalAlignment:Text.AlignHCenter; color:deck.frame.denied ? deck.ink : deck.base
                 text:deck.frame.denied ? "PATCH ARMED" : deck.routeState.sealed ? "ISOLATED" : deck.frame.recovering ? "REBUILD" : deck.frame.held ? "CLEAR" :

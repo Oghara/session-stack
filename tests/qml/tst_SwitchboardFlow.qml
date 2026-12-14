@@ -15,6 +15,47 @@ TestCase {
         recovery.target = flow;
         completion.clear(); recovery.clear();
     }
+    function test_seekIsPreviewOnlyAndRepeatable() {
+        const sample = {time:3.58, seed:25, repairs:2, generation:5, burned:[4,2], outcome:"failure"};
+        verify(!flow.seek(sample));
+        compare(flow.sceneTime,0);
+        flow.preview = true;
+        verify(flow.seek(sample));
+        compare(flow.frame.history.map(h=>h.id),["P10","P11","P12","P04","P05","P06"]);
+        const before = JSON.stringify(flow.visual);
+        verify(flow.seek({time:8.8,outcome:"success",seed:15, repairs:0}));
+        flow.advance(20);
+        compare(completion.count,0);
+        verify(flow.seek(sample));
+        compare(JSON.stringify(flow.visual),before);
+        for (const bad of [{seed:60},{ambient:-1},{time:13.2},{recovery:"false"},{burned:[4,5]}])
+            verify(!flow.seek(Object.assign({},sample,bad)));
+        compare(JSON.stringify(flow.visual),before);
+    }
+    function test_resumeNoticeDoesNotBlockInput() {
+        flow.reducedMotion = true;
+        flow.resumeDebrief.interval = 50;
+        flow.sleepPending = true;
+        flow.sleepPending = false;
+        compare(flow.sceneTime,0);
+        verify(!flow.resumeDebrief.running);
+        flow.wake();
+        verify(flow.inputReady && flow.visual.resumed);
+        tryCompare(flow,"resumeNotice",false);
+        verify(flow.inputReady && !flow.visual.resumed);
+        compare(completion.count,0);
+    }
+    function test_deadlineNeverResolvesPending() {
+        flow.presentationDeadline.interval = 25;
+        flow.wake();
+        tryCompare(flow,"sceneTime",2.8);
+        flow.busy = true;
+        verify(!flow.presentationDeadline.running);
+        flow.advance(60);
+        compare(flow.sceneTime,4.9);
+        flow.accepted = true;
+        tryCompare(completion,"count",1);
+    }
     function test_onlyAuthenticationCompletes() {
         flow.wake(); flow.advance(3);
         verify(flow.inputReady);

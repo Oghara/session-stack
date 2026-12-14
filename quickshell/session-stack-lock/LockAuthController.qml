@@ -20,6 +20,8 @@ Item {
     property bool lifecycleManaged: false
     property bool surfaceActive: !lifecycleManaged
     property bool systemSleepPending: false
+    property int securityTimeout: 4000
+    property bool securityConfirmed: false
     property bool quarantined: false
     property bool shuttingDown: false
     property bool biometricRetryPending: false
@@ -58,6 +60,9 @@ Item {
 
     readonly property bool workersActive: controller.passwordChannel.active
         || controller.faceChannel.active || controller.fingerprintChannel.active
+    // An accepted conversation is revocable until the compositor is released.
+    readonly property bool releaseAuthorized: realLock && accepted && sessionSecure
+        && !systemSleepPending && !shuttingDown
     // A stopped monitor counts as an unreadable lid while it should be running.
     readonly property bool lidMonitorShouldRun: biometricsEnabled && surfaceActive
         && !systemSleepPending && !accepted && !shuttingDown
@@ -75,6 +80,7 @@ Item {
     property int activeFingerprintGeneration: -1
 
     signal authenticationAccepted(string method)
+    signal lockUnconfirmed()
 
     visible: false
     width: 0
@@ -146,21 +152,21 @@ Item {
     }
 
     function handleSessionSecurityChanged(secure) {
-        if (!realLock || accepted || shuttingDown)
+        if (!realLock || shuttingDown)
             return;
 
         if (!secure) {
-            if (biometricWorkersStarted || controller.faceChannel.active
-                    || controller.fingerprintChannel.active) {
-                pauseBiometricWorkers(
-                    "Biometrics paused until compositor security is restored");
+            if (securityConfirmed || accepted) {
+                shutdownAuthentication();
+                lockUnconfirmed();
             } else {
                 statusText = "Waiting for compositor lock security";
             }
             return;
         }
 
-        if (systemSleepPending)
+        securityConfirmed = true;
+        if (systemSleepPending || accepted)
             return;
 
         statusText = "Session locked. Ready to authenticate.";
@@ -171,6 +177,8 @@ Item {
     }
 
     function handleLidState(state) {
+        if (systemSleepPending || accepted || shuttingDown)
+            return;
         if (!AuthPolicy.isKnownLidState(state)) {
             lidStateKnown = false;
             lidClosed = true;
@@ -239,6 +247,14 @@ Item {
             return;
         }
 
+        // A cancelled PAM context can still be unwinding on resume. Never
+        // assign it the generation of a new attempt.
+        if (passwordChannel.active) {
+            passwordStatus = "Previous attempt stopping. Try again.";
+            clearGeneration += 1;
+            return;
+        }
+
         result = LockAuthState.Checking;
         passwordPhase = LockAuthState.Working;
         passwordBusy = true;
@@ -248,6 +264,7 @@ Item {
         activePasswordGeneration = passwordGeneration;
 
         if (!controller.passwordChannel.start()) {
+            activePasswordGeneration = -1;
             authState.setPasswordInfrastructureError("PAM could not start");
         }
     }
@@ -286,8 +303,10 @@ Item {
         faceStatus = "Starting camera…";
         facePhase = LockAuthState.Working;
         activeFaceGeneration = biometricGeneration;
-        if (!controller.faceChannel.start())
+        if (!controller.faceChannel.start()) {
+            activeFaceGeneration = -1;
             handleFaceFailure("Face PAM could not start");
+        }
     }
 
     function requestFaceAuthentication() {
@@ -346,8 +365,10 @@ Item {
         fingerprintStatus = "Starting reader…";
         fingerprintPhase = LockAuthState.Working;
         activeFingerprintGeneration = biometricGeneration;
-        if (!controller.fingerprintChannel.start())
+        if (!controller.fingerprintChannel.start()) {
+            activeFingerprintGeneration = -1;
             handleFingerprintFailure("Fingerprint PAM could not start");
+        }
     }
 
     function updateBiometricPauseStatus() {
@@ -424,15 +445,18 @@ Item {
 
     function pauseForSleep() {
         systemSleepPending = true;
+        // Revoke even an accepted attempt during victory or overlay capture.
+        // Clear the shared draft even if the last output was just unplugged.
+        accepted = false;
+        authenticationMethod = "";
+        quarantined = false;
+        result = LockAuthState.NoResult;
+        clearGeneration += 1;
         authState.invalidatePasswordAttempt();
+        passwordPhase = passwordEnabled ? LockAuthState.Waiting : LockAuthState.Inactive;
+        passwordStatus = passwordEnabled ? "Password ready" : "Password inactive";
         if (controller.passwordChannel.active)
             controller.passwordChannel.abort();
-        // The scene drops its failure state for sleep, so the ICEbreaker that
-        // clears quarantine is gone by the time the session resumes.
-        if (quarantined) {
-            quarantined = false;
-            result = LockAuthState.NoResult;
-        }
         // Require a fresh lid reading after sleep.
         lidStateKnown = false;
         lidClosed = true;
@@ -540,6 +564,10 @@ Item {
 
     function shutdownAuthentication() {
         shuttingDown = true;
+        stopAuthenticationWorkers();
+    }
+
+    function stopAuthenticationWorkers() {
         authState.invalidatePasswordAttempt();
         if (controller.passwordChannel.active)
             controller.passwordChannel.abort();
@@ -567,7 +595,7 @@ Item {
         authenticationMethod = method.toLowerCase();
         accepted = true;
         result = LockAuthState.Accepted;
-        shutdownAuthentication();
+        stopAuthenticationWorkers();
 
         statusText = method + " accepted";
         if (!realLock)
@@ -622,21 +650,17 @@ Item {
             const currentAttempt = authState.isPasswordAttemptCurrent(
                     controller.activePasswordGeneration)
                 && !controller.systemSleepPending && !controller.shuttingDown;
-            const infrastructureFailure = controller.result
-                === LockAuthState.InfrastructureError;
-            authState.clearPendingPassword();
-            if (!infrastructureFailure)
-                controller.clearGeneration += 1;
-
             if (!currentAttempt)
                 return;
+            controller.activePasswordGeneration = -1;
+            authState.clearPendingPassword();
+            controller.clearGeneration += 1;
 
             if (success) {
                 controller.passwordPhase = LockAuthState.Accepted;
                 controller.passwordStatus = "Password accepted";
                 controller.commitAuthentication("Password");
-            } else if (!controller.accepted
-                    && controller.result !== LockAuthState.InfrastructureError) {
+            } else if (!controller.accepted) {
                 controller.result = LockAuthState.Rejected;
                 controller.passwordPhase = LockAuthState.Rejected;
                 controller.passwordStatus = "Password rejected \u2014 retry available";
@@ -648,6 +672,7 @@ Item {
                     controller.activePasswordGeneration)
                     || controller.systemSleepPending || controller.shuttingDown)
                 return;
+            controller.activePasswordGeneration = -1;
             authState.setPasswordInfrastructureError("PAM error: " + reason);
         }
     }
@@ -680,8 +705,8 @@ Item {
                 Qt.callLater(controller.completePendingBiometricRetry);
                 return;
             }
-            if (success) {
-                controller.faceFailureReason = "";
+            controller.activeFaceGeneration = -1;
+            if (success && !controller.faceFailureReason) {
                 controller.faceStatus = "Face accepted";
                 controller.facePhase = LockAuthState.Accepted;
                 controller.commitAuthentication("Face");
@@ -732,8 +757,8 @@ Item {
                 Qt.callLater(controller.completePendingBiometricRetry);
                 return;
             }
-            if (success) {
-                controller.fingerprintFailureReason = "";
+            controller.activeFingerprintGeneration = -1;
+            if (success && !controller.fingerprintFailureReason) {
                 controller.fingerprintStatus = "Fingerprint accepted";
                 controller.fingerprintPhase = LockAuthState.Accepted;
                 controller.commitAuthentication("Fingerprint");
@@ -754,6 +779,17 @@ Item {
                 "Fingerprint PAM error: " + reason;
             controller.fingerprintStatus = controller.fingerprintFailureReason;
             controller.fingerprintPhase = LockAuthState.Error;
+        }
+    }
+
+    // Security is a compositor acknowledgement. A displayless dock or
+    // sleeping panel can be secure without presenting a single frame.
+    Timer {
+        interval: controller.securityTimeout
+        running: controller.realLock && !controller.sessionSecure && !controller.shuttingDown
+        onTriggered: {
+            controller.shutdownAuthentication();
+            controller.lockUnconfirmed();
         }
     }
 

@@ -121,7 +121,7 @@ class ProtocolServer(threading.Thread):
                         "response": SECRET,
                     }:
                         raise RuntimeError("native client sent an invalid credential response")
-                    if self.outcome == "reprompt":
+                    if self.outcome in ("reprompt", "change-account"):
                         send_frame(connection, {"type": "auth_message", "auth_message_type": "error",
                                                 "auth_message": "Try again"})
                         acknowledgement = receive_frame(connection)
@@ -134,6 +134,11 @@ class ProtocolServer(threading.Thread):
                         self.additional_prompt_sent.set()
                         password = receive_frame(connection)
                         self.requests.append(password)
+                        if self.outcome == "change-account":
+                            if password != {"type": "cancel_session"} or connection.recv(1):
+                                raise RuntimeError("expected retirement after cancelling the prompt")
+                            self.complete.set()
+                            return
                         if password != {"type": "post_auth_message_response", "response": SECRET + "-retry"}:
                             raise RuntimeError("invalid response to additional password prompt")
                     if self.outcome in ("reject", "reject-cleanup-error"):
@@ -232,6 +237,7 @@ def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
                 generation: int) -> None:
     previous = json.loads(retry_file.read_text()) if generation > 1 else None
     rejected = outcome.startswith("reject")
+    cancelled = outcome == "change-account"
     socket_path = retry_file.with_name("greetd.sock")
     socket_path.unlink(missing_ok=True)
     server = ProtocolServer(socket_path, outcome)
@@ -260,6 +266,11 @@ def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
     )
     try:
         wait_for_ipc(process)
+        # Even with a test socket and an ordinary window, only the demo
+        # backend is allowed to capture the greeter and its popup overlay.
+        capture = retry_file.with_name("forbidden.png")
+        if ipc_call("capturePreview", str(capture)).stdout.strip() != "refused" or capture.exists():
+            raise RuntimeError("greetd-backed window allowed a preview capture")
         status = json.loads(ipc_call("status").stdout)
         if not status["passwordEnabled"] or status["faceEnabled"] != biometrics \
                 or status["fingerprintEnabled"] != biometrics:
@@ -309,7 +320,7 @@ def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
             )
         server.allow_prompt.set()
         wait_for_method_prompt(process, server)
-        if outcome == "reprompt":
+        if outcome == "reprompt" or cancelled:
             if not server.additional_prompt_sent.wait(5):
                 raise RuntimeError("additional password prompt was not sent")
             deadline = time.monotonic() + 5
@@ -322,7 +333,9 @@ def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
                 time.sleep(0.05)
             else:
                 raise RuntimeError("additional password prompt never became interactive")
-            if ipc_call("submit", SECRET + "-retry").stdout.strip() != "submitted":
+            if cancelled:
+                ipc_call("cancelForAccountChange")
+            elif ipc_call("submit", SECRET + "-retry").stdout.strip() != "submitted":
                 raise RuntimeError("additional password submission was refused")
         if rejected:
             deadline = time.monotonic() + 10
@@ -341,12 +354,15 @@ def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
                 "QuickShell did not finish the authentication conversation; "
                 f"requests={server.requests!r}\n{output}"
             ) from error
-        expected_exit = 42 if rejected else 0
+        expected_exit = 42 if rejected or cancelled else 0
         if process.returncode != expected_exit:
             raise RuntimeError(f"QuickShell exited with {process.returncode}:\n{output}")
+        if cancelled and json.loads(retry_file.read_text()) != {"chooseAccount": True}:
+            raise RuntimeError("account change retained conversation data")
         if rejected and json.loads(retry_file.read_text()) != {
             "user": "beta", "system": "hyprland", "generation": generation,
-            "repairs": generation - 1, "seed": status["seed"]
+            "repairs": generation - 1, "seed": status["seed"],
+            "burned": list(range(generation - 1, 0, -1))[:3]
         }:
             raise RuntimeError("unexpected state transferred between attempts")
         if not server.complete.wait(2):
@@ -357,7 +373,9 @@ def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
         expected_requests = ["create_session", "post_auth_message_response", "post_auth_message_response"]
         if outcome == "reprompt":
             expected_requests.extend(["post_auth_message_response", "post_auth_message_response"])
-        expected_requests.append("cancel_session" if rejected else "start_session")
+        if cancelled:
+            expected_requests.append("post_auth_message_response")
+        expected_requests.append("cancel_session" if rejected or cancelled else "start_session")
         if request_types != expected_requests:
             raise RuntimeError(f"unexpected request sequence: {request_types}")
     finally:
@@ -376,7 +394,7 @@ def run_attempt(biometrics: bool, outcome: str, retry_file: pathlib.Path,
 
 def main() -> int:
     for biometrics, outcome in ((False, "success"), (False, "reprompt"),
-                                (True, "retry"), (True, "success")):
+                                (False, "change-account"), (True, "retry"), (True, "success")):
         run_case(biometrics, outcome)
     return 0
 

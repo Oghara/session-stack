@@ -131,6 +131,24 @@ TestCase {
         verify(controller.busy);
     }
 
+    function test_escapeRetractsOnlyUnsentResponses() {
+        controller.biometricSelectionEnabled = true;
+        verify(controller.begin("alpha", ["one"]));
+        verify(controller.retryBiometrics());
+        backend.prompt("Method");
+        verify(controller.submit("discarded"));
+        verify(controller.discardQueuedResponse());
+        compare(controller.queuedMethod, "");
+        backend.prompt("Method");
+        compare(backend.respondCount, 1);
+        verify(controller.canChangeAccount);
+        controller.cancel();
+        backend.succeed();
+        compare(backend.launchCount, 0);
+        verify(!controller.backendReusable);
+        verify(!controller.authenticationComplete);
+    }
+
     function test_passwordDuringBiometricQueuesForPamFallback() {
         controller.biometricSelectionEnabled = true;
         verify(controller.begin("alpha", ["one"]));

@@ -13,12 +13,14 @@ Item {
     readonly property real t: frame.t
     readonly property bool glitch: animate && (frame.incident==="glitch" || frame.encore && frame.payoff==="spoof")
     readonly property bool takeover: animate && frame.encore && (frame.finale==="header" || frame.payoff==="hijack")
+    readonly property real takeoverOpacity: takeover
+        ? Art.span(t,Timeline.relayBreached,7.51)*(1-Art.span(t,8.51,8.79)) : 0
     visible: glitch || takeover
 
     Item {
         visible:fx.glitch
-        x:75; y:53
-        Rectangle { width:76; height:59; color:"#140e15" }
+        x:82; y:48
+        Rectangle { width:76; height:62; color:Theme.terminal.base; border.color:Theme.ink }
         CrimsonSprite {
             x:7; y:0; width:62; branch:0; ink:Art.branchInk(0)
         }
@@ -35,11 +37,11 @@ Item {
 
     Item {
         visible:fx.takeover
-        x:fx.width/2 + (fx.width<1250 ? 52 : 0); y:79
-        opacity:Art.span(fx.t,Timeline.relayBreached,7.51)*(1-Art.span(fx.t,8.51,8.79))
-        scale:(.88+.12*opacity)*(fx.width<1250 ? .8 : 1)
+        x:fx.width/2 + (fx.width<1560 ? 57 : 0); y:79
+        opacity:fx.takeoverOpacity
+        scale:(.88+.12*opacity)*(fx.width<1560 ? .77 : 1)
         SwitchboardPath {
-            path:"M-205 -19l12 -12H205V19l-12 12H-205Z"
+            path:"M-205 -22H-193V-31H205V20H193V31H-205Z"
             fill:Theme.terminal.base; stroke:Theme.ink; thickness:2
         }
         CrimsonSprite {

@@ -8,6 +8,7 @@ Item {
     id: breaker
     required property var frame
     required property bool animate
+    property bool cinematic: animate
     signal deploy()
     width: 275; height: 82
     readonly property real t: frame.t
@@ -16,7 +17,7 @@ Item {
     readonly property bool live: salute || frame.patching || frame.denied || frame.recovering || loading
     readonly property real charge: loading ? Art.span(t,Art.launchTime(3),Art.launchTime(3)+.75)
         : frame.recovering ? 1-Art.span(t,9.3,12.6) : Art.span(t,Timeline.patchStarted,Timeline.sessionReady)
-    readonly property color ink: live ? Theme.ink : Theme.muted
+    readonly property color ink: live ? Theme.ink : "#bac7e5"
     readonly property var exit: frame.departure
     readonly property string label: salute ? "GOT YOUR SIX" : exit.active ? "STAY GHOST." : frame.recovering ?
         (t<Timeline.bridgeReady?"BRIDGING":t<Timeline.residentReady?"AUX POWER":"UNPLUGGING") : frame.denied ?
@@ -27,12 +28,12 @@ Item {
         opacity: breaker.frame.state===1 ? Art.span(breaker.t,Art.launchTime(3),Art.launchTime(3)+.35) : 1
         transform: [
             Scale { origin.y:41; yScale:1-breaker.exit.collapse },
-            Translate { x:breaker.animate ? -9*breaker.frame.route.patch : 0 }
+            Translate { x:breaker.cinematic ? -9*breaker.frame.route.patch : 0 }
         ]
         SwitchboardPath {
             path: "M0 10L10 0H275V72L265 82H0Z"
-            stroke: breaker.live ? breaker.ink : Theme.edge
-            fill: button.containsMouse ? "#163242" : breaker.live ? Theme.terminal.base : "#22121b"
+            stroke: breaker.live ? breaker.ink : Theme.terminal.rule
+            fill: button.containsMouse ? "#163242" : breaker.live ? Theme.terminal.base : "#121929"
             thickness: breaker.live ? 2 : 1
         }
         SwitchboardPath {
@@ -48,7 +49,7 @@ Item {
                 onStopped: bolt.opacity=1
             }
         }
-        DeckText { x: 91; y: 11; text: "ICEBREAKER"; font.family: Theme.display; font.pixelSize: 20; color: breaker.ink }
+        DeckText { x: 91; y: 11; text: "ICEBREAKER"; font.family: Theme.pixel; font.pixelSize: 19; color: breaker.ink }
         DeckText { x: 91; y: 40; text: breaker.label; font.letterSpacing: 1.3; color: breaker.ink }
         Row {
             visible: breaker.live; x: 11; y: 71; spacing: 3
@@ -64,6 +65,13 @@ Item {
     Rectangle {
         anchors.centerIn: parent; height: 3; color: Theme.paper
         visible: breaker.exit.collapse>0; width: 275*(1-breaker.exit.erase)
+    }
+    Rectangle {
+        objectName: "breakerAfterglow"
+        anchors.centerIn: parent
+        visible: breaker.exit.erase >= 1 && breaker.exit.afterglow < 1
+        color: Theme.paper; width: 5; height: 5
+        opacity: 1 - breaker.exit.afterglow
     }
     MouseArea {
         id: button; anchors.fill: parent

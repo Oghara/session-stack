@@ -30,6 +30,7 @@ Item {
         return method === 1 ? 'FACE VECTOR / READY' : 'PRINT VECTOR / READY';
     }
     signal interacted()
+    signal navigationKey(var event)
     onMethodsChanged: {
         if (methods.length && !methods.includes(credentials.method))
             credentials.method = methods[0];
@@ -70,21 +71,79 @@ Item {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
+    // The stamped reader stays in place. Only the backing changes under
+    // the real controls, so a cut cable can never hide or move a prompt.
+    readonly property color plateInk: sealed || frame.alarm || frame.tracing ? Theme.danger : Theme.host
+    readonly property real takeover: Math.max(frame.nodes.display.claim, frame.route.patch)
     SwitchboardPath {
         path: "M0 15L15 0H902V135L887 150H0Z"
-        stroke: access.tone; thickness: 1.8; fill: "#22121b"
+        stroke: access.plateInk
+        thickness: 2; fill: Theme.housing
+    }
+    SwitchboardPath {
+        path: "M2 16L16 2H900V42H2ZM1 48H10V105H1ZM892 48H901V105H892Z"
+        stroke: "transparent"; fill: access.plateInk
+    }
+    SwitchboardPath {
+        path: "M0 42V15L15 0H94M808 150H887L902 135V108"
+        stroke: access.plateInk; thickness: 5
+    }
+    Item {
+        objectName: "runnerConsole"
+        x: -7; y: 43; height: 106
+        width: 920*access.takeover
+        visible: width > 0
+        clip: access.takeover < 1
+        SwitchboardPath {
+            path: "M0 7H12V0H916V69H906V79H890V100H19V95H0Z"
+            stroke: Theme.terminal.rule; fill: Theme.terminal.base
+        }
+        SwitchboardPath {
+            path: "M0 9H13V1H165M0 22V72H12M772 100H890V81H904"
+            thickness: 3; stroke: Theme.ink
+        }
+        Rectangle {
+            visible: access.animate && access.takeover < 1
+            x: parent.width-3; width: 3; height: 97; color: Theme.ink
+        }
+    }
+    // Use real prompt text, including echo policy, outside the narrative.
+    Rectangle {
+        objectName: "conversationPrompt"
+        visible: access.ready && access.awaitingResponse
+        color: Theme.terminal.base; border.color: Theme.ink
+        width: access.width; height: Math.min(154, prompt.contentHeight+44); y: -height-6
+        Label {
+            x: 16; y: 5; height: 23; font.pixelSize: 16
+            text: access.responseSecret ? "ADDITIONAL RESPONSE   /   HIDDEN" : "ADDITIONAL RESPONSE   /   VISIBLE"
+            color: access.responseSecret ? Theme.ink : Theme.warning
+        }
+        Flickable {
+            id: promptScroll
+            objectName: "promptScroll"
+            x: 16; y: 30; width: parent.width-32; height: parent.height-38
+            contentHeight: prompt.contentHeight; clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            Label {
+                id: prompt
+                width: promptScroll.width; height: contentHeight
+                text: access.passwordStatus; wrapMode: Text.Wrap
+                color: Theme.paper; font.pixelSize: 21; elide: Text.ElideNone
+                onTextChanged: promptScroll.contentY = 0
+            }
+        }
     }
     Label {
         x: 28; y: 3; width: access.login && access.ready ? 230 : 545; height: 40
         text: access.show>0 ? (access.login ? "Sign in" : "Unlock session") : access.copy.title
         opacity: 1-access.erase+access.show
-        font.family: Theme.display; font.pixelSize: 27; color: Theme.paper
+        font.family: Theme.display; font.pixelSize: 27; color: Theme.background
         fontSizeMode: Text.Fit; minimumPixelSize: 16
     }
     Label {
         visible: !(access.ready && access.login)
         x: 533; width: 340; height: 40; y: 4; horizontalAlignment: Text.AlignRight
-        color: access.ready ? Theme.muted : access.tone
+        color: Theme.background
         opacity: 1-access.erase
         text: access.ready ? access.userLabel.toUpperCase()+"   /   NODE 03" : access.copy.label
         font.pixelSize: 16; font.letterSpacing: 1
@@ -92,7 +151,7 @@ Item {
     Rectangle {
         id: field
         x: 28; y: 48; width: 846; height: 57
-        color: Theme.background; border.width: 2; border.color: access.tone
+        color: access.copy.owned ? Theme.terminal.shade : Theme.background; border.width: 2; border.color: access.tone
         SwitchboardPath {
             path: "M0 0H157L173 28L157 57H0Z"
             stroke: "transparent"; fill: access.tone
@@ -107,11 +166,20 @@ Item {
             visible: access.ready && access.method === 0 && access.methods.includes(0)
             TextInput {
                 id: password
+                Keys.priority: Keys.BeforeItem
+                Keys.onPressed: event => {
+                    if (access.awaitingResponse && (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown)) {
+                        const step = Math.max(1, promptScroll.height - 25);
+                        const next = promptScroll.contentY + (event.key === Qt.Key_PageDown ? step : -step);
+                        promptScroll.contentY = Math.max(0, Math.min(promptScroll.contentHeight - promptScroll.height, next));
+                        event.accepted = true;
+                    } else access.navigationKey(event);
+                }
                 anchors.left: parent.left; anchors.right: parent.right
                 anchors.leftMargin: 8; anchors.rightMargin: 4; clip: true
                 anchors.verticalCenter: parent.verticalCenter
                 color: Theme.paper; font.family: 'DejaVu Sans Mono'; font.pixelSize: 22
-                echoMode: access.responseSecret ? TextInput.Password : TextInput.Normal
+                echoMode: !access.awaitingResponse || access.responseSecret ? TextInput.Password : TextInput.Normal
                 passwordCharacter: '●'
                 selectByMouse: false
                 maximumLength: 512
@@ -127,9 +195,10 @@ Item {
             }
             Label {
                 anchors.fill: parent; anchors.leftMargin: 12
-                text: access.queued || access.awaitingResponse ? access.placeholder : "Enter password"
+                text: access.queued ? "Queued   /   Esc to cancel" : access.awaitingResponse
+                    ? (access.responseSecret ? "Enter hidden response" : "Enter visible response") : "Enter password"
                 visible: password.text.length === 0
-                font.pixelSize: 22
+                font.pixelSize: 22; color: Theme.terminal.text
             }
         }
         Label {
@@ -137,7 +206,8 @@ Item {
             visible: !access.ready || access.method !== 0 || !access.methods.includes(0)
             color: access.sealed || access.ready ? Theme.paper : access.tone
             font.pixelSize: 22; fontSizeMode: Text.Fit; minimumPixelSize: 15
-            text: access.show>0 ? "Enter password" : access.copy.text.slice(0,Math.round(access.copy.text.length*(1-access.erase)))
+            text: access.show>0 ? (access.methods.includes(0) ? "Enter password"
+                : access.method===1 ? "Face recognition" : "Fingerprint scan") : access.copy.text.slice(0,Math.round(access.copy.text.length*(1-access.erase)))
             opacity: access.show>0 ? access.show : 1
         }
         Rectangle {
@@ -173,7 +243,9 @@ Item {
         x: access.ready ? 498 : 28; y: 110; width: access.ready ? 375 : 846; height: 34
         horizontalAlignment: access.ready ? Text.AlignRight : Text.AlignLeft
         font.pixelSize: access.ready ? 15 : 17
-        text: access.ready ? access.status : access.copy.note
+        text: !access.ready ? access.copy.note : access.awaitingResponse
+            ? (prompt.contentHeight > promptScroll.height ? "Scroll for full prompt" : "Awaiting response")
+            : access.queued ? "Esc cancels queued response" : access.status
         opacity: 1-access.erase
     }
     Row {
@@ -185,7 +257,7 @@ Item {
                 id: methodButton
                 required property int modelData
                 width: modelData===1 ? 101 : 165; height: 38
-                enabled: access.inputReady && !access.busy
+                enabled: access.inputReady && !access.busy && !access.awaitingResponse && !access.queued
                 activeFocusOnTab: enabled
                 function activate() {
                     access.credentials.method = modelData;
@@ -201,7 +273,11 @@ Item {
                 color: "transparent"; border.color: activeFocus ? access.tone : "transparent"
                 Rectangle {
                     x: 4; y: 14; width: 11; height: 11
-                    color: access.method === methodButton.modelData ? access.tone : "transparent"
+                    readonly property bool scanning: (methodButton.modelData===1 && access.faceWorking)
+                        || (methodButton.modelData===2 && access.fingerprintWorking)
+                    color: scanning ? Theme.warning : access.method === methodButton.modelData ? access.tone : "transparent"
+                    radius: scanning ? 6 : 0
+                    Accessible.name: scanning ? "Scanning" : ""
                     border.color: access.method === methodButton.modelData ? access.tone : Theme.muted
                 }
                 Label {

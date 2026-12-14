@@ -136,14 +136,21 @@ TestCase {
 
     function test_outcomesShareEveryCueBeforeReveal() {
         for (let generation=1; generation<=4; ++generation) {
-            for (const t of [0, T.credentialReady, T.traceStarted, T.firstProxyLost,
-                             T.authPending, T.authResult-.001]) {
-                const failed = scene(t, 11, false, false, generation, 4)
-                const accepted = scene(t, 11, true, false, generation, 4)
-                compare(accepted, failed)
-                compare(Art.eventText(accepted), Art.eventText(failed))
-                compare(Art.channelState(accepted, 0, false, true, false),
-                        Art.channelState(failed, 0, false, true, false))
+            // Use the production path. Re-seeding in decorate() projects a
+            // fresh frame and can hide a difference in the original model.
+            for (const seed of [0, 2, 11, 22, 25]) {
+                const plan = Model.plan(seed, generation, generation-1, generation-1)
+                for (const t of [0, T.credentialReady, T.traceStarted, 3.75, T.firstProxyLost,
+                                 T.authPending, T.authResult-.001]) {
+                    const sample = outcome => Art.decorate(
+                        Model.frame(t, outcome, false, generation, plan), generation, seed, 4)
+                    const failed = sample("failure")
+                    const accepted = sample("success")
+                    compare(accepted, failed)
+                    compare(Art.eventText(accepted), Art.eventText(failed))
+                    compare(Art.channelState(accepted, 0, false, true, false),
+                            Art.channelState(failed, 0, false, true, false))
+                }
             }
         }
         const success = scene(T.authResult, 0, true)
@@ -195,6 +202,101 @@ TestCase {
             const classic = scene(T.relayBreached, seed, true)
             compare(classic.payoff, '')
             compare(classic.finale, name)
+        }
+    }
+
+    function test_coverIsRememberedAndEliteSightOnlyTracksLiveContacts() {
+        for (let seed = 0; seed < 60; ++seed) {
+            const cover = scene(3.75, seed)
+            compare(cover.cover, cover.assist)
+            compare(cover.cover, cover.jammer)
+            verify(cover.cover !== cover.target)
+            verify(Art.eventText(cover).includes(Art.programNames[cover.cover]))
+            const loss = scene(T.firstProxyLost, seed)
+            compare(loss.cover, -1)
+            verify(Art.channelState(loss, 0, false, false, false).note.includes("decoy"))
+            const ambush = scene(3.75, seed, false, false, 2)
+            compare(ambush.target, cover.cover)
+            compare(ambush.cover, cover.cover)
+            compare(ambush.signature, cover.signature)
+            compare(ambush.threats, [cover.cover])
+            const split = scene(3.75, seed, false, false, 3)
+            compare(split.threats.length, 2)
+            const elite = scene(3.75, seed, false, false, 4)
+            verify(elite.sight !== elite.target)
+            for (const t of [3.2, 3.75, 4.05, 4.49, 5.79, 5.8, 6.54, 6.55]) {
+                const f = scene(t, seed, false, false, 4)
+                verify(f.threats.every(i => f.workers[i].running))
+                verify(f.sight < 0 ? !f.threats.length : f.threats.includes(f.sight))
+            }
+        }
+    }
+
+    function test_rolesFollowTheCoverThroughRelease() {
+        // Seed 2 loses Ghost. Wraith covers the scanner and the returning
+        // Ghost takes the open prompt, even on the last captured frame.
+        for (const t of [5.2, 6.16, 6.45, 7.36, 8.8]) {
+            const f = scene(t, 2, true)
+            compare(f.tasks.map(task => task.target), ["TRACE SCANNER", "LOGIN PROMPT", "ICE RELAY"])
+        }
+        compare(scene(5.2, 2, true).tasks[0].label, "JAMMING")
+        compare(scene(7.36, 2, true).tasks[1].label, "OPENING")
+        compare(scene(8.8, 2, true).tasks.map(task => task.label), ["CLEAR", "UNLOCKED", "DOWN"])
+        compare(scene(5.2, 1, true).tasks[0].target, "LOGIN PROMPT")
+        for (let i = 0; i < 3; ++i) {
+            const start = T.launch[i]
+            const loading = scene(start + .1, 0)
+            compare(loading.tasks[i].label, "LOADING")
+            verify(loading.workers[i].loading && !loading.workers[i].running)
+            compare(loading.links[i].connected, 0)
+            verify(scene(start + T.bootDuration, 0).workers[i].running)
+        }
+    }
+
+    function test_burnLedgerFollowsActualAttempts() {
+        // Only generations 1, 3 and 6 were lost. Prompts and sleep advanced
+        // the others. Scrubbing back over a loss must preserve the plan.
+        const plan = Model.plan(2, 8, 3, 6, [6, 3, 1])
+        const ids = (time, result = "failure", repair = false) =>
+            Model.frame(time, result, repair, 8, plan).history.map(h => h.id)
+        const previous = ["P16","P17","P18","P07","P08","P09","P01","P02","P03"]
+        compare(ids(T.credentialReady), previous)
+        compare(ids(T.firstProxyLost), ["P24"].concat(previous.slice(0,8)))
+        compare(ids(T.secondProxyLost), ["P23","P24"].concat(previous.slice(0,7)))
+        compare(ids(T.sessionReady, "success"), ids(T.firstProxyLost))
+        const lost = ["P22","P23","P24"].concat(previous.slice(0,6))
+        compare(ids(T.lastProxyLost), lost)
+        compare(ids(T.recoveryComplete, "failure", true), lost)
+        compare(ids(T.credentialReady), previous)
+        const retry = Model.plan(2, 9, 4, 8, [8,6,3])
+        compare(Model.frame(T.credentialReady, "failure", false, 9, retry).history.map(h => h.id), lost)
+    }
+
+    function test_rareIncidentsAreSeekableAndLocal() {
+        const inspect = (seed, clock, generation = 1) =>
+            scene(T.credentialReady, seed, false, false, generation, clock)
+        const copy = inspect(22, 3)
+        const fix = inspect(22, 4.25)
+        compare(copy.incident, "counterfeit")
+        verify(copy.tasks[1].danger && !fix.tasks[1].danger)
+        compare(fix.assist, 0)
+        compare(inspect(22, 3), copy)
+        const echo = inspect(2, 3, 2)
+        compare(echo.incident, "echo")
+        verify(echo.tasks[1].target.includes("P03"))
+        verify(Art.eventText(echo).includes("FROST"))
+        verify(inspect(6, 3).incident !== "echo")
+        for (const clock of [3, 3.5, 3.75, 4.25]) {
+            const f = inspect(25, clock)
+            compare(f.incident, "courier")
+            const bots = f.links[2].bots
+            compare(Art.botState(bots, 2, 8), clock < 3.75 ? "standby" : "online")
+            const online = Array.from({length:32}, (_,i) => Art.botState(bots, 2, i) === "online")
+            compare(online.filter(Boolean).length, bots.live)
+        }
+        for (const seed of [22, 25, 2]) {
+            compare(inspect(seed, 0).incident, "")
+            compare(scene(T.traceStarted, seed, false, false, 1, 3).incident, "")
         }
     }
 

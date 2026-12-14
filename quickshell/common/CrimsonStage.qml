@@ -12,19 +12,23 @@ Item {
     readonly property real baseHeight: portrait ? 1690 : 900 + 180 * room
     scale: Math.max(0.001, Math.min(parent.width / baseWidth, parent.height / baseHeight))
     width: Math.min(baseWidth * 1.36, parent.width / scale)
-    height: Math.min(portrait ? 2160 : baseHeight * 1.18, parent.height / scale)
+    height: Math.min(portrait ? 2160 : baseHeight * 1.37, parent.height / scale)
     anchors.centerIn: parent
     anchors.alignWhenCentered: false
 
     // Keep the CRT texture at a single physical pixel, even on a scaled output.
     readonly property real unit: 1 / (scale * Screen.devicePixelRatio)
     readonly property real pitch: Math.max(4, Math.round(4 / unit)) * unit
+    readonly property real bleedX: Math.max(0, (parent.width / scale - width) / 2)
+    readonly property real bleedY: Math.max(0, (parent.height / scale - height) / 2)
+    // Keep these as batchable quads. A full-screen stroked path forces
+    // expensive software rasterization on every small scene update.
     Repeater {
-        model: Math.ceil(stage.height / stage.pitch)
+        model: Math.ceil((stage.height + 2 * stage.bleedY) / stage.pitch)
         Rectangle {
             required property int index
-            y: index * stage.pitch
-            width: stage.width; height: stage.unit
+            x: -stage.bleedX; y: index * stage.pitch - stage.bleedY
+            width: stage.width + 2 * stage.bleedX; height: stage.unit
             color: "#10000000"
             z: 50
         }

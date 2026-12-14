@@ -1,0 +1,25 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Shapes
+import "CrimsonTheme.js" as Theme
+
+// Printed foil shares a direction across the deck label and the die-cut decals.
+Shape {
+    id: foil
+    required property string path
+    required property real start
+    required property real end
+    preferredRendererType: Shape.CurveRenderer
+    ShapePath {
+        strokeColor: "transparent"
+        fillGradient: LinearGradient {
+            x1: foil.start; x2: foil.end; y1: 0; y2: 30
+            GradientStop { position: 0; color: Theme.branches[0] }
+            GradientStop { position: .27; color: "#e5ffff" }
+            GradientStop { position: .48; color: Theme.branches[1] }
+            GradientStop { position: .72; color: Theme.branches[2] }
+            GradientStop { position: 1; color: "#fff2a1" }
+        }
+        PathSvg { path: foil.path }
+    }
+}

@@ -25,6 +25,7 @@ FocusScope {
     property Component footerContent: null
     property bool menuOpen: false
     signal closeMenuRequested()
+    signal discardQueuedRequested()
     signal focusRequested()
     signal interacted()
     property bool authenticationMode: false
@@ -42,7 +43,12 @@ FocusScope {
     readonly property real sceneTime: flow.sceneTime
     readonly property bool recovering: flow.recovering
     readonly property string terminalPhase: flow.terminalPhase
-    readonly property bool animate: !reducedMotion && ownsKeyboard
+    readonly property bool cinematic: !reducedMotion && !flow.sleepPending
+    readonly property bool animate: cinematic && ownsKeyboard && !flow.paused && !flow.handoffSent
+    onOwnsKeyboardChanged: {
+        if (ownsKeyboard) Qt.callLater(restoreInput);
+        else if (artwork) artwork.stopInspection();
+    }
     function restoreInput() {
         if (ownsKeyboard && inputReady && !menuOpen && !flow.sleepPending)
             access.restoreFocus();
@@ -93,7 +99,8 @@ FocusScope {
         } else if (sceneTime === 0 || sceneTime > Timeline.credentialReady) submitOnWake = false;
     }
     // Popup restores its old focus on close; restore credential focus afterward.
-    onMenuOpenChanged: { if (!menuOpen) Qt.callLater(focusInput); }
+    onMenuOpenChanged: { if (!menuOpen) Qt.callLater(restoreInput); }
+    onAwaitingResponseChanged: if (awaitingResponse) Qt.callLater(focusInput)
     Connections {
         target: surface.flow
         function onRecovered() { access.clear(); surface.focusInput(); }
@@ -104,7 +111,10 @@ FocusScope {
         }
     }
     Component.onCompleted: {
-        forceActiveFocus();
+        if (ownsKeyboard) {
+            forceActiveFocus();
+            if (inputReady) Qt.callLater(restoreInput);
+        }
         if (demoUnlock || demoDanger) wake();
     }
     // Observe movement anywhere, including over the password field and the
@@ -123,7 +133,14 @@ FocusScope {
         if (event.key === Qt.Key_Escape) {
             artwork.reset();
             credentials.clear();
+            if (queued) discardQueuedRequested();
             closeMenuRequested();
+            event.accepted = true;
+            return;
+        }
+        if (ownsKeyboard && inputReady && !menuOpen && !awaitingResponse
+                && artwork.inspectKey(event.key)) {
+            interact();
             event.accepted = true;
             return;
         }
@@ -163,18 +180,27 @@ FocusScope {
 
     readonly property var visual: flow.visual
     readonly property Item completedArtwork: picture
-    readonly property bool farewell: animate && visual.encore && visual.finale === "farewell"
+    readonly property bool farewell: cinematic && visual.encore && visual.finale === "farewell"
     Rectangle {
         id: picture
         anchors.fill: parent
-        color: Theme.background
+        gradient: Gradient {
+            GradientStop { position: 0; color: "#101011" }
+            GradientStop { position: .42; color: "#1c1916" }
+            GradientStop { position: 1; color: Theme.background }
+        }
         CrimsonStage {
             id: stage
+            CrimsonBreachField {
+                frame: surface.visual; layout: surface.layout
+                bleedX: stage.bleedX; bleedY: stage.bleedY
+                visible: surface.sceneTime > 0
+            }
             CrimsonFrame {
                 id: chrome
-                warning: surface.visual.tracing || surface.visual.alarm
-                granted: surface.visual.held
-                showClock: surface.sceneTime>=1.08
+                scene: surface.visual
+                takeoverOpacity: encore.takeoverOpacity
+                spoofed: encore.glitch
             }
 
             CrimsonBoard {
@@ -185,8 +211,9 @@ FocusScope {
                 enabled: !surface.menuOpen && !surface.flow.sleepPending
                 frame: surface.visual
                 layout: surface.layout
-                animate: visible && surface.animate && !surface.flow.sleepPending && !surface.flow.paused
-                         && !surface.flow.handoffSent
+                animate: visible && surface.animate
+                cinematic: visible && surface.cinematic
+                pending: surface.sceneTime === Timeline.authPending && surface.flow.endpoint === Timeline.authPending
                 onDeploy: surface.inject()
                 onInspected: surface.interact()
             }
@@ -202,7 +229,7 @@ FocusScope {
                     frame: surface.visual
                     login: !!surface.footerContent
                     userLabel: surface.userLabel
-                    animate: surface.animate
+                    animate: surface.cinematic
                     onRecoverRequested: surface.inject()
                     serviceFailed: surface.flow.failed
                     accent: surface.accent
@@ -213,6 +240,13 @@ FocusScope {
                     faceWorking: surface.faceWorking
                     fingerprintWorking: surface.fingerprintWorking
                     onInteracted: surface.interact()
+                    onNavigationKey: event => {
+                        if (surface.ownsKeyboard && surface.inputReady && !surface.menuOpen
+                                && !surface.awaitingResponse && artwork.inspectKey(event.key)) {
+                            event.accepted = true;
+                            surface.interact();
+                        }
+                    }
                     inputReady: surface.inputReady; busy: surface.busy
                     methods: surface.availableMethods
                     passwordStatus: surface.passwordStatus
@@ -228,11 +262,11 @@ FocusScope {
 
                 Loader {
                     x: 257; y: 7; width: 617; height: 33; z: 5
-                    visible: surface.visual.state===2
+                    visible: surface.inputReady
                     sourceComponent: surface.footerContent
                 }
             }
-            CrimsonEncore { frame:surface.visual; animate:surface.animate }
+            CrimsonEncore { id: encore; frame:surface.visual; animate:surface.cinematic }
             CrimsonClock {
                 now: chrome.now
                 time: surface.sceneTime

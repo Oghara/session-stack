@@ -24,6 +24,7 @@ QtObject {
     // only a completed recovery changes the crew's history and ICE tactics.
     property int repairs: 0
     property int lastBurned: 0
+    property var burnedGenerations: []
     // Outputs displaying the same conversation share a single fictional route.
     property int visualSeed: Math.floor(Math.random()*60)
     property real ambientTime: 0
@@ -34,18 +35,70 @@ QtObject {
         repeat: true
         onTriggered: flow.ambientTime += .25
     }
+    // A reduced-motion quip must expire even when the decorative clock is off.
+    property Timer repairNotice: Timer {
+        interval: Timeline.repairDebrief * 1000
+        running: flow.reducedMotion && flow.lastRepairTime >= 0 && !flow.paused && flow.inputReady
+        onTriggered: flow.lastRepairTime = -1
+    }
+    // A real pause can span the dormant clock. The line appears at the next
+    // usable prompt regardless of the cause or duration of sleep.
+    property bool resumeNotice: false
+    property Timer resumeDebrief: Timer {
+        interval: Timeline.repairDebrief * 1000
+        running: flow.resumeNotice && flow.inputReady && !flow.paused
+        onTriggered: flow.resumeNotice = false
+    }
     property bool paused: false
     property bool handoffSent: false
     property bool demoAccepted: false
-    readonly property var encounter: Model.plan(visualSeed, generation, repairs, lastBurned)
+    readonly property var encounter: Model.plan(visualSeed, generation, repairs, lastBurned, burnedGenerations)
     readonly property var frame: Model.frame(sceneTime, outcome, recovering, generation, encounter)
-    readonly property var visual: Art.decorate(frame, frame.generation, frame.seed, ambientTime, lastRepairTime)
+    readonly property var visual: Art.decorate(frame, frame.generation, frame.seed, ambientTime, lastRepairTime, resumeNotice)
     readonly property bool inputReady: sceneTime === Timeline.credentialReady && !recovering && !accepted && !demoAccepted && !sleepPending
     readonly property string terminalPhase: sceneTime === 0 ? 'dormant' : sceneTime < Timeline.credentialReady ? 'waking' : 'active'
     signal quarantineRequested()
     signal recovered()
     signal completed()
     signal enteredDormancy()
+
+    // Preview descriptors contain presentation state only. Seeking cannot
+    // submit, inject, complete or start an authentication conversation.
+    function seek(spec) {
+        if (!preview || !spec || !Number.isFinite(spec.time) || spec.time < 0
+                || spec.time > Timeline.recoveryComplete
+                || !["failure","success"].includes(spec.outcome)
+                || ("recovery" in spec && typeof spec.recovery !== "boolean")
+                || (spec.recovery ? spec.outcome !== "failure" || spec.time < Timeline.sessionReady
+                                  : spec.time > Timeline.sessionReady)) return false;
+        const seed = spec.seed ?? visualSeed;
+        const count = spec.repairs ?? repairs;
+        const attempt = spec.generation ?? count+1;
+        const clock = spec.ambient ?? 0;
+        const burned = spec.burned ?? Array.from({length:Math.min(count,3)}, (_,i)=>attempt-i-1);
+        if (!Number.isInteger(seed) || seed < 0 || seed >= 60
+                || !Number.isInteger(count) || count < 0 || count >= attempt
+                || !Number.isInteger(attempt) || attempt > 10000
+                || !Number.isFinite(clock) || clock < 0 || clock > 86400
+                || !Array.isArray(burned) || burned.length > Math.min(3,count)
+                || !burned.every((v,i)=>Number.isInteger(v) && v>0 && v<(i ? burned[i-1] : attempt)))
+            return false;
+        paused = true;
+        resumeNotice = false;
+        visualSeed = seed;
+        repairs = count;
+        generation = attempt;
+        burnedGenerations = burned;
+        lastBurned = burned[0] || 0;
+        lastRepairTime = -1;
+        ambientTime = clock;
+        handoffSent = false;
+        demoAccepted = false;
+        outcome = spec.outcome;
+        recovering = !!spec.recovery;
+        sceneTime = endpoint = spec.time;
+        return true;
+    }
 
     function interact() {
         if (sceneTime === 0) wake();
@@ -82,6 +135,7 @@ QtObject {
     function resolve(success) {
         // Only PAM acceptance or an explicitly non-authenticating preview can win.
         if (sleepPending || (success && !accepted && !preview)) return false;
+        resumeNotice = false;
         outcome = success ? 'success' : 'failure';
         demoAccepted = success && preview;
         recovering = false;
@@ -107,6 +161,7 @@ QtObject {
     }
     function finish() {
         if (recovering && sceneTime >= Timeline.recoveryComplete) {
+            burnedGenerations = [generation].concat(burnedGenerations.slice(0,2));
             lastBurned = generation;
             lastRepairTime = ambientTime;
             repairs += 1;
@@ -133,7 +188,12 @@ QtObject {
     onRejectedChanged: { if (rejected && !accepted) resolve(false); }
     onFailedChanged: { if (failed && !accepted) resolve(false); }
     onSleepPendingChanged: {
-        if (!sleepPending || accepted) return;
+        if (!sleepPending) return;
+        handoffSent = false;
+        demoAccepted = false;
+        ambientTime = 0;
+        lastRepairTime = -1;
+        resumeNotice = true;
         // Aborted attempts cannot resume with dead PIDs or an old credential.
         if (sceneTime > Timeline.credentialReady) generation += 1;
         recovering = false;
@@ -141,6 +201,15 @@ QtObject {
         endpoint = sceneTime === 0 ? 0 : Timeline.credentialReady;
         sceneTime = endpoint;
     }
+    // The animation driver can stall on an unmapped output. Never synthesize
+    // a verdict or cross the pending-result hold. Only finish an existing leg.
+    property Timer presentationDeadline: Timer {
+        interval: 12000
+        running: !flow.sleepPending && !flow.paused && !flow.reducedMotion
+            && flow.sceneTime < flow.endpoint && flow.endpoint !== Timeline.authPending
+        onTriggered: flow.advance(Timeline.recoveryComplete)
+    }
+    onEndpointChanged: if (presentationDeadline && presentationDeadline.running) presentationDeadline.restart()
     property Timer idleTimer: Timer {
         interval: flow.idleTimeout
         running: flow.inputReady && !flow.busy && !flow.idleBlocked && !flow.awaitingResponse && !flow.paused

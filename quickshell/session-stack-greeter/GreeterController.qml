@@ -334,6 +334,20 @@ QtObject {
         return true;
     }
 
+    // Escape only retracts responses we still own. A reply already sent to
+    // greetd cannot be recalled by editing the draft or by resetting focus.
+    function discardQueuedResponse() {
+        if (!passwordQueued) return false;
+        queuedPassword = "";
+        if (queuedMethod === "password") queuedMethod = "";
+        clearGeneration += 1;
+        statusText = "QUEUED RESPONSE CLEARED";
+        return true;
+    }
+
+    readonly property bool canChangeAccount: conversationActive && !credentialSubmitted
+        && (phase === GreeterController.Authenticating || phase === GreeterController.AwaitingResponse)
+
     function cancel() {
         const shouldCancel = conversationActive;
         conversationActive = false;
@@ -475,8 +489,8 @@ QtObject {
             // greetd may report a second error when QuickShell automatically
             // cancels a rejected session whose PAM worker has already exited.
             // This channel is retired. Never let cleanup replace the verdict.
-            if (controller.authenticationRejected && !controller.conversationActive
-                    && !controller.backendReusable)
+            if (!controller.conversationActive && !controller.backendReusable
+                    && (controller.authenticationRejected || controller.phase === GreeterController.Idle))
                 return;
             controller.enterInfrastructureError(
                 message || "GREETD TRANSPORT ERROR", false);

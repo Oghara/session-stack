@@ -11,6 +11,7 @@ Item {
     property bool hot: false
     property bool stream: false
     property bool reverse: false
+    property bool hostile: false
     property bool dashed: false
     property real strength: 1
     property int period: 1650
@@ -58,7 +59,7 @@ Item {
         x: packet.x-width/2; y: packet.y-height/2
         rotation: packet.angle
         width: link.hot ? 18 : 10; height: link.hot ? 5 : 3
-        color: link.reverse ? Theme.danger : Theme.terminal.text
+        color: link.hostile ? Theme.danger : Theme.terminal.text
         opacity: Math.min(1,packet.progress*9,(1-packet.progress)*9)
     }
 }
