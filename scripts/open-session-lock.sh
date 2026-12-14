@@ -407,6 +407,11 @@ preflight() {
         return 1
     fi
 
+    if [[ ,$enabled_methods, != *,password,* ]]; then
+        echo "Live lock requires a password fallback when biometric devices become unavailable." >&2
+        return 1
+    fi
+
     mapfile -t required_qml_files < <(
         find -L "$lock_source_dir" -type f \
             \( -name '*.qml' -o -name '*.js' \) -printf '%P\n' | sort

@@ -67,5 +67,26 @@ sudo ./scripts/manage-greeter.sh rollback
 If no previous Hyprland configuration was saved, rollback selects the packaged
 ReGreet configuration. It takes effect on the next greetd start.
 
+Stage, activate and rollback serialize through `.manage.lock` in
+`/usr/local/lib/session-stack-greeter`. Stage builds the release and shared
+helpers before publishing them and switches `current` last. Activation stages
+first, then updates the configuration in a separate transaction. A failed
+configuration change restores the prior configuration but can leave a
+successfully staged release current. A failed restoration reports the
+directory containing its saved copies. These safeguards cover command failures
+and cannot make several filesystem changes atomic across a power loss.
+
+If the original Hyprland or PAM file was absent, the manager records that
+under `/usr/local/share/session-stack-greeter/originals/`. Repeated activation
+then preserves the recovery choice. Keep the markers with the backups.
+
+The manager keeps the original PAM policy in
+`/etc/session-stack-greeter/greetd.pam.original`. Activation and rollback
+move the previous `/etc/pam.d/greetd.pre-session-stack-greeter` backup there.
+If the two copies differ, the manager stops and preserves both. It prepares
+PAM replacements in that same private directory and removes abandoned
+temporary files on the next activation or rollback. The directory must share
+a mount with `/etc/pam.d` for atomic replacement.
+
 These scripts use Arch/Hyprland paths. They do not enroll biometrics or install
 an idle-lock policy.

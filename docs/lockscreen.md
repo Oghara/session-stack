@@ -82,7 +82,20 @@ hardware and enrollment. Preview permits unavailable hardware for layout inspect
 `SESSION_STACK_LOCK_REDUCED_MOTION=1` skips the transition animations.
 
 Copy `lock.toml` to `lock.local.toml` to save your preferences. Keep password
-enabled and set supported biometric methods to `"auto"`.
+enabled and set supported biometric methods to `"auto"`. The live lock requires a
+password fallback. A missing optional device drops out of an auto profile.
+An invalid or unusable forced profile sends the managed lock to Hyprlock.
+
+### Desktop integration
+
+The native package owns the whole `~/.config/quickshell/session-stack-lock`
+directory and `~/.local/bin/session-stack-lock`. The latter points to
+`scripts/session-stack-lock` in the same native release. This wrapper uses
+the installed config path for QuickShell IPC. The checkout launcher
+`./session-stack` continues to use the checkout for previews and testing.
+Keep the release's `common` link intact. The power menu and sleep coordinator
+use the installed alias. The desktop deployment checks these paths and leaves
+them under native ownership.
 
 ## Fingerprint under UWSM
 

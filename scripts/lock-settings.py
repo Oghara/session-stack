@@ -31,6 +31,9 @@ def resolve(profile, preview=False):
     if preview:
         capabilities = {method: settings[method] != "off" for method in ("face", "fingerprint")}
     else:
+        # A closed lid or a lost biometric device must never strand a lock.
+        if not settings["password"]:
+            raise ValueError("A live lock requires password authentication as a fallback")
         username = pwd.getpwuid(os.getuid()).pw_name
         capabilities = authentication_capabilities(username, settings)
     methods = ["password"] if settings["password"] else []

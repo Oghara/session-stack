@@ -19,7 +19,7 @@ if [[ $1 == lock ]]; then
     paths=(README.md CHANGELOG.md LICENSE THIRD_PARTY.md .gitignore lock.toml session-stack
         docs/lockscreen.md docs/development.md docs/images
         quickshell/common quickshell/session-stack-lock fallback packaging
-        scripts/auth_config.py scripts/lock-settings.py scripts/check-native.sh
+        scripts/auth_config.py scripts/lock-settings.py scripts/check-native.sh scripts/session-stack-lock
         scripts/manage-quickshell-lock-pam.sh scripts/open-session-lock.sh
         scripts/manage-fingerprint-policy.py
         scripts/session-stack-lid-monitor.py

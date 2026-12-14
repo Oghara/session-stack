@@ -8,5 +8,6 @@ for source in "$project_dir"/quickshell/{common,session-stack-lock,session-stack
     "$qt_bin/qmllint" "$source"
 done
 bash -n "$project_dir/session-stack"
+bash -n "$project_dir/scripts/session-stack-lock"
 for source in "$project_dir"/scripts/*.sh; do bash -n "$source"; done
 QT_QPA_PLATFORM=offscreen "$qt_bin/qmltestrunner" -input "$project_dir/tests/qml" -o -,txt

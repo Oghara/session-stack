@@ -2,7 +2,19 @@
 set -euo pipefail
 
 project_dir=$(cd -- "$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")" && pwd)
-export SESSION_STACK_LOCK_CONFIG_DIR="$project_dir/quickshell/session-stack-lock"
+# The desktop wrapper uses the installed config alias for QuickShell IPC.
+if [[ ${1:-} == --desktop ]]; then
+    shift
+    export SESSION_STACK_LOCK_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/session-stack-lock"
+    case "${1:-lock}" in
+        lock) set -- lock ;;
+        --preview|--auth-check|--check|--prepare-sleep|--resume) set -- "${1#--}" ;;
+        --print-backend) set -- print-backend ;;
+        *) echo "Unsupported desktop lock operation" >&2; exit 2 ;;
+    esac
+else
+    export SESSION_STACK_LOCK_CONFIG_DIR="$project_dir/quickshell/session-stack-lock"
+fi
 export SESSION_STACK_LID_MONITOR="$project_dir/scripts/session-stack-lid-monitor.py"
 export SESSION_STACK_HYPRLOCK_CONFIG="$project_dir/fallback/hyprlock.conf"
 case "${1:-help}" in
@@ -46,11 +58,17 @@ case "${1:-help}" in
     prepare-sleep)
         exec "$project_dir/scripts/open-session-lock.sh" --prepare-sleep
         ;;
+    print-backend)
+        exec "$project_dir/scripts/open-session-lock.sh" --print-backend
+        ;;
     resume)
         exec "$project_dir/scripts/open-session-lock.sh" --resume
         ;;
     *)
-        echo 'Usage: session-stack {preview|login-preview|auth-check|check|lock|prepare-sleep|resume}'
+        echo 'Usage: session-stack {preview|login-preview|auth-check|check|lock|prepare-sleep|resume|print-backend|help}'
+        echo '       session-stack --desktop [lock|--preview|--auth-check|--check|--prepare-sleep|--resume|--print-backend]'
+        echo 'The desktop wrapper uses the installed lock configuration and defaults to lock.'
+        echo 'print-backend reports the backend selected by policy and Qt compatibility.'
         echo 'Preview never authenticates. Auth-check uses PAM without locking.'
         echo 'Configure lock.local.toml, or set SESSION_STACK_AUTH_METHODS=password-face.'
         [[ ${1:-help} == help ]]
