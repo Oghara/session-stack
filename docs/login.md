@@ -48,10 +48,17 @@ sudo ./scripts/manage-greeter.sh activate --recovery-ready
 
 Then perform an attended login test with TTY access available. Authentication
 must succeed before the animation can request the chosen session. If the
-password is rejected, press Enter or click Deploy ICEbreaker. Session Stack
+password is rejected, press Enter or Space, or click Deploy ICEbreaker. Session Stack
 opens a fresh connection, restores the account and desktop selection and
 returns to an empty password prompt. The previous attempt cannot be reused.
 A service or startup failure still opens ReGreet.
+
+While a biometric scan is pending you can queue a password. Escape retracts
+an unsent password. It cannot recall a response already handed to greetd.
+**Cancel / Change account** retires the active conversation and starts a
+fresh chooser without carrying over the old selection or draft. Follow-up
+prompts show whether the response is hidden or visible. Page Up and Page Down
+scroll longer messages without moving keyboard focus.
 
 A successful fingerprint match authenticates the selected account and starts
 the selected desktop session. It does not require a password as well. A failed

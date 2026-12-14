@@ -9,7 +9,8 @@ QuickShell 0.3.2 with the Session Stack package capability. Other compositors
 and distributions have not been tested. Lockscreen setup does not need greetd.
 Initial login is a separate component in the full package.
 
-Install Hyprlock, jq, DejaVu fonts, Python GObject bindings and UPower using your
+Install Hyprlock, jq, DejaVu fonts, Python 3.11 or newer, Python GObject
+bindings and UPower using your
 distribution's packages. The launcher also uses Bash, coreutils, util-linux and
 procps-ng. Sleep preparation uses systemd's `systemd-cat` to send the background
 lock client's output to the journal. For development, Qt Declarative supplies
@@ -36,6 +37,24 @@ rule. It refuses to overwrite unexpected files. It does not edit your login,
 sudo or Hyprlock PAM policies. Three rejected passwords within 15 minutes impose
 a 10-minute lock-service delay; that tally does not disable TTY login or sudo.
 
+Hyprlock takes over if the native lock fails, so it has to check passwords the
+same way. Make a backup of `/etc/pam.d/hyprlock`, then replace its `auth` lines
+with this one:
+
+```
+auth        include     session-stack-lock-password
+```
+
+Hyprlock then shares the lock's separate failure tally, so a failed recovery
+attempt cannot lock you out of sudo or TTY login. It also means three rejected
+passwords on the lock screen delay Hyprlock for the same 10 minutes. Hyprlock
+will only check your Unix password, so any other `auth` modules in the old file
+(U2F, LDAP and so on) no longer apply to it. `./session-stack check` fails
+until this line is present, and warns if a Hyprlock update has left a
+`hyprlock.pacnew` file to merge. Restore your backup before running
+`manage-quickshell-lock-pam.sh remove`; it refuses to remove the password
+service while Hyprlock still uses it.
+
 For Face ID, install and enroll Howrs and make its enrollment readable by your
 desktop account. Fingerprint additionally needs fprintd and enrollment. These
 optional modules are never called by the password-only profile. The installer
@@ -49,7 +68,7 @@ does not enroll biometrics or change device permissions for you.
 
 `preview` uses no PAM and does not lock. Wake the screen, then use `demo` for the
 success animation or another word for rejection. F5/F6 also stage these outcomes.
-After rejection, click ICEbreaker, or Tab to it and press Enter, to recover.
+After rejection, click ICEbreaker or press Enter or Space to recover.
 Recovery returns to credential entry and replaces destroyed processes in the
 animation. It never authenticates.
 
@@ -86,16 +105,21 @@ enabled and set supported biometric methods to `"auto"`. The live lock requires 
 password fallback. A missing optional device drops out of an auto profile.
 An invalid or unusable forced profile sends the managed lock to Hyprlock.
 
-### Desktop integration
+### Installed copy (optional)
 
-The native package owns the whole `~/.config/quickshell/session-stack-lock`
-directory and `~/.local/bin/session-stack-lock`. The latter points to
-`scripts/session-stack-lock` in the same native release. This wrapper uses
-the installed config path for QuickShell IPC. The checkout launcher
-`./session-stack` continues to use the checkout for previews and testing.
-Keep the release's `common` link intact. The power menu and sleep coordinator
-use the installed alias. The desktop deployment checks these paths and leaves
-them under native ownership.
+You can run everything from this checkout. If you prefer to keep an installed
+copy separate from the one you edit, link it into place:
+
+- `~/.config/quickshell/session-stack-lock` → the copy's
+  `quickshell/session-stack-lock` directory
+- `~/.local/bin/session-stack-lock` → the copy's `scripts/session-stack-lock`
+
+`session-stack-lock` runs `session-stack --desktop` with the installed
+configuration path, so keybindings, idle and sleep hooks all reach the same lock
+instance. With no arguments it locks the session. Other operations take a
+leading dash: `--check`, `--prepare-sleep`, `--resume`, `--print-backend`,
+`--preview` and `--auth-check`. `./session-stack` in a checkout keeps using that
+checkout, which is what you want for previews and testing. Keep the copy's `common` link intact.
 
 ## Fingerprint under UWSM
 
@@ -154,8 +178,9 @@ already has an equivalent rule, you do not need another.
    confirm that the launcher starts Hyprlock and your password unlocks it.
 
 Once those pass, bind the absolute path to `session-stack lock` in your desktop
-configuration. Set `SESSION_STACK_AUTH_METHODS=password-face` in that command
-if appropriate. `prepare-sleep` waits for compositor security and biometric
+configuration. Save your biometric choices in `lock.local.toml` as `"auto"`
+rather than forcing them in that command; a forced method that is unavailable
+sends the lock to Hyprlock, while an `"auto"` one simply drops out. `prepare-sleep` waits for compositor security and biometric
 shutdown, with a logind listener ready to restore authentication on wake;
 it does not suspend the PC. This package does not install idle timers,
 sleep policy, keybindings or services automatically.
@@ -169,16 +194,21 @@ This works independently of an external helper's QuickShell IPC path. If the
 listener fails, the launcher hands the lock to Hyprlock recovery. Resuming
 authentication never unlocks the session or accepts a pre-sleep credential.
 
+Going to sleep clears any half-typed password and cancels an unlock that has
+not yet released the lock. After resume you have to
+authenticate again. The crew's return message is cosmetic and never delays input.
+
 If lock settings cannot be read, or Hyprland does not answer an option query
 within a second, `lock` and `prepare-sleep` use Hyprlock. Run
 `session-stack check` to see the reason. A lock request made while another
 launcher is running waits up to four seconds for the session to lock, then starts
 Hyprlock itself.
 
-A local wrapper around the launcher must keep this behavior: when
-`lock-settings.py` fails for `lock` or `prepare-sleep`, export an empty
-`SESSION_STACK_ENABLED_METHODS` and continue rather than exiting, and forward
-`resume` to `open-session-lock.sh --resume` as `session-stack` does.
+If you write your own wrapper around the launcher, keep two behaviours from
+`session-stack`. When `lock-settings.py` fails for `lock` or `prepare-sleep`,
+export an empty `SESSION_STACK_ENABLED_METHODS` and carry on instead of exiting,
+so the launcher falls back to Hyprlock rather than leaving the session unlocked.
+Forward `resume` to `open-session-lock.sh --resume`.
 
 Use the same absolute `session-stack` path for lock, preparation and resume hooks.
 For a coordinator such as Hypridle, use `session-stack prepare-sleep` before

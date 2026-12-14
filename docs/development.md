@@ -12,11 +12,23 @@ pointer motion and local effects stay on the individual screen.
 - `EncounterEvents.js` plans targets and cues for each attempt.
   `SwitchboardModel.js` derives the crew, ICE and core state at any scene time.
   Both outcomes share the same visible events until 5.2 seconds.
+  The first decoy's author and six-bit signature return in the ambush.
+  `target` identifies the next loss, `threats` identifies exposed branches,
+  and `sight` controls the Elite eye without changing the order of losses.
 - `CrimsonDeck.js` derives the shared route, bots and terminal state.
   `Narrative.js` supplies the crew dialogue and event log. `CrimsonTheme.js`
   supplies shared colors and fonts. These modules have no access to credentials.
+- `CrimsonFrame.qml` keeps the Militech insignia and inventory code intact
+  while Ghost amends the policy notice. `CrimsonBreachField.qml` projects
+  each worker’s claim onto the grid above the independently powered deck.
+  `CrimsonMarginalia.qml` reads the pinned circuit and encounter state for
+  comments, the broken heart and repair patch. ICEbreaker restores the
+  console backing before Wraith returns. These layers never own focus or input.
 - `PortraitLayout.js` and `CrimsonPortraitRoutes.qml` place the crew below
   the core and stack the three interactive monitors on tall displays.
+  `CrimsonInspector.qml` projects the same selection and membership into a
+  larger register, assignment list or 16 × 6 matrix. `CrimsonIntercept.qml`
+  shows the decoy and ambient incidents using only sampled scene state.
 
 `quickshell/session-stack-lock/` owns PAM workers, lid/sleep handling and
 `WlSessionLock`. The managed launcher verifies compositor security and runs
@@ -32,8 +44,10 @@ conversation. It launches the selected command only after greetd reports
 readiness. QuickShell cancels a rejected session automatically. The PAM worker
 can already be gone, so an error from that cleanup leaves the rejection visible.
 The connection is retired in either case. Deploy ICEbreaker saves the user,
-desktop ID, animation generation, visual seed and repair count in a private
-runtime file, then exits with status 42. The launcher starts a fresh QuickShell process, which consumes that
+desktop ID, animation generation, visual seed, repair count and last three
+burned generations in a private runtime file, then exits with status 42.
+Extra prompts can skip generations. Only actual losses enter the register.
+An explicit account change saves just `{"chooseAccount":true}`. The launcher starts a fresh QuickShell process, which consumes that
 file and resolves the desktop ID against its own inventory. The user must
 authenticate again. Other failures fall back to ReGreet.
 The checked-in account and session inventory contains demo values only.
@@ -50,6 +64,8 @@ one-shot submit intent on the input surface. Editing, selecting another account,
 changing keyboard ownership, sleep and prompt changes cancel the intent. Pointer movement on any output resets the
 18-second idle timer without changing keyboard ownership or waking a dormant
 screen. Workers, queued responses, open login menus and extra prompts block dormancy.
+F2–F4 start keyboard inspection while the credential prompt is ready. Arrows
+then select items. Additional prompts take precedence over these shortcuts.
 
 `DisplayState.qml` prefers an external display and falls back when an output
 vanishes. Login assigns layer-shell keyboard ownership explicitly. Lock focus
@@ -67,6 +83,14 @@ The farewell curtain sits outside the captured item. Its final vertical line
 continues into the shutter seam while the captured artwork becomes visible.
 Reduced motion skips the capture and opening. The greeter launches its
 selected session directly.
+
+After four seconds without initial compositor confirmation the native client
+requests managed recovery. A displayless but confirmed lock is still valid.
+Lost security cancels the authorization. Each presentation leg has a 12-second
+deadline, excluding the pending verdict hold. A separate lock watchdog can
+consume an authorized grant if animation or capture stalls. Neither timer can
+create a grant. Sleep invalidates it and clears the shared input even after
+the last surface has disappeared.
 
 ## Checks
 
@@ -104,6 +128,30 @@ quickshell ipc --path "$PWD/quickshell/session-stack-lock" \
 ```
 
 Arguments are time, outcome and recovery. `capturePreview PATH` saves the item.
+For reproducible frames, `previewReplay` accepts a JSON descriptor. For example,
+the following samples a counterfeit Ghost during credential entry.
+
+```sh
+quickshell ipc --path "$PWD/quickshell/session-stack-lock" \
+  call lockPrototype previewReplay '{"time":2.8,"outcome":"failure","seed":22,"repairs":0,"ambient":2.75}'
+```
+
+Use a seed from 0 to 59. `ambient` is the elapsed idle time in seconds.
+`generation` defaults to `repairs + 1`. The optional `burned` array lists up to
+three earlier lost generations, newest first. For a recovery sample include
+`"recovery":true`, outcome `failure` and time from 8.8 through 13.2. Seeking
+pauses the scene. The desktop clock, pointer and window focus stay local.
+
+| Scene | Time | Seed | Repairs | Other settings |
+| --- | ---: | ---: | ---: | --- |
+| Missing courier B73 | 2.8 | 25 | 0 | ambient 3 |
+| Burned proxy echo | 2.8 | 2 | 1 | ambient 3 |
+| Cover and ambush | 3.64 | 0 | 0 then 1 | compare the two signatures |
+| Rotating sight | 4.49 | 0 | 3 | Elite ICE |
+| Crew rescue | 8.27 | 0 | 1 | success |
+| Split eye | 8.27 | 0 | 2 | success |
+| CRT farewell | 8.65 | 19 | 0 | success |
+
 Login preview exposes `sessionStackGreeter menu user` and `capturePreview PATH`.
 Capture is refused during real authentication. Use the same QuickShell `--path`
 for launch and IPC; a different path alias identifies a different instance.
@@ -131,5 +179,7 @@ From a clean, committed Git checkout of the full package:
 ```
 
 Exports contain current committed files without Git history, local settings or
-installed state. Lock exports omit login code and its tests. Keep host inventories
+installed state. Lock exports omit the login code and its tests. They keep the
+four lock and shared QML test files; the Python and shell suites stay in the
+full package. Keep host inventories
 and biometric enrollment outside the checkout. Nothing is uploaded automatically.
