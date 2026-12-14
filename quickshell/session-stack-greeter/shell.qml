@@ -3,7 +3,6 @@ import "common" as Common
 import "common/Timeline.js" as Timeline
 import Quickshell
 import Quickshell.Io
-import Quickshell.Wayland
 import Quickshell.Services.Greetd
 
 ShellRoot {

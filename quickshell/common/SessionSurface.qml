@@ -43,6 +43,10 @@ FocusScope {
     readonly property bool recovering: flow.recovering
     readonly property string terminalPhase: flow.terminalPhase
     readonly property bool animate: !reducedMotion && ownsKeyboard
+    function restoreInput() {
+        if (ownsKeyboard && inputReady && !menuOpen && !flow.sleepPending)
+            access.restoreFocus();
+    }
     readonly property bool inputReady: flow.inputReady
     readonly property var frame: flow.frame
     readonly property color accent: Theme.ink
@@ -94,7 +98,10 @@ FocusScope {
         target: surface.flow
         function onRecovered() { access.clear(); surface.focusInput(); }
         function onEnteredDormancy() { access.clear(); }
-        function onSleepPendingChanged() { if (surface.flow.sleepPending) access.clear(); }
+        function onSleepPendingChanged() {
+            if (surface.flow.sleepPending) access.clear();
+            else Qt.callLater(surface.restoreInput);
+        }
     }
     Component.onCompleted: {
         forceActiveFocus();

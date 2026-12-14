@@ -584,19 +584,25 @@ rollback() {
     txn_begin
     if [[ -f $greetd_config_backup ]]; then
         txn_install "$greetd_config_backup" "$greetd_config_target"
-        echo "Restored the pre-Session-Stack greetd configuration."
     fi
     # Compositor config before PAM, the reverse of activation.
     txn_install "$lua_source" "$greetd_target"
-    if [[ $lua_source == "$greetd_backup" ]]; then
-        echo "Restored the pre-Session-Stack greetd configuration."
-    else
-        echo "Selected the packaged ReGreet recovery configuration."
-    fi
     txn_install "$pam_source" "$pam_target"
     txn_commit
     trap - EXIT
-    echo "Restored the pre-Session-Stack greetd PAM policy."
+    if [[ -f $greetd_config_backup ]]; then
+        echo "Restored the pre-Session-Stack greetd configuration."
+    fi
+    if [[ $lua_source == "$greetd_backup" ]]; then
+        echo "Restored the original Hyprland greeter configuration."
+    else
+        echo "Selected the packaged ReGreet recovery configuration."
+    fi
+    if [[ $pam_source == "$pam_backup" ]]; then
+        echo "Restored the pre-Session-Stack greetd PAM policy."
+    else
+        echo "Selected the packaged recovery PAM policy."
+    fi
     echo "greetd was not restarted; the change applies at its next start."
 }
 

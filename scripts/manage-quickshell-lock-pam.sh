@@ -75,7 +75,7 @@ hyprlock_depends_on_password_service() {
     local hyprlock_file=${1:-/etc/pam.d/hyprlock}
 
     [[ -e $hyprlock_file ]] || return 1
-    grep -Eq '^[[:space:]]*auth[[:space:]]+include[[:space:]]+session-stack-lock-password' \
+    grep -Eq '^[[:space:]]*auth[[:space:]]+(include|substack)[[:space:]]+session-stack-lock-password([[:space:]]|$)' \
         "$hyprlock_file"
 }
 

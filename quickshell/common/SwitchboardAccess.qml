@@ -39,7 +39,12 @@ Item {
     signal fingerprintRequested()
     function focusPassword() {
         if (methods.includes(0)) credentials.method = 0;
-        password.forceActiveFocus();
+        restoreFocus();
+    }
+    function restoreFocus() {
+        if (awaitingResponse && methods.includes(0)) credentials.method = 0;
+        if (method === 0 && methods.includes(0)) password.forceActiveFocus();
+        else methodList.itemAt(methods.indexOf(method))?.forceActiveFocus();
     }
     function clear() { credentials.clear(); }
 
@@ -174,6 +179,7 @@ Item {
     Row {
         x: 28; y: 108; height: 38; spacing: 13; visible: access.ready
         Repeater {
+            id: methodList
             model: access.methods
             Rectangle {
                 id: methodButton
@@ -189,6 +195,7 @@ Item {
                     else access.fingerprintRequested();
                 }
                 Keys.onReturnPressed: activate()
+                Keys.onEnterPressed: activate()
                 Keys.onSpacePressed: activate()
 
                 color: "transparent"; border.color: activeFocus ? access.tone : "transparent"

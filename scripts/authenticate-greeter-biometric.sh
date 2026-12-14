@@ -5,8 +5,8 @@ set -euo pipefail
 authentication_method=${1:-}
 target_user=${2:-}
 
-if (( EUID != 0 )) || [[ -z $target_user ]] \
-        || ! getent passwd "$target_user" >/dev/null; then
+if (( EUID != 0 )) || [[ -z $target_user || $target_user == -* ]] \
+        || ! getent passwd -- "$target_user" >/dev/null; then
     exit 1
 fi
 

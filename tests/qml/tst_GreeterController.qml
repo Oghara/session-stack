@@ -153,6 +153,22 @@ TestCase {
         verify(!controller.passwordQueued);
     }
 
+    function test_duplicateSubmitCannotReplaceOrPreanswerCredentials() {
+        controller.biometricSelectionEnabled = true;
+        verify(controller.begin("alpha", ["one"]));
+        verify(controller.submit("first"));
+        verify(!controller.submit("replacement"));
+        backend.prompt("Method");
+        backend.prompt("Password:", false);
+        compare(backend.response, "first");
+        verify(!controller.submit("unsolicited"));
+        backend.prompt("Verification code:", false);
+        verify(controller.responseRequired);
+        compare(backend.respondCount, 2);
+        verify(controller.submit("answer"));
+        compare(backend.response, "answer");
+    }
+
     function test_queuedPasswordFollowsQueuedFaceMiss() {
         controller.biometricSelectionEnabled = true;
         verify(controller.begin("alpha", ["one"]));

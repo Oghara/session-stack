@@ -262,7 +262,7 @@ QtObject {
     }
 
     function submit(response) {
-        if (!passwordAuthenticationEnabled)
+        if (!passwordAuthenticationEnabled || busy || passwordQueued)
             return false;
         const password = String(response);
         if (password === "")

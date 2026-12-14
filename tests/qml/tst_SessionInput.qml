@@ -69,6 +69,44 @@ TestCase {
         return findChild(ui.screen, "sessionArtwork");
     }
 
+    function test_biometricOnlyKeyboard_data() {
+        return [{tag: "fingerprint", method: 2}, {tag: "face", method: 1}];
+    }
+    function test_biometricOnlyKeyboard(data) {
+        ui.screen.availableMethods = [data.method];
+        let scans = [];
+        ui.screen.biometricRetryRequested.connect(() => scans.push(2));
+        ui.screen.faceAuthenticationRequested.connect(() => scans.push(1));
+        readyBoard();
+        compare(ui.credentials.method, data.method);
+        keyClick(Qt.Key_Return);
+        keyClick(Qt.Key_Space);
+        compare(scans, [data.method, data.method]);
+        compare(ui.credentials.text, "");
+    }
+
+    function test_keyboardTransfersDuringSleep() {
+        readyBoard();
+        keyClick(Qt.Key_A);
+        compare(ui.credentials.text, "a");
+        ui.flow.sleepPending = true;
+        ui.screen.ownsKeyboard = false;
+        const second = createTemporaryObject(fixture, this);
+        second.screen.ownsKeyboard = false;
+        second.screen.flow = ui.flow;
+        second.screen.credentials = ui.credentials;
+        second.screen.ownsKeyboard = true;
+        second.screen.forceActiveFocus(Qt.ActiveWindowFocusReason);
+        wait(30);
+        compare(ui.credentials.text, "");
+        ui.flow.sleepPending = false;
+        wait(30);
+        keyClick(Qt.Key_B);
+        compare(ui.credentials.text, "b");
+        second.screen.credentials = second.credentials;
+        second.screen.flow = second.flow;
+    }
+
     function test_followCircuitWithoutTakingFocus() {
         const board = readyBoard();
         const core = findChild(board, "sessionCore");

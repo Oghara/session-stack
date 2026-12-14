@@ -68,6 +68,41 @@ run_isolated_with_source_config() {
         "$@"
 }
 
+# Run as namespace root so the helper's account checks actually execute.
+# An invalid selector prevents a real scan even if the lookup succeeds.
+mkdir -p "$test_root/local-lib/account-bin"
+cat >"$test_root/local-lib/account-bin/getent" <<'SH'
+#!/bin/bash
+printf '%s\n' "$@" >/usr/local/lib/lookup-args
+SH
+chmod +x "$test_root/local-lib/account-bin/getent"
+lookup_account() {
+    run_isolated env PATH=/usr/local/lib/account-bin:/usr/bin \
+        ./scripts/authenticate-greeter-biometric.sh invalid-selector "$1"
+}
+if lookup_account '-operator'; then exit 1; fi
+[[ ! -e $test_root/local-lib/lookup-args ]]
+if lookup_account operator; then exit 1; fi
+printf '%s\n' passwd -- operator | cmp - "$test_root/local-lib/lookup-args"
+
+# Removing the lock services must preserve either kind of PAM dependency.
+password_service=session-stack-lock-password
+pam_dir="$test_root/etc/pam.d"
+cp -- "$project_root/system/pam.d/$password_service" "$pam_dir/$password_service"
+for control in include substack; do
+    printf '  auth\t%s  %s  # recovery\n' "$control" "$password_service" >"$pam_dir/hyprlock"
+    if run_isolated ./scripts/manage-quickshell-lock-pam.sh remove >"$test_root/remove.log" 2>&1; then
+        echo "Removed a service still used by Hyprlock via $control." >&2
+        exit 1
+    fi
+    grep -Fq 'Refusing to remove:' "$test_root/remove.log"
+    cmp --silent "$project_root/system/pam.d/$password_service" "$pam_dir/$password_service"
+done
+printf '# auth include %s\nauth substack %s-other\n' "$password_service" "$password_service" >"$pam_dir/hyprlock"
+run_isolated ./scripts/manage-quickshell-lock-pam.sh remove >/dev/null
+[[ ! -e $pam_dir/$password_service ]]
+rm -- "$pam_dir/hyprlock"
+
 run_isolated ./scripts/manage-greeter.sh stage >/dev/null
 run_isolated ./scripts/manage-greeter.sh status >/dev/null
 
@@ -335,7 +370,11 @@ grep -Fq 'At least one authentication method must be enabled' "$test_root/invali
 [[ $(readlink "$current_link") == "$password_only_release" ]]
 test_project_override=""
 
-run_isolated ./scripts/manage-greeter.sh rollback >/dev/null
+cp -- "$test_root/etc/greetd/config.toml" "$test_root/etc/greetd/config.toml.pre-session-stack-greeter"
+run_isolated ./scripts/manage-greeter.sh rollback >"$test_root/rollback.log"
+[[ $(grep -Fxc 'Restored the pre-Session-Stack greetd configuration.' "$test_root/rollback.log") == 1 ]]
+grep -Fxq 'Restored the original Hyprland greeter configuration.' "$test_root/rollback.log"
+rm -- "$test_root/etc/greetd/config.toml.pre-session-stack-greeter"
 cmp --silent "$project_root/system/greetd/hyprland-regreet.lua" \
     "$test_root/etc/greetd/hyprland.lua"
 cmp --silent "$project_root/system/pam.d/greetd-recovery" \
