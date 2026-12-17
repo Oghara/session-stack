@@ -140,7 +140,7 @@ ShellRoot {
         failed: auth.infrastructureError
         busy: root.passwordBusy
         awaitingResponse: auth.awaitingResponse
-        idleBlocked: auth.workersActive
+        idleBlocked: auth.idleBlocked
         preview: root.requestedMode === "preview"
         sleepPending: auth.systemSleepPending
         reducedMotion: ["1","true","yes"].includes(

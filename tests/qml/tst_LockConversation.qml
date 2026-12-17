@@ -288,6 +288,20 @@ TestCase {
         verify(auth.responseSecret);
         verify(!auth.accepted);
     }
+    function test_passiveFingerprintScanDoesNotHoldTheTerminalAwake() {
+        auth.biometricsEnabled = true;
+        auth.faceEnabled = true;
+        auth.fingerprintEnabled = true;
+        auth.handleLidState("open");
+        verify(auth.fingerprintChannel.active);
+        verify(auth.workersActive);
+        verify(!auth.idleBlocked);
+        verify(auth.requestFaceAuthentication());
+        verify(auth.idleBlocked);
+        auth.faceChannel.active = false;
+        auth.submit("fixture");
+        verify(auth.idleBlocked);
+    }
     function test_resumeRestoresAuthenticationWithoutAcceptingStaleResults() {
         requestSecondPrompt();
         auth.handleSleepEvent("sleep");

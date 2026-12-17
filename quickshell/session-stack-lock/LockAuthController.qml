@@ -71,6 +71,9 @@ Item {
 
     readonly property bool workersActive: passwordChannel.active
         || faceChannel.active || fingerprintChannel.active
+    // The fingerprint scan runs whenever the terminal is awake and restarts
+    // with it, so only attempts the user started may hold the terminal awake.
+    readonly property bool idleBlocked: passwordChannel.active || faceChannel.active
     // An accepted conversation is revocable until the compositor is released.
     readonly property bool releaseAuthorized: realLock && accepted && sessionSecure
         && !systemSleepPending && !shuttingDown
