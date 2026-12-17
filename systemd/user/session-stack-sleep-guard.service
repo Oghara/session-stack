@@ -1,0 +1,17 @@
+[Unit]
+Description=Secure the Session Stack lock before system sleep
+Documentation=man:systemd-inhibit(1)
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/session-stack-lock --sleep-guard
+Restart=on-failure
+RestartSec=1
+# Restarting the guard must leave the compositor's lock client running.
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target

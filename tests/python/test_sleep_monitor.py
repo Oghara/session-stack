@@ -32,11 +32,17 @@ class SleepMonitorTests(unittest.TestCase):
         self.addCleanup(self.connection.close_sync, None)
         info = Gio.DBusNodeInfo.new_for_xml('''
             <node><interface name="org.freedesktop.login1.Manager">
+              <method name="Inhibit">
+                <arg type="s" direction="in"/><arg type="s" direction="in"/>
+                <arg type="s" direction="in"/><arg type="s" direction="in"/>
+                <arg type="h" direction="out"/>
+              </method>
               <signal name="PrepareForSleep"><arg type="b"/></signal>
               <property name="PreparingForSleep" type="b" access="read"/>
             </interface></node>''')
+        self.inhibitors = Queue()
         self.registration = self.connection.register_object(
-            PATH, info.interfaces[0], None,
+            PATH, info.interfaces[0], self.inhibit,
             lambda *_args: GLib.Variant('b', False), None)
         self.addCleanup(self.connection.unregister_object, self.registration)
         self.bus_call('RequestName', GLib.Variant('(su)', (NAME, 0)))
@@ -78,6 +84,51 @@ class SleepMonitorTests(unittest.TestCase):
         line = process.stdout.readline().strip()
         self.assertTrue(line, 'Process exited before reporting readiness/transition')
         return line
+
+    def inhibit(self, _bus, _sender, _path, _interface, _method, args, invocation):
+        # The read end reaches EOF only when the guard releases its inhibitor.
+        reader, writer = os.pipe()
+        fds = Gio.UnixFDList.new()
+        index = fds.append(writer)
+        os.close(writer)
+        self.inhibitors.put((reader, args.unpack()))
+        invocation.return_value_with_unix_fd_list(GLib.Variant('(h)', (index,)), fds)
+
+    def test_guard_releases_and_renews_delay_even_after_a_failed_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            guard = root / 'session-stack-sleep-guard.py'
+            shutil.copy2(MONITOR.with_name(guard.name), guard)
+            for name in ('open-session-lock.sh', 'session-sleep.sh'):
+                script = root / name
+                script.write_text('#!/bin/bash\necho "$1"\n[[ $1 == resume-session ]]\n')
+                script.chmod(0o755)
+            marker = root / 'resume.success'
+            marker.touch()
+            child = subprocess.Popen([guard, marker], text=True,
+                                     env={'DBUS_SYSTEM_BUS_ADDRESS': self.address, 'PATH': '/usr/bin'},
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+            self.addCleanup(self.stop_process, child)
+            self.assertEqual(self.read_line(child), 'Sleep guard ready')
+            reader, args = self.inhibitors.get(timeout=3)
+            self.addCleanup(os.close, reader)
+            self.assertEqual((args[0], args[-1]), ('sleep', 'delay'))
+            with selectors.DefaultSelector() as selector:
+                selector.register(reader, selectors.EVENT_READ)
+                self.assertFalse(selector.select(0.05))
+                self.connection.emit_signal(None, PATH, INTERFACE, 'PrepareForSleep',
+                                            GLib.Variant('(b)', (True,)))
+                self.assertEqual(self.read_line(child), '--prepare-sleep')
+                self.assertTrue(selector.select(3))
+                self.assertFalse(marker.exists())
+            self.connection.emit_signal(None, PATH, INTERFACE, 'PrepareForSleep',
+                                        GLib.Variant('(b)', (False,)))
+            renewed, _ = self.inhibitors.get(timeout=3)
+            self.addCleanup(os.close, renewed)
+            self.assertEqual(self.read_line(child), 'resume-session')
+            self.bus_call('ReleaseName', GLib.Variant('(s)', (NAME,)))
+            self.assertEqual(child.wait(timeout=3), 1)
+            self.assertIn('Lock preparation failed', child.stderr.read())
 
     def test_reports_sleep_and_resume_without_an_initial_false_resume(self):
         # The cached initial property is false; it must not cancel a launcher pause.

@@ -112,8 +112,10 @@ Keep tests focused on credentials, lifecycle and deployment failures. The full
 check also covers host-inventory privacy, configuration, native greetd socket
 exchanges, helper failures and isolated Bubblewrap deployment/rollback. These
 checks cannot establish real PAM, compositor or boot-login behavior.
-Sleep-monitor tests use a private D-Bus daemon and a fake logind service; they
-never signal the system bus or suspend the machine.
+The sleep tests use a private D-Bus daemon and a fake logind service to check
+inhibitor release and renewal. The coordinator tests replace `systemctl` and
+`hyprctl` on a restricted PATH. Display tests simulate a compositor that stops
+answering during a reload.
 
 Each test layer has a specific job:
 

@@ -1,0 +1,14 @@
+[Unit]
+Description=Restore the internal panel when the lid opens
+PartOf=graphical-session.target
+ConditionEnvironment=WAYLAND_DISPLAY
+ConditionEnvironment=HYPRLAND_INSTANCE_SIGNATURE
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/session-stack-lock --display-guard
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

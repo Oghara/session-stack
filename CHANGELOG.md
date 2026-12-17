@@ -47,6 +47,10 @@
 
 ### Reliability and security
 
+- Added [suspend and hibernate commands](docs/sleep.md) that check the lock
+  before requesting sleep. Optional user services handle sleep requests from
+  other programs and restore laptop displays when the lid opens.
+
 - The root biometric helper for the greeter rejects account names that look
   like command-line options.
 - `manage-quickshell-lock-pam.sh remove` refuses to remove the password service

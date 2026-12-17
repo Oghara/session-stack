@@ -131,8 +131,10 @@ copy separate from the one you edit, link it into place:
 `session-stack-lock` runs `session-stack --desktop` with the installed
 configuration path, so keybindings, idle and sleep hooks all reach the same lock
 instance. With no arguments it locks the session. Other operations take a
-double dash: `--check`, `--prepare-sleep`, `--confirm-sleep`, `--resume`, `--print-backend`,
-`--preview` and `--auth-check`. `./session-stack` in a checkout keeps using that
+double dash, as in `--check`, `--prepare-sleep`, `--confirm-sleep`, `--resume`,
+`--print-backend`, `--preview` and `--auth-check`. The [sleep guide](sleep.md)
+covers `--suspend`, `--hibernate`, `--resume-session`, `--sleep-guard` and
+`--display-guard`. `./session-stack` in a checkout keeps using that
 checkout, which is what you want for previews and testing. Keep the copy's `common` link intact.
 
 ## Fingerprint under UWSM
@@ -239,14 +241,7 @@ wrapper exposes it as `session-stack-lock --confirm-sleep`. Install a launcher
 that supports this command before updating a coordinator that requires it.
 If confirmation fails, cancel sleep and run `session-stack resume`.
 
-For an attended suspend check from this checkout:
-
-```sh
-if ./session-stack prepare-sleep; then
-    ./session-stack confirm-sleep && systemctl suspend || ./session-stack resume
-fi
-```
-
+For an attended test, follow the [suspend and hibernate guide](sleep.md).
 After wake, verify that password entry and each enabled biometric method work.
 If another installed release already manages sleep, test through its matching
 launcher and hooks, or update the integration to this release first. A checkout
