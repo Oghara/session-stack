@@ -29,8 +29,6 @@ Item {
     property bool securityConfirmed: false
     property bool quarantined: false
     property bool shuttingDown: false
-    property bool biometricRetryPending: false
-    property int biometricRetryChecks: 0
     property var activeSurfaceTokens: []
 
     property int result: LockAuthController.NoResult
@@ -40,34 +38,18 @@ Item {
     property bool responseSecret: true
     property bool accepted: false
     property string authenticationMethod: ""
-    property bool biometricWorkersStarted: false
-    property bool faceRequested: false
     property bool lidStateKnown: false
     property bool lidClosed: true
-    property bool biometricPauseFromLid: false
-    property bool facePaused: false
-    property bool fingerprintPaused: false
-    property bool faceWorking: false
-    property bool fingerprintWorking: false
-    property int faceFailures: 0
-    property int fingerprintFailures: 0
-    property string faceFailureReason: ""
-    property string fingerprintFailureReason: ""
     property int clearGeneration: 0
     // Epochs reject late PAM callbacks from aborted attempts.
     property int passwordGeneration: 0
-    property int biometricGeneration: 0
     property int passwordAttempt: -1
-    property int faceAttempt: -1
-    property int fingerprintAttempt: -1
     property string pendingSecret: ""
     property string passwordStatus: passwordEnabled ? "Password ready" : "Password inactive"
-    property string faceStatus: biometricsEnabled ? (lifecycleManaged
-        ? "Waiting for terminal activation" : "Waiting for secure start")
-        : "Face inactive"
-    property string fingerprintStatus: biometricsEnabled ? (lifecycleManaged
-        ? "Waiting for terminal activation" : "Waiting for secure start")
-        : "Fingerprint inactive"
+    readonly property string faceStatus: face.status
+    readonly property string fingerprintStatus: fingerprint.status
+    readonly property bool faceWorking: face.working
+    readonly property bool fingerprintWorking: fingerprint.working
 
     readonly property bool workersActive: passwordChannel.active
         || faceChannel.active || fingerprintChannel.active
@@ -83,7 +65,6 @@ Item {
     readonly property bool rejected: result === LockAuthController.Rejected
     readonly property bool infrastructureError:
         result === LockAuthController.InfrastructureError
-    readonly property int maxBiometricFailures: 3
     readonly property string quarantineNotice:
         "Black ICE quarantine. Jack in the ICEbreaker to try again."
 
@@ -94,10 +75,38 @@ Item {
     width: 0
     height: 0
 
-    function biometricWorkersShouldRun() {
-        return biometricsEnabled && !accepted && !shuttingDown && surfaceActive
-            && !systemSleepPending && lidStateKnown && !lidClosed
-            && (requestedMode === "auth-check" || (realLock && sessionSecure));
+    readonly property string biometricBlock: {
+        if (systemSleepPending) return "Biometrics paused for system sleep";
+        if (accepted || shuttingDown || !biometricsEnabled) return "Biometrics inactive";
+        if (quarantined) return quarantineNotice;
+        if (!surfaceActive) return "Waiting for terminal activation";
+        if (requestedMode !== "auth-check" && !(realLock && sessionSecure))
+            return "Waiting for secure start";
+        if (!lidStateKnown) return "Waiting for lid state";
+        if (lidClosed) return "Biometrics disabled while lid is closed";
+        return "";
+    }
+
+    BiometricWorker {
+        id: face
+        channel: controller.faceChannel
+        label: "Face"
+        startingMessage: "Starting camera…"
+        enabled: controller.faceEnabled
+        blockedReason: controller.biometricBlock
+        retryInterval: 5000
+        onMatched: controller.commitAuthentication(label)
+    }
+    BiometricWorker {
+        id: fingerprint
+        channel: controller.fingerprintChannel
+        label: "Fingerprint"
+        startingMessage: "Starting reader…"
+        enabled: controller.fingerprintEnabled
+        blockedReason: controller.biometricBlock
+        automatic: true
+        retryInterval: 3000
+        onMatched: controller.commitAuthentication(label)
     }
 
     function clearPendingPassword() {
@@ -120,21 +129,6 @@ Item {
         passwordStatus = message;
         if (firstReport)
             clearGeneration += 1;
-    }
-
-    function invalidateBiometricAttempts() {
-        biometricGeneration += 1;
-        faceFailureReason = "";
-        fingerprintFailureReason = "";
-    }
-
-    function resetBiometricFailureState() {
-        faceFailures = 0;
-        fingerprintFailures = 0;
-        facePaused = false;
-        fingerprintPaused = false;
-        faceFailureReason = "";
-        fingerprintFailureReason = "";
     }
 
     function setSurfaceActive(surfaceToken, active) {
@@ -164,27 +158,13 @@ Item {
             return;
 
         surfaceActive = active;
-        faceWorking = false;
-        fingerprintWorking = false;
         if (!active) {
             stopBiometricWorkers();
-            resetBiometricFailureState();
-            faceRequested = false;
+            face.failures = 0;
+            fingerprint.failures = 0;
             lidStateKnown = false;
             lidClosed = true;
-            biometricPauseFromLid = false;
-            if (!accepted) {
-                faceStatus = "Waiting for terminal activation";
-                fingerprintStatus = "Waiting for terminal activation";
-            }
-            return;
         }
-
-        if (accepted || quarantined)
-            return;
-
-        faceStatus = "Waiting for lid state";
-        fingerprintStatus = "Waiting for lid state";
     }
 
     function handleSessionSecurityChanged(secure) {
@@ -203,38 +183,17 @@ Item {
         if (systemSleepPending || accepted)
             return;
 
-        if (biometricWorkersStarted)
-            retryBiometricWorkers();
-        else
-            beginBiometricWorkers();
+        fingerprint.start();
     }
 
     function handleLidState(state) {
-        if (systemSleepPending || accepted || shuttingDown)
+        if (systemSleepPending || accepted || shuttingDown || !surfaceActive)
             return;
-        if (state !== "open" && state !== "closed") {
-            lidStateKnown = false;
-            lidClosed = true;
-            biometricPauseFromLid = true;
-            pauseBiometricWorkers("Biometrics disabled because lid state is unavailable");
-            return;
-        }
-
-        const wasKnown = lidStateKnown;
-        const wasClosed = lidClosed;
-        lidStateKnown = true;
-        lidClosed = state === "closed";
-
-        if (lidClosed) {
-            biometricPauseFromLid = true;
-            pauseBiometricWorkers("Biometrics disabled while lid is closed");
-            return;
-        }
-
-        if (!wasKnown || wasClosed || biometricPauseFromLid) {
-            biometricPauseFromLid = false;
-            retryBiometricWorkers(true);
-        }
+        const wasOpen = lidStateKnown && !lidClosed;
+        lidStateKnown = state === "open" || state === "closed";
+        lidClosed = state !== "open";
+        if (lidClosed) stopBiometricWorkers();
+        else if (!wasOpen) fingerprint.start();
     }
 
     function submit(secret) {
@@ -288,165 +247,12 @@ Item {
         }
     }
 
-    function beginBiometricWorkers() {
-        if (!biometricWorkersShouldRun() || biometricWorkersStarted)
-            return;
+    function requestFaceAuthentication() { return face.request(); }
+    function requestFingerprintAuthentication() { return fingerprint.request(); }
 
-        biometricWorkersStarted = true;
-        startFaceWorker();
-        startFingerprintWorker();
-    }
-
-    function biometricChannel(kind) {
-        return kind === "face" ? faceChannel : fingerprintChannel;
-    }
-
-    function biometricRetryTimer(kind) {
-        return kind === "face" ? faceRetryTimer : fingerprintRetryTimer;
-    }
-
-    function biometricLabel(kind) {
-        return kind === "face" ? "Face" : "Fingerprint";
-    }
-
-    function startBiometricWorker(kind, startingStatus) {
-        if (!biometricWorkersShouldRun() || controller[kind + "Paused"])
-            return;
-        // Wait for an aborted PAM context to unwind before replacing it.
-        if (biometricChannel(kind).active) {
-            biometricRetryTimer(kind).restart();
-            return;
-        }
-
-        controller[kind + "Status"] = startingStatus;
-        controller[kind + "Working"] = true;
-        controller[kind + "Attempt"] = biometricGeneration;
-        if (!biometricChannel(kind).start()) {
-            controller[kind + "Attempt"] = -1;
-            handleBiometricFailure(kind, biometricLabel(kind) + " PAM could not start");
-        }
-    }
-
-    function startFaceWorker() {
-        if (!faceEnabled) {
-            faceWorking = false;
-            faceStatus = "Face disabled";
-        } else if (!faceRequested) {
-            faceWorking = false;
-            faceStatus = "Face ID ready. Select to scan.";
-        } else {
-            startBiometricWorker("face", "Starting camera…");
-        }
-    }
-
-    function startFingerprintWorker() {
-        if (!fingerprintEnabled) {
-            fingerprintWorking = false;
-            fingerprintStatus = "Fingerprint disabled";
-        } else {
-            startBiometricWorker("fingerprint", "Starting reader…");
-        }
-    }
-
-    function requestFaceAuthentication() {
-        if (!faceEnabled || accepted || shuttingDown || systemSleepPending
-                || quarantined || !biometricWorkersShouldRun() || faceChannel.active)
-            return false;
-
-        faceRequested = true;
-        faceFailures = 0;
-        facePaused = false;
-        faceFailureReason = "";
-        faceStatus = "Face ID requested";
-        startFaceWorker();
-        return true;
-    }
-
-    function handleBiometricFailure(kind, message) {
-        if (controller[kind + "Paused"] || !biometricWorkersShouldRun())
-            return;
-
-        controller[kind + "Failures"] += 1;
-        if (controller[kind + "Failures"] >= maxBiometricFailures) {
-            controller[kind + "Paused"] = true;
-            controller[kind + "Working"] = false;
-            controller[kind + "Status"] = message + "; paused";
-            biometricRetryTimer(kind).stop();
-        } else {
-            controller[kind + "Working"] = true;
-            controller[kind + "Status"] = message + "; retrying…";
-            biometricRetryTimer(kind).restart();
-        }
-    }
-
-    function handleBiometricPrompt(kind, text, responseRequired) {
-        const channel = biometricChannel(kind);
-        if (controller[kind + "Attempt"] !== biometricGeneration) {
-            channel.abort();
-            return;
-        }
-
-        if (responseRequired) {
-            const failure = "Unexpected " + kind + " PAM prompt; worker aborted";
-            controller[kind + "FailureReason"] = failure;
-            controller[kind + "Status"] = failure;
-            controller[kind + "Working"] = false;
-            channel.abort();
-        } else if (text !== "") {
-            controller[kind + "Status"] = text;
-            controller[kind + "Working"] = true;
-        }
-    }
-
-    function handleBiometricCompleted(kind, success) {
-        if (controller[kind + "Attempt"] !== biometricGeneration) {
-            Qt.callLater(completePendingBiometricRetry);
-            return;
-        }
-        controller[kind + "Attempt"] = -1;
-        const label = biometricLabel(kind);
-        const reason = controller[kind + "FailureReason"];
-        if (success && !reason) {
-            controller[kind + "Status"] = label + " accepted";
-            controller[kind + "Working"] = false;
-            commitAuthentication(label);
-        } else {
-            controller[kind + "FailureReason"] = "";
-            handleBiometricFailure(kind, reason !== "" ? reason : label + " not matched");
-        }
-    }
-
-    function handleBiometricFailed(kind, reason) {
-        if (controller[kind + "Attempt"] !== biometricGeneration)
-            return;
-        controller[kind + "FailureReason"] = biometricLabel(kind) + " PAM error: " + reason;
-        controller[kind + "Status"] = controller[kind + "FailureReason"];
-        controller[kind + "Working"] = false;
-    }
-
-    function abortBiometricChannels() {
-        if (faceChannel.active)
-            faceChannel.abort();
-        if (fingerprintChannel.active)
-            fingerprintChannel.abort();
-    }
-
-    function pauseBiometricWorkers(reason) {
-        invalidateBiometricAttempts();
-        biometricRetryPending = false;
-        biometricRetryChecks = 0;
-        faceRequested = false;
-        facePaused = true;
-        fingerprintPaused = true;
-        faceRetryTimer.stop();
-        fingerprintRetryTimer.stop();
-        manualBiometricRetryTimer.stop();
-        abortBiometricChannels();
-
-        faceStatus = reason;
-        fingerprintStatus = reason;
-        faceWorking = false;
-        fingerprintWorking = false;
+    function stopBiometricWorkers() {
+        face.stop();
+        fingerprint.stop();
     }
 
     function handleSleepEvent(state) {
@@ -470,90 +276,29 @@ Item {
         // Require a fresh lid reading after sleep.
         lidStateKnown = false;
         lidClosed = true;
-        pauseBiometricWorkers("Biometrics paused for system sleep");
+        stopBiometricWorkers();
         return !passwordChannel.active && !faceChannel.active
             && !fingerprintChannel.active && !lidMonitor.running;
     }
 
     function enterQuarantine() {
         quarantined = true;
-        pauseBiometricWorkers(quarantineNotice);
+        stopBiometricWorkers();
     }
 
-    function leaveQuarantine(retryWorkers) {
+    function leaveQuarantine() {
         quarantined = false;
-        if (retryWorkers)
-            retryBiometricWorkers();
-    }
-
-    function retryBiometricWorkers(preserveFailureState) {
-        if (quarantined || !biometricWorkersShouldRun())
-            return;
-
-        biometricWorkersStarted = true;
-        if (!preserveFailureState && (faceChannel.active || fingerprintChannel.active)) {
-            biometricRetryPending = true;
-            biometricRetryChecks = 0;
-            invalidateBiometricAttempts();
-            abortBiometricChannels();
-            manualBiometricRetryTimer.restart();
-            return;
-        }
-
-        biometricRetryPending = false;
-        biometricRetryChecks = 0;
-        manualBiometricRetryTimer.stop();
-        if (preserveFailureState) {
-            facePaused = faceFailures >= maxBiometricFailures;
-            fingerprintPaused = fingerprintFailures >= maxBiometricFailures;
-        } else {
-            faceFailures = 0;
-            fingerprintFailures = 0;
-            facePaused = false;
-            fingerprintPaused = false;
-        }
-        if (!facePaused) {
-            faceStatus = "Manual retry requested";
-            faceWorking = true;
-        }
-        if (!fingerprintPaused) {
-            fingerprintStatus = "Manual retry requested";
-            fingerprintWorking = true;
-        }
-        startFaceWorker();
-        startFingerprintWorker();
-    }
-
-    function completePendingBiometricRetry() {
-        if (biometricRetryPending && !faceChannel.active && !fingerprintChannel.active)
-            retryBiometricWorkers();
+        result = LockAuthController.NoResult;
+        passwordStatus = passwordEnabled ? "Password ready" : "Password inactive";
+        // Keep retry limits and never reopen the camera without a new request.
+        fingerprint.start();
     }
 
     function resumeFromSleep() {
-        if (shuttingDown)
-            return false;
-
-        const wasPending = systemSleepPending;
+        if (shuttingDown) return false;
         systemSleepPending = false;
-        if (wasPending) {
-            facePaused = faceFailures >= maxBiometricFailures;
-            fingerprintPaused = fingerprintFailures >= maxBiometricFailures;
-            retryBiometricWorkers(true);
-        }
+        // Only a new open-lid reading may restart the reader.
         return true;
-    }
-
-    function stopBiometricWorkers() {
-        faceRetryTimer.stop();
-        fingerprintRetryTimer.stop();
-        manualBiometricRetryTimer.stop();
-        biometricRetryPending = false;
-        biometricRetryChecks = 0;
-        // Invalidate callbacks before aborting their contexts.
-        invalidateBiometricAttempts();
-        abortBiometricChannels();
-
-        biometricWorkersStarted = false;
     }
 
     function shutdownAuthentication() {
@@ -566,7 +311,6 @@ Item {
         if (passwordChannel.active)
             passwordChannel.abort();
         stopBiometricWorkers();
-        resetBiometricFailureState();
     }
 
     function commitAuthentication(method) {
@@ -653,24 +397,6 @@ Item {
         }
     }
 
-    Connections {
-        target: controller.faceChannel
-        function onPrompt(text, responseRequired) {
-            controller.handleBiometricPrompt("face", text, responseRequired);
-        }
-        function onCompleted(success) { controller.handleBiometricCompleted("face", success); }
-        function onFailed(reason) { controller.handleBiometricFailed("face", reason); }
-    }
-
-    Connections {
-        target: controller.fingerprintChannel
-        function onPrompt(text, responseRequired) {
-            controller.handleBiometricPrompt("fingerprint", text, responseRequired);
-        }
-        function onCompleted(success) { controller.handleBiometricCompleted("fingerprint", success); }
-        function onFailed(reason) { controller.handleBiometricFailed("fingerprint", reason); }
-    }
-
     // Security is a compositor acknowledgement. A displayless dock or
     // sleeping panel can be secure without presenting a single frame.
     Timer {
@@ -679,38 +405,6 @@ Item {
         onTriggered: {
             controller.shutdownAuthentication();
             controller.lockUnconfirmed();
-        }
-    }
-
-    Timer {
-        id: faceRetryTimer
-        interval: 5000
-        onTriggered: controller.startFaceWorker()
-    }
-
-    Timer {
-        id: fingerprintRetryTimer
-        interval: 3000
-        onTriggered: controller.startFingerprintWorker()
-    }
-
-    Timer {
-        id: manualBiometricRetryTimer
-        interval: 250
-        onTriggered: {
-            if (!controller.biometricRetryPending)
-                return;
-
-            if (!controller.faceChannel.active && !controller.fingerprintChannel.active) {
-                controller.retryBiometricWorkers();
-                return;
-            }
-
-            controller.biometricRetryChecks += 1;
-            if (controller.biometricRetryChecks < 40)
-                restart();
-            else
-                controller.biometricRetryPending = false;
         }
     }
 }

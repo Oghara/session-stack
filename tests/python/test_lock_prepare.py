@@ -29,6 +29,7 @@ exec "$@"
 ''')
         self.stub('hyprctl', 'test -f "$XDG_RUNTIME_DIR/lock-pid" && echo true || echo false')
         self.stub('quickshell', '''
+[[ $1 == ipc && $2 == --path ]] || exit 1
 if test -f "$XDG_RUNTIME_DIR/lock-pid"; then
     case "${*: -1}" in
         status) echo secure ;;
@@ -37,6 +38,7 @@ if test -f "$XDG_RUNTIME_DIR/lock-pid"; then
 fi
 ''')
         self.env = {**os.environ, 'PATH': f'{self.bin}:/usr/bin:/bin',
+                    'HYPRLAND_INSTANCE_SIGNATURE': 'test', 'WAYLAND_DISPLAY': 'wayland-test',
                     'XDG_RUNTIME_DIR': str(self.root), 'HOME': str(self.root)}
 
     def prepare(self, timeout):
@@ -64,9 +66,27 @@ fi
         self.assertIn('paused biometrics', stdout)
         self.assertTrue((self.root / 'lock-pid').exists())
 
+    def test_unlock_during_pause_cancels_sleep(self):
+        (self.root / 'lock-pid').touch()
+        self.stub('quickshell', 'rm "$XDG_RUNTIME_DIR/lock-pid"; echo paused')
+        result = subprocess.run([str(self.launcher), '--confirm-sleep'], env=self.env,
+                                capture_output=True, text=True, timeout=4)
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+
+    def test_confirm_sleep_rechecks_existing_owner_without_launching(self):
+        self.stub('hyprctl', 'echo true')
+        for reply, expected in (('echo paused', 0), ('echo paused; exit 1', 1),
+                                ('echo stopping', 1), ('exit 1', 1)):
+            with self.subTest(reply=reply):
+                self.stub('quickshell', '[[ ${*: -1} == prepareForSleep ]] || exit 1\n' + reply)
+                result = subprocess.run([str(self.launcher), '--confirm-sleep'], env=self.env,
+                                        capture_output=True, text=True, timeout=4)
+                self.assertEqual(result.returncode, expected, result.stdout + result.stderr)
+                self.assertFalse((self.root / 'lock-pid').exists())
+
     def test_unsecured_compositor_never_reports_ready(self):
         self.stub('hyprctl', 'echo false')
-        self.stub('quickshell', 'exit 1')
+        # Even a secure/paused IPC answer cannot prove local lock ownership.
         code, stdout, stderr = self.prepare(timeout=12)
         self.assertEqual(code, 1, stdout + stderr)
         self.assertIn('No lock client reported both', stderr)
@@ -91,10 +111,11 @@ esac
     def test_public_resume_uses_checkout_path_without_hardware_detection(self):
         entry = self.root / 'session-stack'
         shutil.copy2(PROJECT / 'session-stack', entry)
+        self.stub('hyprctl', 'echo true')
         # Deliberately omit lock-settings.py: resume must not probe biometrics.
         self.stub('quickshell', '''
-[[ $1 == ipc && $3 == --path ]] || exit 2
-printf '%s' "$4" > "$XDG_RUNTIME_DIR/resume-path"
+[[ $1 == ipc && $2 == --path ]] || exit 2
+printf '%s' "$3" > "$XDG_RUNTIME_DIR/resume-path"
 [[ ${*: -1} == retryBiometrics ]] && echo retrying
 ''')
         result = subprocess.run([str(entry), 'resume'], env=self.env,
@@ -150,7 +171,7 @@ touch "$XDG_RUNTIME_DIR/unsafe-launch"
 shift
 exec "$@" >>"{journal}" 2>&1
 ''')
-        (self.root / 'session-stack-hyprlock.owner').write_text('999999 12345\n')
+        (self.root / 'session-stack-test-hyprlock.owner').write_text('999999 12345\n')
 
         started = time.monotonic()
         code, stdout, stderr = self.prepare(timeout=10)
@@ -161,7 +182,7 @@ exec "$@" >>"{journal}" 2>&1
         self.assertIn('Lock launcher exited with status 1 before securing the session', stderr)
         self.assertIn('journalctl -t session-stack-lock', stderr)
         self.assertIn('Hyprlock recovery exited immediately with status 1', journal.read_text())
-        self.assertEqual(list(self.root.glob('session-stack-hyprlock.owner*')), [])
+        self.assertEqual(list(self.root.glob('session-stack-test-hyprlock.owner*')), [])
 
 
 if __name__ == '__main__':

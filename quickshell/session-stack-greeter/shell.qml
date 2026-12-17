@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import "common" as Common
@@ -294,8 +296,10 @@ ShellRoot {
         id: liveSurfacesLoader
         active: root.liveMode && !selection.generatedData.isDemo
             && Greetd.available
-        source: "LiveGreeterSurfaces.qml"
-        onLoaded: item.greeterSurfaceComponent = greeterSurfaceComponent
+        // Offscreen previews have no PanelWindow backend. Load the Wayland file only when active.
+        Component.onCompleted: setSource("LiveGreeterSurfaces.qml", {
+            greeterSurfaceComponent: greeterSurfaceComponent
+        })
     }
 
     // Popups are siblings of the preview in the Qt window overlay. Composite

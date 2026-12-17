@@ -4,7 +4,7 @@
 password = true
 # auto: offer only for accounts with a working backend, device and enrollment.
 # on: same detection, but fail staging if no account can use the method.
-# off: hide the method and skip its hardware probe.
+# off: skip the probe, hide the method and deny it in the staged PAM policy.
 face = "auto"
 fingerprint = "auto"
 probe_timeout_seconds = 3

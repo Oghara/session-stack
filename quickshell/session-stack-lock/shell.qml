@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 // Only the managed launcher should set
 // the acknowledgement and marker that enable WlSessionLock.
 import QtQuick
@@ -146,7 +148,7 @@ ShellRoot {
         reducedMotion: ["1","true","yes"].includes(
             (Quickshell.env("SESSION_STACK_LOCK_REDUCED_MOTION") || "").toLowerCase())
         onQuarantineRequested: auth.enterQuarantine()
-        onRecovered: auth.leaveQuarantine(false)
+        onRecovered: auth.leaveQuarantine()
         onCompleted: {
             // Acceptance queues the handoff later in the same signal delivery.
             if (root.realLock) {
@@ -177,8 +179,6 @@ ShellRoot {
         if (requestedMode === "lock" && !realLock) {
             console.error("Real lock requires the managed launcher and a password fallback");
             Qt.callLater(function() { Qt.exit(1); });
-        } else if (requestedMode === "auth-check") {
-            Qt.callLater(auth.beginBiometricWorkers);
         }
     }
 
@@ -265,10 +265,9 @@ ShellRoot {
         }
 
         function capturePreview(path: string): string {
-            if (root.requestedMode !== "preview" || !previewLoader.item)
-                return "refused";
-            previewLoader.item.grabToImage(result => result.saveToFile(path));
-            return "capturing";
+            const preview = previewLoader.item as Item;
+            if (root.requestedMode !== "preview" || !preview) return "refused";
+            return preview.grabToImage(result => result.saveToFile(path)) ? "capturing" : "unavailable";
         }
 
         function closePreview(): string {
@@ -310,7 +309,8 @@ ShellRoot {
                 ownsKeyboard: displays.keyboardScreen === displayName
                 onFocusRequested: displays.request(displayName)
                 Window.onActiveChanged: { if (Window.active) displays.request(displayName); }
-                readonly property string displayName: lockSurface.screen ? lockSurface.screen.name : "display"
+                readonly property ShellScreen output: lockSurface.screen
+                readonly property string displayName: output ? output.name : "display"
                 passwordStatus: root.passwordStatus
                 faceStatus: root.faceStatus
                 fingerprintStatus: root.fingerprintStatus
@@ -326,7 +326,7 @@ ShellRoot {
                 onTerminalPhaseChanged: auth.setSurfaceActive(
                     lockSurface, terminalPhase === "active")
                 onSubmitted: secret => auth.submit(secret)
-                onBiometricRetryRequested: auth.retryBiometricWorkers()
+                onBiometricRetryRequested: auth.requestFingerprintAuthentication()
                 onFaceAuthenticationRequested: auth.requestFaceAuthentication()
                 Component.onDestruction: auth.unregisterSurface(lockSurface)
             }
@@ -394,7 +394,7 @@ ShellRoot {
                     onTerminalPhaseChanged: auth.setSurfaceActive(
                         previewWindow, terminalPhase === "active")
                     onSubmitted: secret => auth.submit(secret)
-                    onBiometricRetryRequested: auth.retryBiometricWorkers()
+                    onBiometricRetryRequested: auth.requestFingerprintAuthentication()
                     onFaceAuthenticationRequested: auth.requestFaceAuthentication()
                 }
             }

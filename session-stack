@@ -8,8 +8,7 @@ if [[ ${1:-} == --desktop ]]; then
     export SESSION_STACK_LOCK_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/quickshell/session-stack-lock"
     case "${1:-lock}" in
         lock) set -- lock ;;
-        --preview|--auth-check|--check|--prepare-sleep|--resume) set -- "${1#--}" ;;
-        --print-backend) set -- print-backend ;;
+        --preview|--auth-check|--check|--prepare-sleep|--confirm-sleep|--resume|--print-backend) set -- "${1#--}" ;;
         *) echo "Unsupported desktop lock operation" >&2; exit 2 ;;
     esac
 else
@@ -23,11 +22,9 @@ case "${1:-help}" in
         export SESSION_STACK_ENABLED_METHODS
         ;;
     lock|prepare-sleep)
-        # Locking must not depend on readable settings. An empty list makes the
-        # launcher select Hyprlock.
-        SESSION_STACK_ENABLED_METHODS=$(python3 "$project_dir/scripts/lock-settings.py") \
-            || SESSION_STACK_ENABLED_METHODS=
-        export SESSION_STACK_ENABLED_METHODS
+        # Only the winning launcher probes hardware.
+        unset SESSION_STACK_ENABLED_METHODS
+        export SESSION_STACK_RESOLVE_METHODS=1
         ;;
     auth-check|check)
         SESSION_STACK_ENABLED_METHODS=$(python3 "$project_dir/scripts/lock-settings.py")
@@ -48,24 +45,15 @@ case "${1:-help}" in
         export SESSION_STACK_LOCK_MODE=$1
         exec quickshell --no-duplicate --path "$SESSION_STACK_LOCK_CONFIG_DIR"
         ;;
-    check)
-        exec "$project_dir/scripts/open-session-lock.sh" --check
-        ;;
     lock)
         exec "$project_dir/scripts/open-session-lock.sh" lock
         ;;
-    prepare-sleep)
-        exec "$project_dir/scripts/open-session-lock.sh" --prepare-sleep
-        ;;
-    print-backend)
-        exec "$project_dir/scripts/open-session-lock.sh" --print-backend
-        ;;
-    resume)
-        exec "$project_dir/scripts/open-session-lock.sh" --resume
+    check|prepare-sleep|confirm-sleep|print-backend|resume)
+        exec "$project_dir/scripts/open-session-lock.sh" "--$1"
         ;;
     *)
-        echo 'Usage: session-stack {preview|login-preview|auth-check|check|lock|prepare-sleep|resume|print-backend|help}'
-        echo '       session-stack --desktop [lock|--preview|--auth-check|--check|--prepare-sleep|--resume|--print-backend]'
+        echo 'Usage: session-stack {preview|login-preview|auth-check|check|lock|prepare-sleep|confirm-sleep|resume|print-backend|help}'
+        echo '       session-stack --desktop [lock|--preview|--auth-check|--check|--prepare-sleep|--confirm-sleep|--resume|--print-backend]'
         echo 'The desktop wrapper uses the installed lock configuration and defaults to lock.'
         echo 'print-backend reports the backend selected by policy and Qt compatibility.'
         echo 'Preview never authenticates. Auth-check uses PAM without locking.'

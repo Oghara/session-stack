@@ -12,7 +12,7 @@ Initial login is a separate component in the full package.
 Install Hyprlock, jq, DejaVu fonts, Python 3.11 or newer, Python GObject
 bindings and UPower using your
 distribution's packages. The launcher also uses Bash, coreutils, util-linux and
-procps-ng. Sleep preparation uses systemd's `systemd-cat` to send the background
+systemd. Sleep preparation uses systemd's `systemd-cat` to send the background
 lock client's output to the journal. For development, Qt Declarative supplies
 `qmllint` and `qmltestrunner`.
 Live locks also use the Python GObject bindings to listen to logind sleep/resume
@@ -29,13 +29,25 @@ For real authentication, install the dedicated PAM files. The preview does not
 need them.
 
 ```sh
-sudo ./scripts/manage-quickshell-lock-pam.sh apply
+sudo ./scripts/manage-quickshell-lock-pam.sh apply "$USER"
 ```
 
-This adds Session Stack's PAM services, a separate failure tally and a tmpfiles
-rule. It refuses to overwrite unexpected files. It does not edit your login,
-sudo or Hyprlock PAM policies. Three rejected passwords within 15 minutes impose
-a 10-minute lock-service delay; that tally does not disable TTY login or sudo.
+Run this once for each desktop account, including when upgrading from a
+version that installed only the tally directory. The installer uses the sudo
+caller if you omit the account. It leaves login, sudo and Hyprlock policies
+alone and refuses to replace unexpected files.
+
+A per-account tmpfiles rule creates the user's tally at boot under the
+root-owned directory in `/run`. Applying it again preserves existing failures.
+Three consecutive password failures within 15 minutes block the lock password
+service for 10 minutes. TTY login and sudo keep separate tallies. The desktop
+account owns its tally, so this protects against attempts at the lock screen.
+A process already running as that user can clear the count.
+
+Run `./session-stack check` after setup. It checks the tally's owner, group,
+mode and writability. If the check fails, repair the setup before relying on
+lockout protection. The launcher will still attempt Hyprlock to secure the
+desktop.
 
 Hyprlock takes over if the native lock fails, so it has to check passwords the
 same way. Make a backup of `/etc/pam.d/hyprlock`, then replace its `auth` lines
@@ -53,10 +65,11 @@ will only check your Unix password, so any other `auth` modules in the old file
 until this line is present, and warns if a Hyprlock update has left a
 `hyprlock.pacnew` file to merge. Restore your backup before running
 `manage-quickshell-lock-pam.sh remove`; it refuses to remove the password
-service while Hyprlock still uses it.
+service while Hyprlock still uses it. Removal deletes unmodified per-account
+tmpfiles rules. Existing failure counts stay in `/run` until reboot.
 
 For Face ID, install and enroll Howrs and make its enrollment readable by your
-desktop account. Fingerprint additionally needs fprintd and enrollment. These
+desktop account. For fingerprints, install fprintd and enroll a finger. These
 optional modules are never called by the password-only profile. The installer
 does not enroll biometrics or change device permissions for you.
 
@@ -70,7 +83,8 @@ does not enroll biometrics or change device permissions for you.
 success animation or another word for rejection. F5/F6 also stage these outcomes.
 After rejection, click ICEbreaker or press Enter or Space to recover.
 Recovery returns to credential entry and replaces destroyed processes in the
-animation. It never authenticates.
+animation. It never authenticates. On a real lock, recovery restarts fingerprint
+scanning if the reader is eligible. Select Face ID again to use the camera.
 
 Then check authentication and lock the session:
 
@@ -117,7 +131,7 @@ copy separate from the one you edit, link it into place:
 `session-stack-lock` runs `session-stack --desktop` with the installed
 configuration path, so keybindings, idle and sleep hooks all reach the same lock
 instance. With no arguments it locks the session. Other operations take a
-leading dash: `--check`, `--prepare-sleep`, `--resume`, `--print-backend`,
+double dash: `--check`, `--prepare-sleep`, `--confirm-sleep`, `--resume`, `--print-backend`,
 `--preview` and `--auth-check`. `./session-stack` in a checkout keeps using that
 checkout, which is what you want for previews and testing. Keep the copy's `common` link intact.
 
@@ -200,17 +214,17 @@ authenticate again. The crew's return message is cosmetic and never delays input
 
 If lock settings cannot be read, or Hyprland does not answer an option query
 within a second, `lock` and `prepare-sleep` use Hyprlock. Run
-`session-stack check` to see the reason. A lock request made while another
-launcher is running waits up to four seconds for the session to lock, then starts
-Hyprlock itself.
+`session-stack check` to see the reason. If another launcher is running,
+a second request waits up to four seconds for Hyprland to confirm the lock.
+After that, the launcher attempts recovery unless its own Hyprlock is already
+stalled. In that case it reports failure.
 
-If you write your own wrapper around the launcher, keep two behaviours from
-`session-stack`. When `lock-settings.py` fails for `lock` or `prepare-sleep`,
-export an empty `SESSION_STACK_ENABLED_METHODS` and carry on instead of exiting,
-so the launcher falls back to Hyprlock rather than leaving the session unlocked.
-Forward `resume` to `open-session-lock.sh --resume`.
+Use the same absolute `session-stack` path for all hooks. Only the launcher
+that holds the session lock file checks biometric enrollment. Sleep and resume
+hooks need the session's `WAYLAND_DISPLAY` and `HYPRLAND_INSTANCE_SIGNATURE`
+to verify the compositor and either QuickShell on that display or the
+Hyprlock process started by this session's launcher.
 
-Use the same absolute `session-stack` path for lock, preparation and resume hooks.
 For a coordinator such as Hypridle, use `session-stack prepare-sleep` before
 sleep and `session-stack resume` afterward. A failed preparation attempts to
 clear its pause automatically. If sleep is cancelled after preparation succeeds,
@@ -218,11 +232,18 @@ the coordinator must also run `session-stack resume`. This command does not
 probe biometric hardware and requires an acknowledgement from that lock instance
 or proof of a secure managed Hyprlock.
 
+A coordinator that issues the sleep request itself can run
+`session-stack confirm-sleep` immediately before that request. This rechecks the
+current lock and biometric pause without starting another client. The desktop
+wrapper exposes it as `session-stack-lock --confirm-sleep`. Install a launcher
+that supports this command before updating a coordinator that requires it.
+If confirmation fails, cancel sleep and run `session-stack resume`.
+
 For an attended suspend check from this checkout:
 
 ```sh
 if ./session-stack prepare-sleep; then
-    systemctl suspend || ./session-stack resume
+    ./session-stack confirm-sleep && systemctl suspend || ./session-stack resume
 fi
 ```
 

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import "common" as Common
 import Quickshell
@@ -6,7 +8,7 @@ import Quickshell.Wayland
 Item {
     id: liveSurfaces
 
-    property Component greeterSurfaceComponent: null
+    required property Component greeterSurfaceComponent
     Common.DisplayState {
         id: displays
         screens: Quickshell.screens
@@ -15,7 +17,8 @@ Item {
     Variants {
         model: Quickshell.screens
 
-        PanelWindow {
+        // QuickShell registers the concrete panel at runtime. Its qmltypes list only the interface.
+        PanelWindow { // qmllint disable uncreatable-type
             id: panelWindow
             required property var modelData
             readonly property string outputName:
@@ -55,9 +58,10 @@ Item {
                 id: surfaceLoader
                 anchors.fill: parent
                 sourceComponent: liveSurfaces.greeterSurfaceComponent
-                onLoaded: item.ownsKeyboard = Qt.binding(function() {
-                    return panelWindow.ownsKeyboard;
-                })
+                onLoaded: {
+                    const surface = item as Common.SessionSurface;
+                    surface.ownsKeyboard = Qt.binding(() => panelWindow.ownsKeyboard);
+                }
             }
 
             Connections {

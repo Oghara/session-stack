@@ -34,6 +34,9 @@ pointer motion and local effects stay on the individual screen.
 `WlSessionLock`. The managed launcher verifies compositor security and runs
 Hyprlock if the native client fails. Only authenticated completion releases the
 lock and writes its unlock marker. Extra PAM prompts reuse the active worker.
+Each BiometricWorker owns one channel's retry timer and failure count.
+LockAuthController owns shared eligibility, cancellation and acceptance.
+Recovery preserves the reader's failure limit and clears the camera request.
 `LockSleepMonitor.qml` runs `scripts/session-stack-sleep-monitor.py` for each live
 lock. It listens to logind independently of biometric workers, which stop during
 sleep. The resume event clears that instance's authentication pause; the public
@@ -63,7 +66,9 @@ backend clear requests erase it. Enter on a nonempty wake draft records a
 one-shot submit intent on the input surface. Editing, selecting another account,
 changing keyboard ownership, sleep and prompt changes cancel the intent. Pointer movement on any output resets the
 18-second idle timer without changing keyboard ownership or waking a dormant
-screen. Workers, queued responses, open login menus and extra prompts block dormancy.
+screen. A password attempt, a requested face scan, a queued response, an open login
+menu or an extra prompt blocks dormancy. A passive fingerprint scan stops
+when the lock goes dormant.
 F2–F4 start keyboard inspection while the credential prompt is ready. Arrows
 then select items. Additional prompts take precedence over these shortcuts.
 
@@ -98,6 +103,10 @@ the last surface has disappeared.
 ./scripts/check-native.sh       # QML, shell syntax and behavior tests
 ./scripts/test-greeter.sh check # Full package; includes the native check
 ```
+
+When adding or renaming a shared QML type, update `quickshell/common/qmldir`.
+It gives Qt the same type names through both shells' `common` symlinks.
+The native check fails on QML lint warnings.
 
 Keep tests focused on credentials, lifecycle and deployment failures. The full
 check also covers host-inventory privacy, configuration, native greetd socket

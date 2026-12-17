@@ -14,7 +14,11 @@ config_dir=${SESSION_STACK_LOCK_CONFIG_DIR:-"${config_home}/quickshell/session-s
 runtime_dir=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
 lid_monitor=${SESSION_STACK_LID_MONITOR:-"${HOME}/.local/bin/session-stack-lid-monitor"}
 export SESSION_STACK_SLEEP_MONITOR="$project_root/scripts/session-stack-sleep-monitor.py"
-hyprlock_owner_marker="${runtime_dir}/session-stack-hyprlock.owner"
+# Runtime directories are shared across all of this user's compositors.
+instance=${HYPRLAND_INSTANCE_SIGNATURE:-}
+[[ $instance =~ ^[[:alnum:]_.-]{1,180}$ ]] || instance=
+session_prefix="$runtime_dir/session-stack-${instance:-unknown}"
+hyprlock_owner_marker="$session_prefix-hyprlock.owner"
 hyprlock_config=${SESSION_STACK_HYPRLOCK_CONFIG:-"${project_root}/fallback/hyprlock.conf"}
 lock_policy_file="${project_root}/system/session-stack-lock-policy"
 quickshell_lock_capability='quickshell-session-lock-output-teardown>=1'
@@ -102,6 +106,14 @@ check_faillock_isolation() {
     fi
     if [[ $(stat -c '%U:%G:%a' /run/session-stack-faillock 2>/dev/null) != root:root:755 ]]; then
         echo "Dedicated lock faillock directory is missing or unsafe." >&2
+        return 1
+    fi
+    local account tally
+    account=$(id -un) || return 1
+    tally="/run/session-stack-faillock/$account"
+    if [[ ! -f $tally || -L $tally || ! -w $tally ||
+            $(stat -c '%u:%g:%a' "$tally") != "$EUID:0:660" ]]; then
+        echo "Missing or unsafe password tally for $account. Apply the lock PAM setup for this account." >&2
         return 1
     fi
 }
@@ -194,26 +206,20 @@ bounded_hyprctl() {
 lock_ipc_call() {
     timeout --kill-after="$compositor_query_kill_after" \
         "$compositor_query_timeout" \
-        quickshell ipc --any-display --path "$config_dir" \
-            call lockPrototype "$1" 2>/dev/null || true
+        quickshell ipc --path "$config_dir" \
+            call lockPrototype "$1" 2>/dev/null
 }
 
 read_session_locked() {
-    [[ $(bounded_hyprctl locked 2>/dev/null) == true ]]
+    local state
+    [[ -n $instance && -n ${WAYLAND_DISPLAY:-} ]] || return 1
+    state=$(bounded_hyprctl locked 2>/dev/null) && [[ $state == true ]]
 }
 
 resume_lock() {
-    local deadline=$((SECONDS + 3))
-    local resume_status
-
-    while (( SECONDS < deadline )); do
-        resume_status=$(lock_ipc_call retryBiometrics)
-        if [[ $resume_status == retrying ]]; then
-            echo "QuickShell resumed authentication for $config_dir."
-            return 0
-        fi
-        if [[ -z $resume_status ]] && managed_hyprlock_active && read_session_locked; then
-            echo "Managed Hyprlock is secure; no QuickShell sleep pause to clear."
+    local deadline=$((${BASH_MONOSECONDS:-$SECONDS} + 3))
+    while (( ${BASH_MONOSECONDS:-$SECONDS} < deadline )); do
+        if confirm_lock_state retryBiometrics retrying; then
             return 0
         fi
         sleep 0.1
@@ -254,8 +260,30 @@ managed_hyprlock_active() {
     [[ $recorded_pid =~ ^[0-9]+$ && $recorded_start =~ ^[0-9]+$ ]] \
         || return 1
     [[ -r /proc/$recorded_pid/comm \
-            && $(</proc/$recorded_pid/comm) == hyprlock ]] || return 1
+            && $(</proc/"$recorded_pid"/comm) == hyprlock ]] || return 1
     [[ $(hyprlock_start_time "$recorded_pid") == "$recorded_start" ]]
+}
+
+# Require local confirmation before asking a client to pause or resume.
+confirm_lock_state() {
+    local method=$1 expected=$2 reply
+    read_session_locked || return 1
+    if [[ $method == prepareForSleep ]]; then
+        pause_requested=1
+    fi
+    reply=$(lock_ipc_call "$method") || reply=
+    # The desktop may have unlocked while IPC was pending.
+    read_session_locked || return 1
+    if [[ -z $reply ]] && managed_hyprlock_active; then
+        echo "Managed Hyprlock is secure."
+        return 0
+    fi
+    [[ $reply == "$expected" ]] || return 1
+    if [[ $method == prepareForSleep ]]; then
+        echo "QuickShell secured the compositor and paused biometrics before sleep."
+    else
+        echo "QuickShell resumed authentication for $config_dir."
+    fi
 }
 
 run_managed_hyprlock() {
@@ -337,16 +365,12 @@ start_recovery_lock() {
         return 1
     fi
 
-    if pgrep -x hyprlock >/dev/null 2>&1; then
-        if managed_hyprlock_active; then
-            echo "Managed Hyprlock already owns or is requesting the session lock."
-            return 0
-        fi
+    if managed_hyprlock_active; then
         if read_session_locked; then
-            echo "An existing Hyprlock process owns the compositor lock."
+            echo "Managed Hyprlock is secure."
             return 0
         fi
-        echo "An unverified Hyprlock process exists, but the compositor is not locked." >&2
+        echo "Managed Hyprlock is running without compositor confirmation." >&2
         return 1
     fi
 
@@ -355,42 +379,27 @@ start_recovery_lock() {
 }
 
 read_lock_restore_value() {
-    bounded_hyprctl -j getoption misc:allow_session_lock_restore \
-        | jq -er '
-            if has("bool") then
-                if .bool then 1 else 0 end
-            elif has("int") then
-                .int
-            else
-                error("missing bool/int option value")
-            end
-        '
+    bounded_hyprctl -j getoption misc:allow_session_lock_restore | jq -se '
+        select(length == 1) | .[0] |
+        if has("bool") then
+            if .bool == true then 1 elif .bool == false then 0 else empty end
+        else
+            .int | select(. == 0 or . == 1)
+        end
+    '
 }
 
 set_lock_restore_value() {
-    local requested_value=$1
-    local expected_value
-    local hyprland_value
-
-    case "$requested_value" in
-        1|true)
-            expected_value=1
-            hyprland_value=true
-            ;;
-        0|false)
-            expected_value=0
-            hyprland_value=false
-            ;;
-        *)
-            echo "Invalid session-lock restore value: $requested_value" >&2
-            return 1
-            ;;
+    local value actual
+    case "$1" in
+        1) value=true ;;
+        0) value=false ;;
+        *) return 1 ;;
     esac
 
-    bounded_hyprctl eval \
-        "hl.config({ misc = { allow_session_lock_restore = ${hyprland_value} } })" \
+    bounded_hyprctl eval "hl.config({ misc = { allow_session_lock_restore = $value } })" \
         >/dev/null || return 1
-    [[ $(read_lock_restore_value) == "$expected_value" ]]
+    actual=$(read_lock_restore_value) && [[ $actual == "$1" ]]
 }
 
 preflight() {
@@ -411,12 +420,7 @@ preflight() {
         return 1
     fi
 
-    mapfile -t required_qml_files < <(
-        find -L "$lock_source_dir" -type f \
-            \( -name '*.qml' -o -name '*.js' \) -printf '%P\n' | sort
-    )
-
-    for command_name in cmp find flock hyprctl hyprlock jq mktemp pgrep quickshell sleep stat timeout; do
+    for command_name in cmp find flock hyprctl hyprlock jq mktemp quickshell sleep stat timeout; do
         require_command "$command_name" || return 1
     done
 
@@ -430,7 +434,7 @@ preflight() {
         return 1
     fi
 
-    if [[ -z ${WAYLAND_DISPLAY:-} || -z ${HYPRLAND_INSTANCE_SIGNATURE:-} ]]; then
+    if [[ -z ${WAYLAND_DISPLAY:-} || -z $instance ]]; then
         echo "Run the Session Stack lock from the active Hyprland session." >&2
         return 1
     fi
@@ -440,6 +444,12 @@ preflight() {
         return 1
     fi
 
+    mapfile -d '' -t required_qml_files < <(
+        find -L "$lock_source_dir" -type f \
+            \( -name '*.qml' -o -name '*.js' -o -name qmldir \) -printf '%P\0'
+    )
+    # A partial directory listing cannot verify the deployed lock.
+    wait "$!" || return 1
     if (( ${#required_qml_files[@]} == 0 )); then
         echo "No Session Stack lock components were found in $lock_source_dir" >&2
         return 1
@@ -450,8 +460,8 @@ preflight() {
             echo "Session Stack lock component is not deployed: ${config_dir}/${qml_file}" >&2
             return 1
         fi
-        if ! cmp --silent \
-                "${lock_source_dir}/${qml_file}" \
+        if [[ ! "${lock_source_dir}/${qml_file}" -ef "${config_dir}/${qml_file}" ]] \
+                && ! cmp --silent "${lock_source_dir}/${qml_file}" \
                 "${config_dir}/${qml_file}"; then
             echo "Session Stack lock component is stale: ${config_dir}/${qml_file}" >&2
             return 1
@@ -470,12 +480,6 @@ preflight() {
         check_pam_service session-stack-lock-fingerprint || return 1
     fi
     check_faillock_isolation || return 1
-
-    restore_value=$(read_lock_restore_value) || restore_value=
-    if [[ $restore_value != "0" && $restore_value != "1" ]]; then
-        echo "Could not read misc:allow_session_lock_restore." >&2
-        return 1
-    fi
 }
 
 case "${1:-lock}" in
@@ -487,9 +491,13 @@ case "${1:-lock}" in
         selected_backend=$(select_lock_backend)
         if [[ $selected_backend == quickshell ]]; then
             preflight
+            if ! read_lock_restore_value >/dev/null; then
+                echo "Could not read misc:allow_session_lock_restore." >&2
+                exit 1
+            fi
             check_hyprlock_recovery
         else
-            for command_name in cmp flock hyprctl hyprlock pgrep stat timeout; do
+            for command_name in cmp flock hyprctl hyprlock stat timeout; do
                 require_command "$command_name"
             done
             check_hyprlock_recovery
@@ -497,6 +505,11 @@ case "${1:-lock}" in
             check_faillock_isolation
         fi
         echo "Session Stack production lock preflight passed with backend: $selected_backend"
+        exit 0
+        ;;
+    --confirm-sleep)
+        # Recheck the existing owner immediately before requesting sleep.
+        confirm_lock_state prepareForSleep paused
         exit 0
         ;;
     --prepare-sleep)
@@ -508,7 +521,7 @@ case "${1:-lock}" in
             local reset_status
             trap - EXIT
             if (( ! preparation_complete && pause_requested )); then
-                reset_status=$(lock_ipc_call retryBiometrics)
+                reset_status=$(lock_ipc_call retryBiometrics) || reset_status=
                 if [[ $reset_status != retrying ]]; then
                     echo "Could not clear the sleep pause; run session-stack resume from the same checkout." >&2
                 fi
@@ -527,28 +540,11 @@ case "${1:-lock}" in
         lock_launcher_exited=0
         lock_launcher_status=0
 
-        SECONDS=0
-        while (( SECONDS < prepare_sleep_budget_seconds )); do
-            lock_status=$(lock_ipc_call status)
-            session_locked=0
-            if read_session_locked; then
-                session_locked=1
-            fi
-
-            if [[ $lock_status == "secure" || $session_locked == "1" ]]; then
-                pause_requested=1
-                pause_status=$(lock_ipc_call prepareForSleep)
-                if [[ $pause_status == "paused" ]]; then
-                    preparation_complete=1
-                    echo "QuickShell secured the compositor and paused biometrics before sleep."
-                    exit 0
-                fi
-
-                if (( session_locked )) && managed_hyprlock_active; then
-                    preparation_complete=1
-                    echo "Hyprlock secured the compositor before sleep; no QuickShell biometric workers are active."
-                    exit 0
-                fi
+        deadline=$((${BASH_MONOSECONDS:-$SECONDS} + prepare_sleep_budget_seconds))
+        while (( ${BASH_MONOSECONDS:-$SECONDS} < deadline )); do
+            if confirm_lock_state prepareForSleep paused; then
+                preparation_complete=1
+                exit 0
             fi
 
             if (( ! lock_launcher_exited )) && ! kill -0 "$lock_launcher_pid" 2>/dev/null; then
@@ -576,7 +572,7 @@ case "${1:-lock}" in
     lock)
         ;;
     *)
-        echo "Usage: $0 [lock|--check|--prepare-sleep|--resume|--print-backend]" >&2
+        echo "Usage: $0 [lock|--check|--prepare-sleep|--confirm-sleep|--resume|--print-backend]" >&2
         exit 2
         ;;
 esac
@@ -588,7 +584,7 @@ recover_and_exit() {
     exit "$status"
 }
 
-for command_name in flock hyprctl hyprlock pgrep timeout; do
+for command_name in flock hyprctl hyprlock timeout; do
     require_command "$command_name" || recover_and_exit
 done
 if [[ ! -d $runtime_dir || ! -O $runtime_dir ]]; then
@@ -596,7 +592,7 @@ if [[ ! -d $runtime_dir || ! -O $runtime_dir ]]; then
     recover_and_exit
 fi
 
-if ! exec 9>"${runtime_dir}/session-stack-lock-launcher.lock"; then
+if ! exec 9>"$session_prefix-lock-launcher.lock"; then
     echo "Could not open the lock launcher file in $runtime_dir." >&2
     recover_and_exit
 fi
@@ -617,12 +613,12 @@ until flock --nonblock 9; do
 done
 
 # QuickShell does not hold the launcher file, so it can outlive its launcher.
-if read_session_locked && [[ $(lock_ipc_call status) == secure ]]; then
+if read_session_locked && status=$(lock_ipc_call status) && [[ $status == secure ]]; then
     echo "QuickShell already owns the session lock."
     exit 0
 fi
 
-if pgrep -x hyprlock >/dev/null 2>&1; then
+if managed_hyprlock_active; then
     recover_and_exit
 fi
 
@@ -632,6 +628,10 @@ if [[ $selected_backend == managed-hyprlock ]]; then
     recover_and_exit
 fi
 
+if [[ ${SESSION_STACK_RESOLVE_METHODS:-} == 1 ]]; then
+    SESSION_STACK_ENABLED_METHODS=$(python3 "$script_dir/lock-settings.py") || recover_and_exit
+    export SESSION_STACK_ENABLED_METHODS
+fi
 preflight || recover_and_exit
 check_hyprlock_recovery \
     || echo "Warning: Hyprlock recovery preflight failed; continuing with QuickShell lock." >&2

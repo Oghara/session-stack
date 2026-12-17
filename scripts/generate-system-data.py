@@ -12,6 +12,7 @@ import pwd
 import shlex
 import shutil
 import sys
+import tempfile
 
 from auth_config import DEFAULT_AUTHENTICATION, authentication_capabilities, load_settings
 
@@ -165,15 +166,19 @@ def configured_users(users: list[dict[str, str]], settings: dict[str, object]) -
     return result
 
 
-def qml_document(users: list[dict[str, str]], sessions: list[dict[str, object]],
-                 *, demo: bool = False, settings: dict[str, object] | None = None) -> str:
-    settings = DEFAULT_AUTHENTICATION if settings is None else settings
-    if demo:
-        settings = DEFAULT_AUTHENTICATION
-        resolved_users = [{**user, "faceAuthenticationEnabled": False,
-                           "fingerprintAuthenticationEnabled": False} for user in users]
-    else:
-        resolved_users = configured_users(users, settings)
+def method_policy(users: list[dict[str, object]], password: bool) -> str:
+    lines = ["password"] if password else []
+    for user in users:
+        name = user["username"]
+        if not name or any(c.isspace() for c in name):
+            raise ValueError("Invalid account name in greeter policy")
+        for method in ("face", "fingerprint"):
+            if user[f"{method}AuthenticationEnabled"]:
+                lines.append(f"{method} {name}")
+    return "\n".join(lines) + "\n"
+
+
+def qml_document(resolved_users, sessions, *, demo, settings) -> str:
     users_json = json.dumps(resolved_users, ensure_ascii=True, separators=(",", ":"))
     sessions_json = json.dumps(sessions, ensure_ascii=True, separators=(",", ":"))
     face = any(user["faceAuthenticationEnabled"] for user in resolved_users)
@@ -201,10 +206,13 @@ def main() -> int:
     parser.add_argument("--output", type=pathlib.Path)
     parser.add_argument("--demo", action="store_true",
                         help="Use fictional accounts without inspecting the host")
+    parser.add_argument("--write-policy", action="store_true", help="Stage PAM policy next to the host inventory")
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--config", type=pathlib.Path, help="Authentication TOML file for host inventory")
     args = parser.parse_args()
 
+    if args.write_policy and (args.demo or args.check):
+        parser.error("--write-policy requires host inventory generation")
     if args.demo:
         args.output = args.output or DEFAULT_OUTPUT
         users = [{"username": "operator", "label": "OPERATOR", "role": "LOCAL OPERATOR"}]
@@ -229,8 +237,12 @@ def main() -> int:
             print("No launchable desktop sessions were found.", file=sys.stderr)
             return 1
     try:
-        settings = None if args.demo else load_authentication_config(args.config)
-        document = qml_document(users, sessions, demo=args.demo, settings=settings)
+        settings = DEFAULT_AUTHENTICATION if args.demo else load_authentication_config(args.config)
+        resolved = ([{**user, "faceAuthenticationEnabled": False, "fingerprintAuthenticationEnabled": False}
+                     for user in users] if args.demo else configured_users(users, settings))
+        document = qml_document(resolved, sessions, demo=args.demo, settings=settings)
+        if args.write_policy:
+            policy = method_policy(resolved, settings["password"])
     except (ValueError, OSError) as error:
         parser.error(str(error))
 
@@ -240,11 +252,19 @@ def main() -> int:
             return 1
         return 0
 
-    args.output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = args.output.with_name(args.output.name + f".tmp.{os.getpid()}")
-    temporary.write_text(document)
-    os.chmod(temporary, 0o644)
-    os.replace(temporary, args.output)
+    try:
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        if args.write_policy:
+            with args.output.with_name("auth-policy").open("x") as stream:
+                os.fchmod(stream.fileno(), 0o644)
+                stream.write(policy)
+        with tempfile.TemporaryDirectory(dir=args.output.parent) as staging:
+            temporary = pathlib.Path(staging) / "inventory.qml"
+            temporary.write_text(document)
+            temporary.chmod(0o644)
+            temporary.replace(args.output)
+    except OSError as error:
+        parser.error(str(error))
     return 0
 
 

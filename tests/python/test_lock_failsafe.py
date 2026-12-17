@@ -1,6 +1,7 @@
 """A lock request must lock the session or report failure, never neither."""
 import fcntl
 import os
+import pwd
 from pathlib import Path
 import shutil
 import signal
@@ -38,8 +39,12 @@ class LockFailsafeTests(LauncherFixture, unittest.TestCase):
         shutil.copy2(PROJECT / 'session-stack', self.entry)
         self.settings('print("password")')
 
+        self.tally = root / 'run/session-stack-faillock' / pwd.getpwuid(os.getuid()).pw_name
+        self.tally.parent.mkdir()
+        self.tally.touch()
         self.stub('stat', '''
 case "${*: -1}" in
+    *session-stack-faillock/*) echo "${TALLY_STAT:-$EUID:0:660}" ;;
     *session-stack-faillock) echo root:root:755 ;;
     *) echo root:root:644 ;;
 esac''')
@@ -113,11 +118,94 @@ touch "$XDG_RUNTIME_DIR/quickshell-started"
         self.assertTrue(self.started('hyprlock'), output)
         self.assertFalse(self.started('quickshell'), output)
 
+    def test_tally_must_be_present_and_regular(self):
+        self.tally.unlink()
+        for case in ('missing', 'symlink'):
+            if case == 'symlink':
+                self.tally.symlink_to(self.entry)
+            code, output = self.lock(command=[self.launcher, '--check'])
+            self.assertNotEqual(code, 0)
+            self.assertIn('password tally', output)
+
+    def test_tally_rejects_bad_owner_mode_or_missing_write_access(self):
+        for attributes in ('0:0:660', f'{os.getuid()}:0:666', f'{os.getuid()}:0:660'):
+            with self.subTest(attributes=attributes):
+                self.env['TALLY_STAT'] = attributes
+                if attributes == f'{os.getuid()}:0:660':
+                    self.tally.chmod(0o400)
+                code, output = self.lock(command=[self.launcher, '--check'])
+                self.assertNotEqual(code, 0)
+                self.assertIn('password tally', output)
+
+    def test_foreign_launcher_and_hyprlock_do_not_block_primary(self):
+        self.hold_launcher_file()
+        self.env['HYPRLAND_INSTANCE_SIGNATURE'] = 'other'
+        self.stub('pgrep', 'exit 0')
+        code, output = self.lock(timeout=3)
+        self.assertEqual(code, 0, output)
+        self.assertTrue(self.started('quickshell'))
+
+    def test_managed_hyprlock_requires_local_confirmation(self):
+        self.stub('hyprlock', 'touch "$XDG_RUNTIME_DIR/ready"; sleep 30')
+        client = subprocess.Popen([self.bin / 'hyprlock'], env=self.env, start_new_session=True)
+        self.addCleanup(client.wait)
+        self.addCleanup(self.stop_group, client.pid)
+        deadline = time.monotonic() + 3
+        while not (self.runtime / 'ready').exists():
+            self.assertLess(time.monotonic(), deadline)
+            time.sleep(.02)
+        start = Path(f'/proc/{client.pid}/stat').read_text().split()[21]
+        (self.runtime / 'session-stack-test-hyprlock.owner').write_text(f'{client.pid} {start}\n')
+        self.stub('pgrep', 'exit 0')
+        self.hold_launcher_file()
+        code, output = self.lock()
+        self.assertNotEqual(code, 0, output)
+        self.assertIn('without compositor confirmation', output)
+        self.stub('hyprctl', self.compositor(locked='true'))
+        code, output = self.lock()
+        self.assertEqual(code, 0, output)
+
+    def test_queued_request_skips_enrollment_probe(self):
+        self.hold_launcher_file()
+        self.stub('hyprctl', self.compositor(locked='true'))
+        self.settings(f'open("{self.runtime}/probed", "w").close()')
+        code, output = self.lock(command=[self.entry, 'lock'])
+        self.assertEqual(code, 0, output)
+        self.assertFalse((self.runtime / 'probed').exists())
+
+    def test_partial_component_list_selects_recovery(self):
+        self.stub('find', r"printf 'shell.qml\0'; exit 1")
+        _, output = self.lock()
+        self.assert_recovered(output)
+
+    def test_missing_module_listing_selects_recovery(self):
+        source = self.root / 'quickshell/session-stack-lock'
+        config = self.root / 'alias'
+        shutil.copytree(source, config)
+        (source / 'common').mkdir()
+        (source / 'common/qmldir').write_text('SessionSurface SessionSurface.qml\n')
+        self.env['SESSION_STACK_LOCK_CONFIG_DIR'] = str(config)
+        _, output = self.lock()
+        self.assert_recovered(output)
+        self.assertIn('common/qmldir', output)
+
+    def test_separate_qml_copy_still_checked(self):
+        config = self.root / 'alias'
+        config.mkdir()
+        (config / 'shell.qml').write_text('// stale')
+        self.env['SESSION_STACK_LOCK_CONFIG_DIR'] = str(config)
+        _, output = self.lock()
+        self.assert_recovered(output)
+        self.assertIn('component is stale', output)
+
     def test_healthy_request_uses_quickshell_and_restores_the_option(self):
+        self.stub('hyprctl', 'echo "$*" >> "$XDG_RUNTIME_DIR/queries"\n' + self.compositor())
         code, output = self.lock()
         self.assertEqual(code, 0, output)
         self.assertTrue(self.started('quickshell'), output)
         self.assertFalse(self.started('hyprlock'), output)
+        # Read the original once, then verify the enable and restore writes.
+        self.assertEqual((self.runtime / 'queries').read_text().count('getoption'), 3)
         self.assertEqual((self.runtime / 'restore').read_text(), '0\n')
         self.assertEqual(list(self.runtime.glob('session-stack-lock.*')), [])
 
@@ -146,20 +234,33 @@ touch "$XDG_RUNTIME_DIR/quickshell-started"
                 self.assert_recovered(output)
                 self.assertIn('No usable authentication methods', output)
 
+    def test_check_reports_invalid_restore_option_without_launching(self):
+        self.stub('hyprctl', self.compositor(getoption="""echo '{"int":2}'"""))
+        code, output = self.lock(command=[self.launcher, '--check'])
+        self.assertNotEqual(code, 0)
+        self.assertIn('Could not read misc:allow_session_lock_restore', output)
+        self.assertFalse(self.started('hyprlock'))
+        self.assertFalse(self.started('quickshell'))
+
     def test_failed_restore_option_selects_hyprlock(self):
         cases = {
             'write fails': self.compositor(evaluate='exit 1'),
             'write is ignored': self.compositor(evaluate=':'),
             'read fails': self.compositor(getoption='exit 1'),
             'read is malformed': self.compositor(getoption='echo "{}"'),
-            # Preflight reads the option once; fail on the next read.
-            'read fails after preflight': self.compositor(getoption='''
-if test -f "$XDG_RUNTIME_DIR/read-once"; then exit 1; fi
-touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
+            'invalid boolean': self.compositor(getoption="""echo '{"bool":"false"}'"""),
+            'invalid integer': self.compositor(getoption="""echo '{"int":"0"}'"""),
+            'verification exits nonzero': self.compositor(getoption="""
+if [[ -f $XDG_RUNTIME_DIR/restore ]]; then echo '{"int":1}'; exit 1; fi
+echo '{"int":0}'"""),
+            'read fails after write': self.compositor(getoption="""
+[[ ! -f $XDG_RUNTIME_DIR/restore ]] || exit 1
+echo '{"int":0}'"""),
         }
         for name, body in cases.items():
             with self.subTest(name):
-                (self.runtime / 'hyprlock-started').unlink(missing_ok=True)
+                for marker in ('restore', 'hyprlock-started', 'quickshell-started'):
+                    (self.runtime / marker).unlink(missing_ok=True)
                 self.stub('hyprctl', body)
                 _code, output = self.lock()
                 self.assert_recovered(output)
@@ -183,7 +284,7 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
         self.assert_recovered(output)
 
     def test_unusable_runtime_files_select_hyprlock(self):
-        launcher_file = self.runtime / 'session-stack-lock-launcher.lock'
+        launcher_file = self.runtime / 'session-stack-test-lock-launcher.lock'
         launcher_file.mkdir()
         _code, output = self.lock()
         self.assert_recovered(output)
@@ -232,7 +333,7 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
         self.assertLess(time.monotonic() - started, 3)
 
     def hold_launcher_file(self):
-        holder = open(self.runtime / 'session-stack-lock-launcher.lock', 'w')
+        holder = open(self.runtime / 'session-stack-test-lock-launcher.lock', 'w')
         self.addCleanup(holder.close)
         fcntl.flock(holder, fcntl.LOCK_EX)
         return holder
@@ -276,7 +377,7 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
         self.hold_launcher_file()
         clock = '${BASH_MONOSECONDS:-$SECONDS}'
         source = self.launcher.read_text()
-        self.assertEqual(source.count(clock), 2)
+        self.assertEqual(source.count(clock), 6)
         self.launcher.write_text(source.replace(clock, '$(<"$XDG_RUNTIME_DIR/clock")'))
         self.set_clock(100)
         self.stub('hyprctl', self.compositor(
@@ -469,14 +570,14 @@ touch "$XDG_RUNTIME_DIR/hyprlock-started"
 
     def test_fast_nonzero_hyprlock_exit_clears_markers_and_logs_reason(self):
         self.set_policy('recovery-only')
-        stale_marker = self.runtime / 'session-stack-hyprlock.owner'
+        stale_marker = self.runtime / 'session-stack-test-hyprlock.owner'
         stale_marker.write_text('999999 12345\n')
         self.stub('hyprlock', self.hyprlock('exit 1'))
 
         code, output = self.lock()
         self.assertEqual(code, 1, output)
         self.assertIn('Hyprlock recovery exited immediately with status 1', output)
-        self.assertEqual(list(self.runtime.glob('session-stack-hyprlock.owner*')), [])
+        self.assertEqual(list(self.runtime.glob('session-stack-test-hyprlock.owner*')), [])
 
         # Also cover fast Hyprlock failure after QuickShell crashes without unlock marker.
         self.set_policy('patched-primary-allowed')
@@ -486,7 +587,7 @@ touch "$XDG_RUNTIME_DIR/hyprlock-started"
         self.assertEqual(code, 1, output)
         self.assertIn('Hyprlock recovery exited immediately with status 1', output)
         self.assertEqual(output.count('Hyprlock recovery exited immediately with status 1'), 1)
-        self.assertEqual(list(self.runtime.glob('session-stack-hyprlock.owner*')), [])
+        self.assertEqual(list(self.runtime.glob('session-stack-test-hyprlock.owner*')), [])
 
     def test_stopped_launcher_keeps_marker_of_running_hyprlock(self):
         self.stub('quickshell', self.quickshell('exit 2'))
@@ -496,7 +597,7 @@ touch "$XDG_RUNTIME_DIR/hyprlock-started"
 sleep 60 &
 child=$!
 wait "$child"'''))
-        marker = self.runtime / 'session-stack-hyprlock.owner'
+        marker = self.runtime / 'session-stack-test-hyprlock.owner'
         with open(self.root / 'output', 'w+') as output:
             process = subprocess.Popen([str(self.launcher), 'lock'], env=self.env,
                                        stdin=subprocess.DEVNULL, stdout=output,

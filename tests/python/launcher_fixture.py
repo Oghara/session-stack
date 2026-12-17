@@ -18,6 +18,7 @@ class LauncherFixture:
         self.launcher.write_text(
             LAUNCHER.read_text()
             .replace('"/etc/pam.d/', f'"{root}/etc/pam.d/')
+            .replace('/run/session-stack-faillock', f'{root}/run/session-stack-faillock')
             .replace('=/etc/security/', f'={root}/etc/security/'))
         self.launcher.chmod(0o755)
         (root / 'etc/pam.d/hyprlock').write_text('auth include session-stack-lock-password\n')

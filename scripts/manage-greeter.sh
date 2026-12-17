@@ -54,7 +54,7 @@ materialize_release() {
     unlink -- "$target/common"
     cp -a -- "$project_root/quickshell/common" "$target/common"
     "$project_root/scripts/generate-system-data.py" \
-        --output "$target/GeneratedSystemData.qml"
+        --write-policy --output "$target/GeneratedSystemData.qml"
 }
 
 release_tree_is_immutable() {
@@ -63,12 +63,8 @@ release_tree_is_immutable() {
         -o -type d ! -perm 0555 -o -type f ! -perm 0444 \) -print -quit) ]]
 }
 
-# Serialize every mutating command. activate stages first, so the lock is
-# taken once per process.
+# Serialize every mutating command, including the compatibility check.
 acquire_lock() {
-    if [[ -n ${manage_lock_fd:-} ]]; then
-        return
-    fi
     install -d -o root -g root -m 0755 "$launcher_dir"
     exec {manage_lock_fd}>"$lock_file"
     if ! flock -n "$manage_lock_fd"; then
@@ -225,10 +221,12 @@ txn_abort() {
             rm -f -- "$target" || failed=1
             continue
         fi
-        restore=$(config_temp "$target") \
-            && cp -a -- "$snapshot" "$restore" \
-            && mv --no-copy -fT -- "$restore" "$target" \
-            || { failed=1; rm -f -- "${restore:-}"; }
+        if ! restore=$(config_temp "$target") \
+                || ! cp -a -- "$snapshot" "$restore" \
+                || ! mv --no-copy -fT -- "$restore" "$target"; then
+            failed=1
+            rm -f -- "${restore:-}"
+        fi
     done
     if [[ -n $txn_created_release && -d $txn_created_release ]]; then
         chmod -R u+w -- "$txn_created_release"
@@ -265,7 +263,9 @@ stage_dir=""
 work_dir=""
 next_link=""
 
-stage_release() {
+deploy_release() {
+    local mode=$1
+    local upgrade_selector=0
     local digest
     local release_name
     local release_dir
@@ -287,6 +287,14 @@ stage_release() {
 
     require_root
     acquire_lock
+    if grep -Fq 'pam_session_stack_greeter.so' "$pam_target" 2>/dev/null &&
+            ! cmp --silent "$candidate_pam" "$pam_target"; then
+        if [[ $mode == stage ]]; then
+            echo "The active selector needs the new PAM controls. Review the policy and use attended activation." >&2
+            exit 1
+        fi
+        upgrade_selector=1
+    fi
     install -d -o root -g root -m 0755 "$release_base" "$launcher_dir"
     trap cleanup_stage EXIT
 
@@ -339,8 +347,15 @@ stage_release() {
     rm -f -- "$next_link"
     ln -s "releases/$release_name" "$next_link"
 
-    # Commit.
+    # Activation and staging share a journal. On upgrades tighten the controls
+    # before replacing the selector, so a denial cannot fall through to password.
+    if [[ $mode == activate ]]; then
+        prepare_activation
+    fi
     txn_begin
+    if (( upgrade_selector )); then
+        txn_install "$candidate_pam" "$pam_target"
+    fi
     if [[ ! -e $release_dir && ! -L $release_dir ]]; then
         mv -T -- "$stage_dir" "$release_dir"
         stage_dir=""
@@ -368,9 +383,12 @@ stage_release() {
     mv -Tf -- "$next_link" "$current_link"
     txn_link_switched=1
     if [[ $(readlink -- "$current_link") != "releases/$release_name" \
-            || ! -r $current_link/shell.qml ]]; then
+            || ! -r $current_link/shell.qml || ! -r $current_link/auth-policy ]]; then
         echo "Release pointer failed validation." >&2
         exit 1
+    fi
+    if [[ $mode == activate ]]; then
+        install_activation "$upgrade_selector"
     fi
     txn_commit
     cleanup_stage
@@ -477,6 +495,17 @@ status() {
     return "$result"
 }
 
+is_packaged_candidate() {
+    local candidate=$1 path=$2
+    if cmp --silent "$candidate" "$path"; then
+        return 0
+    fi
+    # Exact digest of the pre-policy selector shipped through eef6d7e.
+    # Preserve administrator variants even if they also reference the module.
+    [[ $candidate == "$candidate_pam" &&
+        $(sha256sum <"$path") == "b4acf3c87cf2747cea07e1f171755580851a9bc348503c55bec5680a4a84818e  -" ]]
+}
+
 # Record what /etc held before the first activation. A backup holds the
 # original file; an absence marker records that there was none. Either record
 # survives later activate/rollback cycles, so a re-activation never mistakes
@@ -492,11 +521,11 @@ record_original() {
     fi
     if [[ -e $marker ]]; then
         # A file that appeared later and is ours is not an admin original.
-        if [[ ! -f $target ]] || cmp --silent "$candidate" "$target" \
+        if [[ ! -f $target ]] || is_packaged_candidate "$candidate" "$target" \
                 || cmp --silent "$recovery" "$target"; then
             return 0
         fi
-    elif [[ -f $target ]] && cmp --silent "$candidate" "$target"; then
+    elif [[ -f $target ]] && is_packaged_candidate "$candidate" "$target"; then
         echo "Not recording $target as the original: it is already the candidate." >&2
         return 0
     fi
@@ -518,7 +547,7 @@ rollback_source() {
     local backup=$1
     local candidate=$2
     local recovery=$3
-    if [[ -f $backup ]] && ! cmp --silent "$candidate" "$backup"; then
+    if [[ -f $backup ]] && ! is_packaged_candidate "$candidate" "$backup"; then
         printf '%s\n' "$backup"
         return
     fi
@@ -535,21 +564,27 @@ activate() {
         echo "First verify a TTY login and keep a root shell available." >&2
         exit 2
     fi
-    stage_release
-    if [[ ! -r $current_link/shell.qml || ! -x $launcher_target \
-            || ! -f $pam_module_target ]]; then
-        echo "Staged greeter release is incomplete; not activating." >&2
-        exit 1
-    fi
+    deploy_release activate
+    echo "Session Stack Greeter will be used on the next greetd start."
+    echo "greetd was not restarted. Roll back with: sudo $0 rollback"
+}
+
+prepare_activation() {
     prepare_pam_storage
     install -d -o root -g root -m 0755 /etc/greetd
     record_original "$greetd_target" "$greetd_backup" \
         "$candidate_lua" "$recovery_lua" "$greetd_absent_marker"
     record_original "$pam_target" "$pam_backup" \
         "$candidate_pam" "$recovery_pam" "$pam_absent_marker"
+}
 
-    trap txn_abort EXIT
-    txn_begin
+install_activation() {
+    local upgraded_selector=$1
+    if [[ ! -r $current_link/shell.qml || ! -x $launcher_target \
+            || ! -f $pam_module_target ]]; then
+        echo "Staged greeter release is incomplete; not activating." >&2
+        exit 1
+    fi
     if [[ ! -e $greetd_config_target ]]; then
         txn_install "$greetd_config_source" "$greetd_config_target"
     elif ! grep -Fq '/etc/greetd/hyprland.lua' "$greetd_config_target"; then
@@ -560,12 +595,10 @@ activate() {
     fi
     # PAM before the compositor config: the candidate greeter must never run
     # against a PAM stack without the selector module.
-    txn_install "$candidate_pam" "$pam_target"
+    if (( ! upgraded_selector )); then
+        txn_install "$candidate_pam" "$pam_target"
+    fi
     txn_install "$candidate_lua" "$greetd_target"
-    txn_commit
-    trap - EXIT
-    echo "Session Stack Greeter will be used on the next greetd start."
-    echo "greetd was not restarted. Roll back with: sudo $0 rollback"
 }
 
 rollback() {
@@ -605,7 +638,7 @@ rollback() {
 
 case "${1:-}" in
     stage)
-        stage_release
+        deploy_release stage
         ;;
     status)
         status
