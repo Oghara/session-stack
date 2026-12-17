@@ -85,7 +85,6 @@ Item {
 
     readonly property int liveBots: relayState.bots.live
 
-    // Personality activity inputs
     readonly property bool spriteAlert: !lost && !retired && Boolean(
         frame.probe === safeBranch || relayState.chip
         || (frame && ((safeBranch === 1 && (frame.tracing || frame.jamming || frame.scrubbing))
@@ -125,7 +124,7 @@ Item {
         scale: root.entranceScale * (1 + .022 * root.cardHit)
         transformOrigin: Item.Center
 
-        // 310x120 design-space card scaled to fit 282x110 (0.9097x, matching original 0.91x).
+        // 310x120 design-space card scaled to fit 282x110.
         Item {
             id: designCard
             x: (parent.width - 310 * root.cardScale) * 0.5
@@ -181,7 +180,6 @@ Item {
                     pointerX: root.pointerX + 102 * root.cardScale
                     pointerY: root.pointerY - 4 * root.cardScale
                 }
-                // Portrait bay reconstruction sweep during replacement PID mount.
                 Item {
                     visible: root.rebuildLevel < .99 && !root.lost
                     x: -47; y: -44 + 88 * (1 - root.rebuildLevel)
@@ -198,7 +196,6 @@ Item {
                         }
                     }
                 }
-                // Character-specific quarantine fracture glass.
                 SwitchboardPath {
                     visible: root.lost
                     x: -53; y: -62; path: root.fracturePath
@@ -278,7 +275,6 @@ Item {
                 x: 125; y: 84; height: 24; color: root.accent; font.pixelSize: 17; font.letterSpacing: 2
                 text: root.lost ? "SIGNAL LOST" : "RELEASED"
             }
-            // Sampleable impact / link flash wash across the card face.
             SwitchboardPath {
                 visible: root.flash > .001 || root.cardHit > .01
                 path: root.outline; stroke: "transparent"
@@ -287,7 +283,7 @@ Item {
             }
         }
 
-        // Death glitch scan bars (matches worker() destruction pulse)
+        // Death glitch scan bars.
         Repeater {
             model: root.glitchOpacity > 0.001 ? 5 : 0
             Rectangle {

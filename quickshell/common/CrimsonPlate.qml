@@ -105,13 +105,11 @@ Item {
             joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
             PathSvg { path: plate.layerIndex === 2 ? "M122 2h8v21h-8Z" : "M0 0" }
         }
-        // Side skirt body.
         ShapePath {
             strokeColor: plate.ink; strokeWidth: 2; fillColor: plate.panel
             joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
             PathSvg { path: "M-122 0L0 -53L122 0V26L0 82L-122 26Z" }
         }
-        // Top deck surface.
         ShapePath {
             strokeColor: plate.ink; strokeWidth: 2; fillColor: plate.base
             joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
@@ -162,26 +160,22 @@ Item {
                       + "M-129 8h6M-129 16h6"
             }
         }
-        // AUX dock indicator bars on Layer 2 right edge.
         ShapePath {
             strokeColor: plate.layerIndex === 2 && plate.auxActive ? "#d8f6ff" : "transparent"
             strokeWidth: plate.layerIndex === 2 && plate.auxActive ? 2 : 0
             fillColor: "transparent"; capStyle: ShapePath.FlatCap
             PathSvg { path: plate.layerIndex === 2 && plate.auxActive ? "M124 8h5M124 16h5" : "M0 0" }
         }
-        // Left-skirt cooling / relay channels.
         ShapePath {
             strokeColor: plate.rule; strokeWidth: plate.layerIndex === 1 ? 2 : 1.5; fillColor: "transparent"
             capStyle: ShapePath.FlatCap
             PathSvg { path: plate.leftChannelPath }
         }
-        // Health telemetry ticks (lit) + layer-specific left-skirt contact highlight.
         ShapePath {
             strokeColor: plate.ink; strokeWidth: plate.layerIndex === 2 ? 4.4 : 4; fillColor: "transparent"
             capStyle: ShapePath.FlatCap
             PathSvg { path: plate.ticks(true) + plate.leftAccentPath }
         }
-        // Health telemetry ticks (unlit).
         ShapePath {
             strokeColor: plate.rule; strokeWidth: plate.layerIndex === 2 ? 4.4 : 4; fillColor: "transparent"
             capStyle: ShapePath.FlatCap
@@ -211,7 +205,6 @@ Item {
         visible: plate.layerIndex > 0 && plate.castShadow > .01
         opacity: plate.castShadow
         preferredRendererType: Shape.CurveRenderer
-        // Outer soft penumbra confined strictly within top diamond.
         ShapePath {
             strokeColor: "transparent"; fillColor: "#060309"
             PathSvg {
@@ -221,7 +214,6 @@ Item {
                     + "L0 -45Z"
             }
         }
-        // Tighter core contact shadow directly beneath the upper slab.
         ShapePath {
             strokeColor: "transparent"; fillColor: "#040207"
             PathSvg {
@@ -300,7 +292,7 @@ Item {
         stroke: "#ffc4bc"; thickness: 1.8
     }
 
-    // Sampleable impact shock-diamond and bright bevel flash (no lifecycle hitPulse).
+    // Sampleable impact shock-diamond and bright bevel flash.
     Shape {
         visible: plate.impact > .01
         opacity: plate.impact
@@ -337,7 +329,6 @@ Item {
         visible: plate.repair < .995
         readonly property real prog: Math.max(0, Math.min(1, plate.repair))
         readonly property real rem: 1 - prog
-        // Wireframe assembly blueprint + converging vertex clamps.
         Shape {
             preferredRendererType: Shape.CurveRenderer
             opacity: Math.min(1, parent.rem * 1.6)
@@ -347,7 +338,6 @@ Item {
                 joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
                 PathSvg { path: "M-122 0L0 -53L122 0L0 54Z" }
             }
-            // Four corner alignment clamps sliding onto the diamond vertices.
             ShapePath {
                 strokeColor: "#e6fbff"; strokeWidth: 2; fillColor: "transparent"
                 joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
@@ -363,7 +353,6 @@ Item {
                     }
                 }
             }
-            // Assembly scan-line sweeping diagonally across the top deck.
             ShapePath {
                 strokeColor: "#edfcff"; strokeWidth: 2.2; fillColor: "transparent"
                 capStyle: ShapePath.FlatCap
@@ -379,7 +368,6 @@ Item {
                 }
             }
         }
-        // Isometric-axis converging chassis fragments.
         Repeater {
             model: plate.repair < .995 ? 12 : 0
             Rectangle {
@@ -395,7 +383,6 @@ Item {
             }
         }
     }
-    // Crisp lock-in flash as reconstruction completes.
     SwitchboardPath {
         visible: plate.lockFlash > .01
         path: "M-122 0L0 54L122 0"

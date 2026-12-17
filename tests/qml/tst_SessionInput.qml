@@ -23,8 +23,6 @@ TestCase {
                 anchors.fill: parent
                 flow: parent.flow
                 credentials: parent.credentials
-                previewMode: true
-                displayName: "TEST"
                 passwordStatus: "Password ready"
                 faceStatus: "Face ready"
                 fingerprintStatus: "Fingerprint ready"

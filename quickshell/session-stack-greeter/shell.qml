@@ -129,7 +129,6 @@ ShellRoot {
             controller.username = "";
             controller.command = [];
             controller.phase = GreeterController.InfrastructureError;
-            controller.statusText = "IDENTITY OR SYSTEM ROUTE INCOMPLETE";
             return false;
         }
         return controller.begin(selection.selectedUsername,
@@ -193,12 +192,7 @@ ShellRoot {
         faceAuthenticationEnabled: root.faceAuthenticationEnabled
         fingerprintAuthenticationEnabled: root.fingerprintAuthenticationEnabled
 
-        onLaunchAcknowledged: {
-            if (!root.fakeMode)
-                Qt.quit();
-            else
-                statusText = "PREVIEW SESSION ACKNOWLEDGED // NO PROCESS STARTED";
-        }
+        onLaunchAcknowledged: if (!root.fakeMode) Qt.quit()
 
         onRecoveryRequired: {
             if (!root.fakeMode)
@@ -225,7 +219,6 @@ ShellRoot {
             if (root.fakeMode) {
                 controller.backendReusable = true;
                 controller.phase = GreeterController.Idle;
-                controller.statusText = "GREETER LINK IDLE";
             }
         }
     }
@@ -243,9 +236,6 @@ ShellRoot {
             id: greeterSurface
             flow: sceneFlow
             credentials: credentialState
-            previewMode: root.ordinaryWindow
-            authenticationMode: true
-            displayName: selection.selectedSystem ? selection.selectedSystem.label : "SELECT SESSION"
             userLabel: selection.selectedUserLabel
             passwordStatus: controller.promptText
             faceStatus: controller.faceStatus

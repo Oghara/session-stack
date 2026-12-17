@@ -35,10 +35,8 @@ TestCase {
             biometricsEnabled: false
             realLock: false
             sessionSecure: false
-            localAuthCheck: true
             faceEnabled: false
             fingerprintEnabled: false
-            initialStatusText: "Ready"
         }
     }
     Component {
@@ -94,7 +92,6 @@ TestCase {
     function secureFakeLock() {
         // All channels are inert test objects. No compositor or PAM is used.
         auth.requestedMode = "lock";
-        auth.localAuthCheck = false;
         auth.realLock = true;
         auth.sessionSecure = true;
         auth.handleSessionSecurityChanged(true);
@@ -291,20 +288,16 @@ TestCase {
         verify(auth.responseSecret);
         verify(!auth.accepted);
     }
-    function test_sleepInvalidatesPendingResponse() {
+    function test_resumeRestoresAuthenticationWithoutAcceptingStaleResults() {
         requestSecondPrompt();
-        auth.pauseForSleep();
+        auth.handleSleepEvent("sleep");
+        verify(auth.systemSleepPending);
         verify(!password.active);
         verify(!auth.awaitingResponse);
         password.completed(true);
         verify(!auth.accepted);
         auth.submit("late response");
         compare(password.starts, 1);
-    }
-    function test_resumeRestoresAuthenticationWithoutAcceptingStaleResults() {
-        requestSecondPrompt();
-        auth.handleSleepEvent("sleep");
-        verify(auth.systemSleepPending);
         auth.handleSleepEvent("ready");
         verify(auth.systemSleepPending);
         auth.handleSleepEvent("resume");

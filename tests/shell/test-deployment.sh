@@ -34,7 +34,11 @@ cp -- "$project_root/tests/pam.d/system-local-login" \
 run_isolated() {
     local extra_mounts=()
     if [[ -n ${test_project_override:-} ]]; then
-        extra_mounts=(--ro-bind "$test_project_override" "$project_root")
+        extra_mounts+=(--ro-bind "$test_project_override" "$project_root")
+    fi
+    if [[ -n ${test_source_config:-} ]]; then
+        extra_mounts+=(--ro-bind "$test_source_config"
+            "$project_root/quickshell/session-stack-greeter")
     fi
     bwrap \
         --unshare-user \
@@ -47,23 +51,6 @@ run_isolated() {
         --bind "$test_root/local-share" /usr/local/share \
         --bind "$test_root/local-lib" /usr/local/lib \
         "${extra_mounts[@]}" \
-        --chdir "$project_root" \
-        "$@"
-}
-
-run_isolated_with_source_config() {
-    bwrap \
-        --unshare-user \
-        --uid 0 \
-        --gid 0 \
-        --ro-bind / / \
-        --proc /proc \
-        --dev /dev \
-        --bind "$test_root/etc" /etc \
-        --bind "$test_root/local-share" /usr/local/share \
-        --bind "$test_root/local-lib" /usr/local/lib \
-        --ro-bind "$test_root/source-config" \
-            "$project_root/quickshell/session-stack-greeter" \
         --chdir "$project_root" \
         "$@"
 }
@@ -182,7 +169,7 @@ cp -a -- "$project_root/quickshell/session-stack-greeter" \
     "$test_root/source-config"
 chmod u+w "$test_root/source-config/shell.qml"
 printf '\n' >> "$test_root/source-config/shell.qml"
-if run_isolated_with_source_config \
+if test_source_config="$test_root/source-config" run_isolated \
         ./scripts/manage-greeter.sh status >/dev/null; then
     echo "Greeter status accepted unstaged source QML." >&2
     exit 1

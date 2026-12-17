@@ -8,34 +8,17 @@ import tempfile
 import time
 import unittest
 
-
-LAUNCHER = Path(__file__).resolve().parents[2] / 'scripts/open-session-lock.sh'
+from launcher_fixture import LauncherFixture, PROJECT
 
 
 @unittest.skipIf(os.geteuid() == 0, 'The lock launcher requires a desktop user.')
-class LockPreparationTests(unittest.TestCase):
+class LockPreparationTests(LauncherFixture, unittest.TestCase):
     def setUp(self):
-        self.directory = tempfile.TemporaryDirectory()
-        self.addCleanup(self.directory.cleanup)
-        self.root = Path(self.directory.name)
-        scripts = self.root / 'scripts'
-        scripts.mkdir()
-        self.launcher = scripts / LAUNCHER.name
-        self.launcher.write_text(
-            LAUNCHER.read_text()
-            .replace('"/etc/pam.d/', f'"{self.root}/etc/pam.d/')
-            .replace('=/etc/security/', f'={self.root}/etc/security/'))
-        self.launcher.chmod(0o755)
-        for path in ('etc/pam.d', 'fallback', 'system'):
-            (self.root / path).mkdir(parents=True)
-        (self.root / 'etc/pam.d/hyprlock').write_text(
-            'auth include session-stack-lock-password\n')
-        shutil.copy2(LAUNCHER.parents[1] / 'fallback/hyprlock.conf',
-                     self.root / 'fallback/hyprlock.conf')
-        (self.root / 'system/session-stack-lock-policy').write_text(
-            'primary_lock_policy=recovery-only\n')
-        self.bin = self.root / 'bin'
-        self.bin.mkdir()
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        self.install_launcher(root, root / 'bin')
+        self.set_policy('recovery-only')
         self.stub('pgrep', 'exit 1')
         self.stub('hyprlock', self.hyprlock(
             'echo $$ > "$XDG_RUNTIME_DIR/lock-pid"\nexec sleep 60'))
@@ -55,20 +38,6 @@ fi
 ''')
         self.env = {**os.environ, 'PATH': f'{self.bin}:/usr/bin:/bin',
                     'XDG_RUNTIME_DIR': str(self.root), 'HOME': str(self.root)}
-
-    def stub(self, name, body):
-        path = self.bin / name
-        path.write_text('#!/bin/bash\n' + body + '\n')
-        path.chmod(0o755)
-
-    @staticmethod
-    def hyprlock(body, help_output='--no-fade-in\n--config'):
-        return f'''
-if [[ " $* " == *" --help "* ]]; then
-    printf '%b\\n' '{help_output}'
-    exit 0
-fi
-{body}'''
 
     def prepare(self, timeout):
         process = subprocess.Popen([str(self.launcher), '--prepare-sleep'],
@@ -102,22 +71,9 @@ fi
         self.assertEqual(code, 1, stdout + stderr)
         self.assertIn('No lock client reported both', stderr)
 
-    def test_quickshell_must_acknowledge_biometric_shutdown(self):
+    def test_unacknowledged_biometric_shutdown_fails_and_clears_the_pause(self):
         # An existing lock has no managed-Hyprlock marker, so QuickShell must
         # acknowledge its own workers. Compositor security alone is not enough.
-        self.stub('pgrep', 'exit 0')
-        self.stub('hyprctl', 'echo true')
-        self.stub('quickshell', '''
-case "${*: -1}" in
-    status) echo secure ;;
-    prepareForSleep) echo stopping ;;
-esac
-''')
-        code, stdout, stderr = self.prepare(timeout=12)
-        self.assertEqual(code, 1, stdout + stderr)
-        self.assertIn('No lock client reported both', stderr)
-
-    def test_failed_preparation_clears_the_sleep_pause(self):
         self.stub('pgrep', 'exit 0')
         self.stub('hyprctl', 'echo true')
         self.stub('quickshell', '''
@@ -129,11 +85,12 @@ esac
 ''')
         code, stdout, stderr = self.prepare(timeout=12)
         self.assertEqual(code, 1, stdout + stderr)
+        self.assertIn('No lock client reported both', stderr)
         self.assertFalse((self.root / 'paused').exists())
 
     def test_public_resume_uses_checkout_path_without_hardware_detection(self):
         entry = self.root / 'session-stack'
-        shutil.copy2(LAUNCHER.parents[1] / 'session-stack', entry)
+        shutil.copy2(PROJECT / 'session-stack', entry)
         # Deliberately omit lock-settings.py: resume must not probe biometrics.
         self.stub('quickshell', '''
 [[ $1 == ipc && $3 == --path ]] || exit 2
@@ -154,8 +111,7 @@ printf '%s' "$4" > "$XDG_RUNTIME_DIR/resume-path"
         self.assertIn('Could not resume authentication', result.stderr)
 
     def test_backend_requires_capability_and_compatible_executable(self):
-        policy = self.root / 'system/session-stack-lock-policy'
-        policy.write_text('primary_lock_policy=patched-primary-allowed\n')
+        self.set_policy('patched-primary-allowed')
         for capability, compatibility, expected in (
             (0, 0, 'quickshell'), (0, 1, 'managed-hyprlock'),
             (1, 0, 'managed-hyprlock'), (0, 127, 'managed-hyprlock'),
@@ -171,8 +127,7 @@ printf '%s' "$4" > "$XDG_RUNTIME_DIR/resume-path"
                     self.assertIn('Qt compatibility check failed', result.stderr)
 
     def test_hung_compatibility_probe_falls_back_before_launch(self):
-        (self.root / 'system/session-stack-lock-policy').write_text(
-            'primary_lock_policy=patched-primary-allowed\n')
+        self.set_policy('patched-primary-allowed')
         self.stub('pacman', 'exit 0')
         self.stub('quickshell', '''
 if [[ $1 == --private-check-compat ]]; then exec sleep 60; fi

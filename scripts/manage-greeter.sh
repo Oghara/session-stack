@@ -59,11 +59,8 @@ materialize_release() {
 
 release_tree_is_immutable() {
     local tree=$1
-    [[ -z $(find "$tree" ! -user root -print -quit) ]] \
-        && [[ -z $(find "$tree" ! -group root -print -quit) ]] \
-        && [[ -z $(find "$tree" ! -type d ! -type f -print -quit) ]] \
-        && [[ -z $(find "$tree" -type d ! -perm 0555 -print -quit) ]] \
-        && [[ -z $(find "$tree" -type f ! -perm 0444 -print -quit) ]]
+    [[ -z $(find "$tree" \( ! -user root -o ! -group root -o ! -type d ! -type f \
+        -o -type d ! -perm 0555 -o -type f ! -perm 0444 \) -print -quit) ]]
 }
 
 # Serialize every mutating command. activate stages first, so the lock is

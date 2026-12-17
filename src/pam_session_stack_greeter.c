@@ -15,7 +15,6 @@
     "/usr/local/lib/session-stack-greeter/authenticate-biometric"
 #define FACE_SELECTOR "session-stack-greeter:face:v1"
 #define FINGERPRINT_SELECTOR "session-stack-greeter:fingerprint:v1"
-#define PASSWORD_SELECTOR "session-stack-greeter:password:v1"
 
 static int run_biometric_helper(const char *selector, const char *user) {
     pid_t child = fork();
@@ -63,10 +62,7 @@ PAM_EXTERN int pam_sm_authenticate(pam_handle_t *handle, int flags,
         if (result != PAM_SUCCESS || selector == NULL)
             return result == PAM_SUCCESS ? PAM_CONV_ERR : result;
 
-        if (strcmp(selector, PASSWORD_SELECTOR) == 0) {
-            free(selector);
-            return PAM_IGNORE;
-        }
+        // Password and unknown selectors fall through to the password stack.
         if (strcmp(selector, FACE_SELECTOR) != 0
                 && strcmp(selector, FINGERPRINT_SELECTOR) != 0) {
             free(selector);

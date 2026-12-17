@@ -36,7 +36,6 @@ QtObject {
     property string fingerprintStatus: biometricSelectionEnabled
         ? "Fingerprint ready. Select to scan."
         : "Biometric login is not configured"
-    property string statusText: "GREETER LINK IDLE"
     property string promptText: "Waiting for greetd"
     property bool promptSecret: true
     property bool responseRequired: false
@@ -78,7 +77,6 @@ QtObject {
         launchTimer.stop();
         clearSecrets();
         phase = GreeterController.InfrastructureError;
-        statusText = message || "GREETD TRANSPORT ERROR";
         if (shouldCancel && backend)
             backend.cancelSession();
         recoveryRequired();
@@ -129,15 +127,10 @@ QtObject {
         clearPrompt();
         phase = GreeterController.Authenticating;
         conversationActive = true;
-        if (authenticationMethod === "face") {
+        if (authenticationMethod === "face")
             faceStatus = "Starting camera…";
-            statusText = "STARTING FACE ID // " + username.toUpperCase();
-        } else if (authenticationMethod === "fingerprint") {
+        else if (authenticationMethod === "fingerprint")
             fingerprintStatus = "Touch the fingerprint reader";
-            statusText = "SCANNING FINGERPRINT // " + username.toUpperCase();
-        } else {
-            statusText = "OPENING PASSWORD CHANNEL // " + username.toUpperCase();
-        }
         promptText = "Waiting for authentication prompt";
         backend.createSession(username);
         return true;
@@ -145,26 +138,14 @@ QtObject {
 
     function begin(selectedUsername, selectedCommand) {
         const normalizedUser = String(selectedUsername || "").trim();
-        if (normalizedUser === "" || !selectedCommand || selectedCommand.length === 0) {
+        if (normalizedUser === "" || !selectedCommand || selectedCommand.length === 0
+                || !backend || !backend.available) {
             phase = GreeterController.InfrastructureError;
-            statusText = "IDENTITY OR SYSTEM ROUTE INCOMPLETE";
             return false;
         }
-        if (!backend || !backend.available) {
-            phase = GreeterController.InfrastructureError;
-            statusText = "GREETD SOCKET UNAVAILABLE";
-            return false;
-        }
-
         if (conversationActive || phase === GreeterController.Ready
-                || phase === GreeterController.Launching) {
-            statusText = "AUTHENTICATION ALREADY IN PROGRESS";
+                || phase === GreeterController.Launching || !backendReusable)
             return false;
-        }
-        if (!backendReusable) {
-            statusText = "FRESH GREETER CONNECTION REQUIRED";
-            return false;
-        }
 
         username = normalizedUser;
         command = Array.from(selectedCommand);
@@ -178,65 +159,41 @@ QtObject {
         fingerprintStatus = biometricSelectionEnabled
             ? "Fingerprint ready. Select to scan."
             : "Biometric login is not configured";
-        statusText = biometricSelectionEnabled
-            ? "SELECT AUTH VECTOR // " + username.toUpperCase()
-            : "ENTER CREDENTIAL // " + username.toUpperCase();
         promptText = "Select an authentication method";
         return true;
     }
 
-    function beginFaceAuthentication() {
-        if (!faceAuthenticationEnabled || username === "" || command.length === 0)
+    function requestBiometric(method) {
+        const face = method === "face";
+        if (!(face ? faceAuthenticationEnabled : fingerprintAuthenticationEnabled)
+                || username === "" || command.length === 0)
             return false;
-        if (conversationActive) {
-            if (selectorPending) {
-                queuedMethod = "";
-                authenticationMethod = "face";
-                faceStatus = "Starting camera…";
-                statusText = "STARTING FACE ID // " + username.toUpperCase();
-                return methodPromptReady ? selectPendingMethod("face") : true;
-            }
-            if (phase === GreeterController.Authenticating
-                    && authenticationMethod !== "password") {
-                queuedMethod = "face";
-                faceStatus = "Face ID queued. Waiting for the current scan.";
-                statusText = "FACE ID QUEUED // WAITING FOR "
-                    + authenticationMethod.toUpperCase();
-                return true;
-            }
-            statusText = "AUTH METHOD CANNOT CHANGE AFTER PASSWORD PROMPT";
-            return false;
+        if (!face) {
+            faceStatus = "Face ID ready. Select to scan.";
+            fingerprintStatus = "Touch the fingerprint reader";
         }
-        return startConversation(username, command, "face", "");
+        if (!conversationActive)
+            return startConversation(username, command, method, "");
+        if (selectorPending) {
+            queuedMethod = "";
+            authenticationMethod = method;
+            if (face)
+                faceStatus = "Starting camera…";
+            return methodPromptReady ? selectPendingMethod(method) : true;
+        }
+        // A password prompt fixes the method for this conversation.
+        if (phase !== GreeterController.Authenticating || authenticationMethod === "password")
+            return false;
+        queuedMethod = method;
+        if (face)
+            faceStatus = "Face ID queued. Waiting for the current scan.";
+        else
+            fingerprintStatus = "Fingerprint retry queued. Waiting for the current scan.";
+        return true;
     }
 
-    function retryBiometrics() {
-        if (!fingerprintAuthenticationEnabled || username === "" || command.length === 0)
-            return false;
-        faceStatus = "Face ID ready. Select to scan.";
-        fingerprintStatus = "Touch the fingerprint reader";
-        if (conversationActive) {
-            if (selectorPending) {
-                queuedMethod = "";
-                authenticationMethod = "fingerprint";
-                statusText = "SCANNING FINGERPRINT // " + username.toUpperCase();
-                return methodPromptReady
-                    ? selectPendingMethod("fingerprint") : true;
-            }
-            if (phase === GreeterController.Authenticating
-                    && authenticationMethod !== "password") {
-                queuedMethod = "fingerprint";
-                fingerprintStatus =
-                    "Fingerprint retry queued. Waiting for the current scan.";
-                statusText = "FINGERPRINT QUEUED // WAITING FOR "
-                    + authenticationMethod.toUpperCase();
-                return true;
-            }
-            statusText = "AUTH METHOD CANNOT CHANGE AFTER PASSWORD PROMPT";
-            return false;
-        }
-        return startConversation(username, command, "fingerprint", "");
-    }
+    function beginFaceAuthentication() { return requestBiometric("face"); }
+    function retryBiometrics() { return requestBiometric("fingerprint"); }
 
     function selectPendingMethod(method) {
         if (!conversationActive || !selectorPending || !methodPromptReady
@@ -249,15 +206,10 @@ QtObject {
         selectorPending = false;
         methodPromptReady = false;
         backend.respond(methodSelector(method));
-        if (method === "face") {
+        if (method === "face")
             faceStatus = "Scanning face…";
-            statusText = "FACE ID ACTIVE // " + username.toUpperCase();
-        } else if (method === "fingerprint") {
+        else if (method === "fingerprint")
             fingerprintStatus = "Touch the fingerprint reader";
-            statusText = "FINGERPRINT ACTIVE // " + username.toUpperCase();
-        } else {
-            statusText = "OPENING PASSWORD CHANNEL // " + username.toUpperCase();
-        }
         return true;
     }
 
@@ -280,8 +232,6 @@ QtObject {
                 queuedMethod = "";
                 queuedPassword = password;
                 authenticationMethod = "password";
-                statusText = "OPENING PASSWORD CHANNEL // "
-                    + username.toUpperCase();
                 return methodPromptReady
                     ? selectPendingMethod("password") : true;
             }
@@ -289,19 +239,12 @@ QtObject {
                 // Queue within this PAM conversation. A cancel/create race can
                 // misread the cancellation acknowledgement as auth success.
                 queuedMethod = "password";
-                queuedPassword = password;
-                statusText = "PASSWORD QUEUED // WAITING FOR BIOMETRIC RESULT";
-                return true;
             }
             queuedPassword = password;
-            statusText = selectorPending
-                ? "PASSWORD QUEUED // WAITING FOR METHOD PROMPT"
-                : "PASSWORD QUEUED // WAITING FOR PASSWORD PROMPT";
             return true;
         }
 
         if (phase !== GreeterController.AwaitingResponse || !responseRequired) {
-            statusText = "AUTH CHANNEL NOT READY";
             clearGeneration += 1;
             return false;
         }
@@ -310,7 +253,6 @@ QtObject {
         methodPromptReady = false;
         phase = GreeterController.Authenticating;
         credentialSubmitted = true;
-        statusText = "AUTHENTICATING // " + username.toUpperCase();
         backend.respond(String(response));
         clearGeneration += 1;
         return true;
@@ -327,7 +269,6 @@ QtObject {
             return false;
         }
         phase = GreeterController.Launching;
-        statusText = "LAUNCHING SESSION // " + username.toUpperCase();
         // Exit only after greetd acknowledges launch; failures use ReGreet.
         launchTimer.restart();
         backend.launch(command, [], false);
@@ -341,7 +282,6 @@ QtObject {
         queuedPassword = "";
         if (queuedMethod === "password") queuedMethod = "";
         clearGeneration += 1;
-        statusText = "QUEUED RESPONSE CLEARED";
         return true;
     }
 
@@ -357,7 +297,6 @@ QtObject {
         command = [];
         clearSecrets();
         phase = GreeterController.Idle;
-        statusText = "GREETER LINK IDLE";
         if (backend && shouldCancel)
             backend.cancelSession();
     }
@@ -372,11 +311,7 @@ QtObject {
                     || controller.phase === GreeterController.Launching)
                 return;
             controller.promptText = message;
-            if (error) {
-                controller.statusText = message;
-                return;
-            }
-            if (!required)
+            if (error || !required)
                 return;
 
             controller.methodPromptReady = true;
@@ -416,9 +351,6 @@ QtObject {
                     return;
                 }
                 controller.authenticationMethod = "pending";
-                controller.statusText =
-                    "SELECT AN ENABLED AUTH METHOD // "
-                    + controller.username.toUpperCase();
                 controller.promptText = controller.passwordAuthenticationEnabled
                     ? "Scan missed; retry an enabled method or enter password"
                     : "Scan missed; retry an enabled biometric method";
@@ -431,8 +363,6 @@ QtObject {
                 controller.phase = GreeterController.Authenticating;
                 controller.credentialSubmitted = true;
                 controller.methodPromptReady = false;
-                controller.statusText = "AUTHENTICATING // "
-                    + controller.username.toUpperCase();
                 controller.backend.respond(password);
                 controller.clearGeneration += 1;
                 return;
@@ -442,8 +372,6 @@ QtObject {
             controller.responseRequired = true;
             controller.promptSecret = !echoResponse;
             controller.phase = GreeterController.AwaitingResponse;
-            controller.statusText = "CREDENTIAL REQUIRED // "
-                + controller.username.toUpperCase();
         }
 
         function onAuthFailure(message) {
@@ -457,7 +385,6 @@ QtObject {
             controller.launchTimer.stop();
             controller.clearSecrets();
             controller.phase = GreeterController.Failed;
-            controller.statusText = message || "AUTHENTICATION REJECTED";
         }
 
         function onReadyToLaunch() {
@@ -472,7 +399,6 @@ QtObject {
             }
             controller.clearSecrets();
             controller.phase = GreeterController.Ready;
-            controller.statusText = "IDENTITY ACCEPTED // SESSION ARMED";
             controller.authenticationAccepted();
         }
 
@@ -499,7 +425,6 @@ QtObject {
 
     property Timer launchTimer: Timer {
         interval: 10000
-        repeat: false
         onTriggered: {
             if (controller.phase === GreeterController.Launching)
                 controller.enterInfrastructureError(

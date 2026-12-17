@@ -1,6 +1,5 @@
 """Exercise both package entry points without running any desktop services."""
 
-import os
 from pathlib import Path
 import shutil
 import subprocess

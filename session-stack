@@ -46,7 +46,6 @@ case "${1:-help}" in
         ;;
     preview|auth-check)
         export SESSION_STACK_LOCK_MODE=$1
-        export SESSION_STACK_LOCK_MOTION_AUTO_UNLOCK=0
         exec quickshell --no-duplicate --path "$SESSION_STACK_LOCK_CONFIG_DIR"
         ;;
     check)

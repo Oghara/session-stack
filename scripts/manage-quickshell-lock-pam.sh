@@ -103,21 +103,12 @@ show_status() {
     local service_name
     local source_file
     local target_file
+    local mappings=()
 
     for service_name in "${service_names[@]}"; do
-        source_file="${source_dir}/${service_name}"
-        target_file="/etc/pam.d/${service_name}"
-
-        if [[ ! -e $target_file ]]; then
-            echo "missing: $target_file"
-        elif cmp --silent "$source_file" "$target_file"; then
-            echo "current: $target_file"
-        else
-            echo "different: $target_file"
-        fi
+        mappings+=("${source_dir}/${service_name}|/etc/pam.d/${service_name}")
     done
-
-    for mapping in \
+    for mapping in "${mappings[@]}" \
         "$faillock_source|$faillock_target" \
         "$tmpfiles_source|$tmpfiles_target"; do
         source_file=${mapping%%|*}

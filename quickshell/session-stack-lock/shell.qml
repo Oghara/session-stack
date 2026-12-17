@@ -13,24 +13,11 @@ ShellRoot {
     readonly property string requestedMode: Quickshell.env("SESSION_STACK_LOCK_MODE") || "preview"
     readonly property string lockAcknowledgement: Quickshell.env("SESSION_STACK_LOCK_ACK") || ""
     readonly property string unlockMarkerPath: Quickshell.env("SESSION_STACK_UNLOCK_MARKER") || ""
-    readonly property string localPamDirectory: Quickshell.env("SESSION_STACK_TEST_PAM_DIR") || ""
-    readonly property bool localAuthCheck: requestedMode === "local-auth-check"
-    readonly property bool motionSurfaceRequested:
-        Quickshell.env("SESSION_STACK_LOCK_MOTION_PREVIEW") === "1"
-    readonly property bool motionPreview: requestedMode === "preview"
-        && motionSurfaceRequested
-    readonly property bool motionAuthCheck: requestedMode === "auth-check"
-        && motionSurfaceRequested
-    readonly property bool motionPreviewAutoUnlock:
-        Quickshell.env("SESSION_STACK_LOCK_MOTION_AUTO_UNLOCK") !== "0"
-    readonly property bool motionPreviewDanger:
-        Quickshell.env("SESSION_STACK_LOCK_MOTION_DANGER") === "1"
     readonly property bool lockGuardValid: lockAcknowledgement === "I_HAVE_TTY_RECOVERY"
         && unlockMarkerPath !== ""
     readonly property bool realLock: requestedMode === "lock" && lockGuardValid
         && enabledMethods.includes("password")
-    readonly property bool authenticatingMode: requestedMode === "pam-check"
-        || requestedMode === "auth-check" || localAuthCheck || realLock
+    readonly property bool authenticatingMode: requestedMode === "auth-check" || realLock
     readonly property var enabledMethods: (Quickshell.env("SESSION_STACK_ENABLED_METHODS") || "password").split(",")
     readonly property bool passwordEnabled: authenticatingMode && enabledMethods.includes("password")
     readonly property bool faceEnabled: enabledMethods.includes("face")
@@ -43,25 +30,10 @@ ShellRoot {
         if (fingerprintEnabled) methods.push(2);
         return methods;
     }
-    readonly property string initialStatusText: requestedMode === "lock" && !realLock
-        ? "Lock guard refused."
-        : requestedMode === "auth-check" || localAuthCheck
-            ? "Authentication test. Your session is not locked."
-            : requestedMode === "pam-check"
-                ? "Password test. Your session is not locked."
-                : requestedMode === "preview"
-                    ? "Preview. No authentication or screen locking."
-                    : "Requesting the compositor session lock…"
-    readonly property string statusText: auth.statusText
     readonly property string passwordStatus: auth.passwordStatus
     readonly property string faceStatus: auth.faceStatus
     readonly property string fingerprintStatus: auth.fingerprintStatus
-    readonly property bool faceRequested: auth.faceRequested
-    readonly property bool faceWorking: auth.faceWorking
-    readonly property bool fingerprintWorking: auth.fingerprintWorking
     readonly property bool unlockCommitted: auth.accepted
-    readonly property string authenticationMethod: auth.authenticationMethod
-    readonly property int clearGeneration: auth.clearGeneration
     readonly property bool passwordBusy: auth.passwordBusy
     property int workerCleanupChecks: 0
     property bool cleanupComplete: false
@@ -103,7 +75,6 @@ ShellRoot {
     }
 
     function finishUnlock(method) {
-        auth.statusText = method + " accepted. Unlocking…";
         prepareDeadline.stop();
         auth.shutdownAuthentication();
         sessionLock.locked = false;
@@ -116,26 +87,9 @@ ShellRoot {
     }
 
     // Inject service objects so the controller remains testable with fakes.
-    readonly property string pamDirectory: root.localAuthCheck
-        ? root.localPamDirectory : "/etc/pam.d"
-
-    LockPamChannel {
-        id: passwordPamChannel
-        config: "session-stack-lock-password"
-        configDirectory: root.pamDirectory
-    }
-
-    LockPamChannel {
-        id: facePamChannel
-        config: "session-stack-lock-face"
-        configDirectory: root.pamDirectory
-    }
-
-    LockPamChannel {
-        id: fingerprintPamChannel
-        config: "session-stack-lock-fingerprint"
-        configDirectory: root.pamDirectory
-    }
+    LockPamChannel { id: passwordPamChannel; config: "session-stack-lock-password" }
+    LockPamChannel { id: facePamChannel; config: "session-stack-lock-face" }
+    LockPamChannel { id: fingerprintPamChannel; config: "session-stack-lock-fingerprint" }
 
     // The controller consumes readings; the shell only controls process lifetime.
     LockLidMonitor {
@@ -163,10 +117,8 @@ ShellRoot {
         biometricsEnabled: root.biometricsEnabled
         realLock: root.realLock
         sessionSecure: sessionLock.secure
-        localAuthCheck: root.localAuthCheck
         faceEnabled: root.faceEnabled
         fingerprintEnabled: root.fingerprintEnabled
-        initialStatusText: root.initialStatusText
         passwordChannel: passwordPamChannel
         faceChannel: facePamChannel
         fingerprintChannel: fingerprintPamChannel
@@ -225,7 +177,7 @@ ShellRoot {
         if (requestedMode === "lock" && !realLock) {
             console.error("Real lock requires the managed launcher and a password fallback");
             Qt.callLater(function() { Qt.exit(1); });
-        } else if (requestedMode === "auth-check" || localAuthCheck) {
+        } else if (requestedMode === "auth-check") {
             Qt.callLater(auth.beginBiometricWorkers);
         }
     }
@@ -358,9 +310,7 @@ ShellRoot {
                 ownsKeyboard: displays.keyboardScreen === displayName
                 onFocusRequested: displays.request(displayName)
                 Window.onActiveChanged: { if (Window.active) displays.request(displayName); }
-                previewMode: false
-                authenticationMode: true
-                displayName: lockSurface.screen ? lockSurface.screen.name : "display"
+                readonly property string displayName: lockSurface.screen ? lockSurface.screen.name : "display"
                 passwordStatus: root.passwordStatus
                 faceStatus: root.faceStatus
                 fingerprintStatus: root.fingerprintStatus
@@ -373,8 +323,6 @@ ShellRoot {
                 userLabel: Quickshell.env("USER")
                 faceWorking: auth.faceWorking
                 fingerprintWorking: auth.fingerprintWorking
-                demoUnlock: false
-                demoDanger: false
                 onTerminalPhaseChanged: auth.setSurfaceActive(
                     lockSurface, terminalPhase === "active")
                 onSubmitted: secret => auth.submit(secret)
@@ -431,10 +379,6 @@ ShellRoot {
 
                 Common.SessionSurface {
                     flow: sceneFlow
-                    previewMode: true
-                    authenticationMode: root.requestedMode !== "preview"
-                    displayName: root.requestedMode === "preview"
-                        ? "preview" : "authentication test"
                     passwordStatus: root.requestedMode === "preview" ? "Preview  /  type demo" : root.passwordStatus
                     faceStatus: root.requestedMode === "preview" ? "Preview  /  F5 pass  F6 fail" : root.faceStatus
                     fingerprintStatus: root.requestedMode === "preview" ? "Preview  /  F5 pass  F6 fail" : root.fingerprintStatus
@@ -447,8 +391,6 @@ ShellRoot {
                     userLabel: Quickshell.env("USER")
                     faceWorking: auth.faceWorking
                     fingerprintWorking: auth.fingerprintWorking
-                    demoUnlock: root.motionPreview && root.motionPreviewAutoUnlock
-                    demoDanger: root.motionPreview && root.motionPreviewDanger
                     onTerminalPhaseChanged: auth.setSurfaceActive(
                         previewWindow, terminalPhase === "active")
                     onSubmitted: secret => auth.submit(secret)

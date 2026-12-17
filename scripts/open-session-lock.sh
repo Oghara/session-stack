@@ -396,7 +396,6 @@ set_lock_restore_value() {
 preflight() {
     local command_name
     local qml_file
-    local service_name
     local lock_source_dir="${project_root}/quickshell/session-stack-lock"
     # Set but empty means that the caller could not read the lock settings.
     local enabled_methods=${SESSION_STACK_ENABLED_METHODS-password}
@@ -601,14 +600,16 @@ if ! exec 9>"${runtime_dir}/session-stack-lock-launcher.lock"; then
     echo "Could not open the lock launcher file in $runtime_dir." >&2
     recover_and_exit
 fi
-launcher_deadline=$((SECONDS + launcher_wait_seconds))
+# The monotonic clock stops during suspend; $SECONDS follows the wall clock,
+# so a request queued by the lid would give up on its first check after resume.
+launcher_deadline=$((${BASH_MONOSECONDS:-$SECONDS} + launcher_wait_seconds))
 until flock --nonblock 9; do
     # Another launcher counts as success only once the session is locked.
     if read_session_locked; then
         echo "Session Stack lock launcher is already active."
         exit 0
     fi
-    if (( SECONDS >= launcher_deadline )); then
+    if (( ${BASH_MONOSECONDS:-$SECONDS} >= launcher_deadline )); then
         echo "Another process holds the lock launcher, but the session is not locked." >&2
         recover_and_exit
     fi

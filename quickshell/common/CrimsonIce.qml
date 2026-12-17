@@ -110,7 +110,6 @@ Item {
         path: "M-130 -10L-86 -41L-47 -48M-110 25L-79 45L-49 49M130 -10L86 -41L47 -48M110 25L79 45L49 49M-60 -39L-32 -52H32L60 -39M-58 37L-32 49H32L58 37"
         stroke: eye.ink; thickness: 2.5
     }
-    // Main eye cavity housing.
     SwitchboardPath {
         path: "M-92 0L-32 -36H30L92 0L27 36H-34Z"
         stroke: eye.strike > .15 ? eye.hotInk : eye.ink
@@ -119,7 +118,6 @@ Item {
         opacity: 1 - eye.burst
     }
 
-    // Internal weapon-channel inner glow visible as vanes flare open during anticipation.
     SwitchboardPath {
         visible: (eye.anticipation > .05 || eye.strike > .05) && eye.burst < .9
         path: "M-82 0L-28 -30H26L82 0L24 30H-30Z"
@@ -136,7 +134,6 @@ Item {
         preferredRendererType: Shape.CurveRenderer
         readonly property real spreadX: eye.anticipation * 5 - eye.strike * 3 - eye.seal * 8
         readonly property real spreadY: eye.anticipation * 3 - eye.strike * 2 - eye.seal * 4
-        // Tier 2+: side flank barbs.
         ShapePath {
             strokeColor: eye.ink; strokeWidth: 1.8; fillColor: "#421420"
             joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
@@ -148,7 +145,6 @@ Item {
                 }
             }
         }
-        // Tier 3+: dorsal crown chevrons.
         ShapePath {
             strokeColor: eye.frame.tier >= 3 ? eye.ink : "transparent"
             strokeWidth: eye.frame.tier >= 3 ? 1.8 : 0
@@ -163,7 +159,6 @@ Item {
                 }
             }
         }
-        // Tier 4: central elite sentinel crest.
         ShapePath {
             strokeColor: eye.frame.tier >= 4 ? eye.hotInk : "transparent"
             strokeWidth: eye.frame.tier >= 4 ? 1.6 : 0
@@ -259,7 +254,6 @@ Item {
             path: "M-48 9H46L34 -4H-36Z"
             stroke: eye.ink; thickness: 1.5; fill: "#1b0b15"
         }
-        // Glowing visor rim along the sealed slit during failed closure.
         SwitchboardPath {
             visible: eye.seal > .2
             path: "M-36 " + (-17 + parent.drop).toFixed(1) + "H34M-36 " + (17 - parent.drop).toFixed(1) + "H34"
@@ -293,14 +287,12 @@ Item {
         }
     }
 
-    // Outer optical sight & sensor leads.
     SwitchboardPath {
         path: "M-111 5H-125M90 -10H113M115 -10H122M34 30L80 4M-56 -17L-36 -30"
         stroke: eye.ink; thickness: 3
         opacity: 1 - eye.burst
     }
 
-    // Escalation tier tally marks (1..4).
     Repeater {
         model: eye.frame.tier
         Rectangle {
@@ -311,7 +303,6 @@ Item {
         }
     }
 
-    // Breach fracture veins spreading across the sentry during Leech's assault.
     SwitchboardPath {
         visible: eye.strain > .08 && eye.burst < .92
         path: "M-58 -24L-32 -8L-44 14M28 -28L12 -6L38 12M-16 26L4 10L26 24"
@@ -319,7 +310,6 @@ Item {
         opacity: eye.strain * (1 - eye.burst)
     }
 
-    // Deterministic shatter debris on relay breach.
     Repeater {
         model: eye.strain > 0 ? (eye.shattered ? 32 : 16) : 0
         Rectangle {

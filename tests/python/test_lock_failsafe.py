@@ -9,48 +9,31 @@ import tempfile
 import time
 import unittest
 
-
-PROJECT = Path(__file__).resolve().parents[2]
+from launcher_fixture import LauncherFixture, PROJECT
 
 
 @unittest.skipIf(os.geteuid() == 0, 'The lock launcher requires a desktop user.')
-class LockFailsafeTests(unittest.TestCase):
+class LockFailsafeTests(LauncherFixture, unittest.TestCase):
     """Every client is a stub. Only the launcher and its locking are real."""
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name)
-        self.runtime = self.root / 'runtime'
-        self.bin = self.root / 'bin'
-        scripts = self.root / 'scripts'
-        config = self.root / 'quickshell/session-stack-lock'
-        for path in (self.runtime, self.bin, scripts, config):
+        root = Path(directory.name)
+        self.install_launcher(root, root / 'bin')
+        self.set_policy('patched-primary-allowed')
+        self.runtime = root / 'runtime'
+        scripts = root / 'scripts'
+        config = root / 'quickshell/session-stack-lock'
+        for path in (self.runtime, config, root / 'run'):
             path.mkdir(parents=True)
-        for path in ('etc/pam.d', 'etc/security', 'fallback', 'run', 'system'):
-            (self.root / path).mkdir(parents=True)
-        shutil.copytree(PROJECT / 'system/pam.d', self.root / 'system/pam.d')
-        shutil.copytree(PROJECT / 'system/security', self.root / 'system/security')
-        shutil.copytree(PROJECT / 'system/pam.d', self.root / 'etc/pam.d', dirs_exist_ok=True)
-        shutil.copytree(PROJECT / 'system/security', self.root / 'etc/security',
-                        dirs_exist_ok=True)
-        (self.root / 'etc/pam.d/hyprlock').write_text(
-            'auth include session-stack-lock-password\n')
-        shutil.copy2(PROJECT / 'fallback/hyprlock.conf',
-                     self.root / 'fallback/hyprlock.conf')
-        (self.root / 'system/session-stack-lock-policy').write_text(
-            'primary_lock_policy=patched-primary-allowed\n')
+        for name in ('pam.d', 'security'):
+            shutil.copytree(PROJECT / 'system' / name, root / 'system' / name)
+            shutil.copytree(PROJECT / 'system' / name, root / 'etc' / name, dirs_exist_ok=True)
         (config / 'shell.qml').write_text('// deployed\n')
         for name in ('session-stack-sleep-monitor.py', 'session-stack-lid-monitor.py'):
             (scripts / name).write_text('#!/bin/true\n')
             (scripts / name).chmod(0o755)
-        self.launcher = scripts / 'open-session-lock.sh'
-        # Keep the installed PAM policy of the test host out of the result.
-        self.launcher.write_text(
-            (PROJECT / 'scripts/open-session-lock.sh').read_text()
-            .replace('"/etc/pam.d/', f'"{self.root}/etc/pam.d/')
-            .replace('=/etc/security/', f'={self.root}/etc/security/'))
-        self.launcher.chmod(0o755)
         self.entry = self.root / 'session-stack'
         shutil.copy2(PROJECT / 'session-stack', self.entry)
         self.settings('print("password")')
@@ -71,11 +54,6 @@ esac''')
                     'SESSION_STACK_LOCK_CONFIG_DIR': str(config),
                     'SESSION_STACK_LID_MONITOR': str(scripts / 'session-stack-lid-monitor.py')}
         self.env.pop('SESSION_STACK_ENABLED_METHODS', None)
-
-    def stub(self, name, body):
-        path = self.bin / name
-        path.write_text('#!/bin/bash\n' + body + '\n')
-        path.chmod(0o755)
 
     def settings(self, body):
         (self.root / 'scripts/lock-settings.py').write_text(body + '\n')
@@ -102,15 +80,6 @@ case "$1" in
 esac
 touch "$XDG_RUNTIME_DIR/quickshell-started"
 {lock}'''
-
-    @staticmethod
-    def hyprlock(body, help_output='--no-fade-in\n--config'):
-        return f'''
-if [[ " $* " == *" --help "* ]]; then
-    printf '%b\\n' '{help_output}'
-    exit 0
-fi
-{body}'''
 
     def lock(self, timeout=12, command=None):
         # Files, not pipes: an orphaned helper must not delay the result.
@@ -251,8 +220,7 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
         self.assertTrue(self.started('quickshell'), output)
 
     def test_helper_of_hyprlock_does_not_block_the_next_request(self):
-        policy = self.root / 'system/session-stack-lock-policy'
-        policy.write_text('primary_lock_policy=recovery-only\n')
+        self.set_policy('recovery-only')
         self.stub('hyprlock', self.hyprlock(
             'touch "$XDG_RUNTIME_DIR/hyprlock-started"\nsleep 60 &'))
         self.lock()
@@ -299,6 +267,74 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
         self.assertEqual(code, 0, output)
         self.assertFalse(self.started('hyprlock'), output)
 
+    def wait_behind_held_launcher(self):
+        """Queue a request behind a held launcher, on a clock the test owns.
+
+        The monotonic clock stops during suspend and the wall clock does not,
+        so a fixed clock file while real time passes stands in for suspend.
+        """
+        self.hold_launcher_file()
+        clock = '${BASH_MONOSECONDS:-$SECONDS}'
+        source = self.launcher.read_text()
+        self.assertEqual(source.count(clock), 2)
+        self.launcher.write_text(source.replace(clock, '$(<"$XDG_RUNTIME_DIR/clock")'))
+        self.set_clock(100)
+        self.stub('hyprctl', self.compositor(
+            locked='$(touch "$XDG_RUNTIME_DIR/polled"; test -f "$XDG_RUNTIME_DIR/locked" '
+                   '&& echo true || echo false)'))
+        output = open(self.root / 'output', 'w+')
+        self.addCleanup(output.close)
+        process = subprocess.Popen([str(self.launcher), 'lock'], env=self.env,
+                                   stdin=subprocess.DEVNULL, stdout=output,
+                                   stderr=subprocess.STDOUT, start_new_session=True)
+        self.addCleanup(process.wait)
+        self.addCleanup(self.stop_group, process.pid)
+        deadline = time.monotonic() + 5
+        while not (self.runtime / 'polled').exists():
+            self.assertLess(time.monotonic(), deadline, 'The request never polled.')
+            time.sleep(0.05)
+        return process, output
+
+    def set_clock(self, seconds):
+        # Replace, never truncate: the launcher may read the file mid-write.
+        pending = self.runtime / 'clock.new'
+        pending.write_text(f'{seconds}\n')
+        pending.replace(self.runtime / 'clock')
+
+    def finish(self, process, output):
+        try:
+            code = process.wait(8)
+        except subprocess.TimeoutExpired:
+            output.seek(0)
+            self.fail('The launcher did not finish:\n' + output.read())
+        output.seek(0)
+        return code, output.read()
+
+    def test_suspend_while_waiting_does_not_spend_the_wait(self):
+        # A lid close queues a request behind the launcher that is locking for
+        # sleep, then the laptop sleeps past the whole wait.
+        process, output = self.wait_behind_held_launcher()
+        time.sleep(5)
+        self.assertIsNone(process.poll())
+        # The compositor answers late after resume, as it did on the laptop.
+        self.set_clock(103)
+        time.sleep(0.5)
+        (self.runtime / 'locked').touch()
+        code, result = self.finish(process, output)
+        self.assertEqual(code, 0, result)
+        self.assertIn('already active', result)
+        self.assertFalse(self.started('hyprlock'), result)
+
+    def test_awake_wait_still_recovers_from_an_unlocked_compositor(self):
+        process, output = self.wait_behind_held_launcher()
+        time.sleep(0.5)
+        self.assertIsNone(process.poll())
+        self.set_clock(104)
+        code, result = self.finish(process, output)
+        self.assertEqual(code, 0, result)
+        self.assertIn('not locked', result)
+        self.assertTrue(self.started('hyprlock'), result)
+
     def test_request_during_unlock_locks_again(self):
         holder = self.hold_launcher_file()
         process = subprocess.Popen([str(self.launcher), 'lock'], env=self.env,
@@ -330,8 +366,7 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
             ('recovery-only', 'managed-hyprlock'),
         ):
             with self.subTest(policy=policy):
-                (self.root / 'system/session-stack-lock-policy').write_text(
-                    f'primary_lock_policy={policy}\n')
+                self.set_policy(policy)
                 code, output = self.lock(command=[str(self.launcher), '--check'])
                 self.assertEqual(code, 0, output)
                 self.assertIn(f'backend: {expected}', output)
@@ -340,8 +375,7 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
         (self.root / 'fallback/hyprlock.conf').unlink()
         for policy in ('patched-primary-allowed', 'recovery-only'):
             with self.subTest(policy=policy):
-                (self.root / 'system/session-stack-lock-policy').write_text(
-                    f'primary_lock_policy={policy}\n')
+                self.set_policy(policy)
                 code, output = self.lock(command=[str(self.launcher), '--check'])
                 self.assertNotEqual(code, 0, output)
                 self.assertIn('Hyprlock recovery configuration is missing or unreadable', output)
@@ -393,10 +427,9 @@ touch "$XDG_RUNTIME_DIR/read-once"; echo '{"int": 0}' '''),
         self.assertIn('Warning: Hyprlock recovery preflight failed', output)
 
     def test_recovery_degrades_gracefully_on_flag_or_config_drift(self):
-        (self.root / 'system/session-stack-lock-policy').write_text(
-            'primary_lock_policy=recovery-only\n')
+        self.set_policy('recovery-only')
         args_file = self.runtime / 'hyprlock-args'
-        self.stub('hyprlock', f'''
+        rejecting_hyprlock = f'''
 if [[ " $* " == *" --help "* ]]; then
     if [[ " $* " == *" --no-fade-in "* ]]; then
         echo "Invalid argument: --no-fade-in" >&2
@@ -407,7 +440,8 @@ if [[ " $* " == *" --help "* ]]; then
 fi
 printf '%s\\n' "$*" > "{args_file}"
 touch "$XDG_RUNTIME_DIR/hyprlock-started"
-''')
+'''
+        self.stub('hyprlock', rejecting_hyprlock)
         code, output = self.lock()
         self.assertEqual(code, 0, output)
         self.assert_recovered(output)
@@ -425,9 +459,16 @@ touch "$XDG_RUNTIME_DIR/hyprlock-started"
         self.assertIn('without --config', output)
         self.assertEqual(args_file.read_text().strip(), '--no-fade-in')
 
+        (self.runtime / 'hyprlock-started').unlink()
+        self.stub('hyprlock', rejecting_hyprlock)
+        code, output = self.lock()
+        self.assertEqual(code, 0, output)
+        self.assert_recovered(output)
+        self.assertIn('rejected --no-fade-in', output)
+        self.assertEqual(args_file.read_text(), '\n')
+
     def test_fast_nonzero_hyprlock_exit_clears_markers_and_logs_reason(self):
-        (self.root / 'system/session-stack-lock-policy').write_text(
-            'primary_lock_policy=recovery-only\n')
+        self.set_policy('recovery-only')
         stale_marker = self.runtime / 'session-stack-hyprlock.owner'
         stale_marker.write_text('999999 12345\n')
         self.stub('hyprlock', self.hyprlock('exit 1'))
@@ -438,8 +479,7 @@ touch "$XDG_RUNTIME_DIR/hyprlock-started"
         self.assertEqual(list(self.runtime.glob('session-stack-hyprlock.owner*')), [])
 
         # Also cover fast Hyprlock failure after QuickShell crashes without unlock marker.
-        (self.root / 'system/session-stack-lock-policy').write_text(
-            'primary_lock_policy=patched-primary-allowed\n')
+        self.set_policy('patched-primary-allowed')
         stale_marker.write_text('999999 12345\n')
         self.stub('quickshell', self.quickshell('exit 2'))
         code, output = self.lock()
@@ -447,25 +487,6 @@ touch "$XDG_RUNTIME_DIR/hyprlock-started"
         self.assertIn('Hyprlock recovery exited immediately with status 1', output)
         self.assertEqual(output.count('Hyprlock recovery exited immediately with status 1'), 1)
         self.assertEqual(list(self.runtime.glob('session-stack-hyprlock.owner*')), [])
-
-    def test_recovery_drops_rejected_flag_without_config(self):
-        (self.root / 'system/session-stack-lock-policy').write_text(
-            'primary_lock_policy=recovery-only\n')
-        (self.root / 'fallback/hyprlock.conf').unlink()
-        args_file = self.runtime / 'hyprlock-args'
-        self.stub('hyprlock', f'''
-if [[ " $* " == *" --help "* ]]; then
-    [[ " $* " != *" --no-fade-in "* ]] || exit 1
-    exit 0
-fi
-printf '%s\\n' "$*" > "{args_file}"
-touch "$XDG_RUNTIME_DIR/hyprlock-started"
-''')
-        code, output = self.lock()
-        self.assertEqual(code, 0, output)
-        self.assert_recovered(output)
-        self.assertIn('rejected --no-fade-in', output)
-        self.assertEqual(args_file.read_text(), '\n')
 
     def test_stopped_launcher_keeps_marker_of_running_hyprlock(self):
         self.stub('quickshell', self.quickshell('exit 2'))
