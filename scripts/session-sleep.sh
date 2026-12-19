@@ -26,12 +26,32 @@ resume_authentication() {
     }
 }
 
+query() {
+    timeout --kill-after=0.25 1 "$@" 2>/dev/null
+}
+
+sleep_in_progress() {
+    local state
+    command -v busctl >/dev/null 2>&1 || return 1
+    state=$(query busctl get-property org.freedesktop.login1 \
+        /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForSleep) || return 1
+    [[ $state == "b true" ]]
+}
+
+restore_after_failed_request() {
+    if sleep_in_progress; then
+        echo "A sleep operation is already in progress; waiting for wake recovery." >&2
+        return 0
+    fi
+    resume_authentication || true
+}
+
 request_sleep() {
     local action=$1
     exec 9>"$prefix-sleep.lock"
     flock --nonblock 9 || { echo "A sleep request is already active." >&2; return 1; }
     rm -f -- "$marker"
-    trap 'resume_authentication || true' EXIT
+    trap 'restore_after_failed_request' EXIT
     if ! lock_call 13 --prepare-sleep || ! lock_call 5 --confirm-sleep; then
         echo "Could not verify the lock. Cancelling $action." >&2
         return 1
@@ -39,10 +59,6 @@ request_sleep() {
     systemctl "$action" || return 1
     # systemctl may return before sleep starts. Only logind can signal wake.
     trap - EXIT
-}
-
-query() {
-    timeout --kill-after=0.25 1 "$@" 2>/dev/null
 }
 
 already_resumed() {

@@ -86,6 +86,16 @@ echo paused
                 self.assertEqual(self.invoke("suspend", success=False, FAIL=step),
                                  steps[:index + 1] + ["--resume"])
 
+    def test_failed_request_skips_resume_when_sleep_is_already_in_progress(self):
+        self.stub(self.bin / "busctl", '''
+[[ $* == "get-property org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager PreparingForSleep" ]] || exit 1
+echo "${SLEEPING:-b true}"
+''')
+        self.assertEqual(self.invoke("suspend", success=False, FAIL="suspend"),
+                         ["--prepare-sleep", "--confirm-sleep", "suspend"])
+        self.assertEqual(self.invoke("suspend", success=False, FAIL="suspend", SLEEPING="b false"),
+                         ["--prepare-sleep", "--confirm-sleep", "suspend", "--resume"])
+
     def test_duplicate_or_invalid_sleep_does_nothing(self):
         with (self.root / "session-stack-demo-sleep.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
