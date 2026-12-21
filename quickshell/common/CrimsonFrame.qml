@@ -11,9 +11,9 @@ Item {
     property bool spoofed: false
     readonly property bool warning: scene.tracing || scene.alarm
     readonly property bool compact: width < 1560
-    // Use the physical sockets. A replacement can inherit another worker's post.
+    // How far the crew has taken over the scanner.
     readonly property real policy: scene.nodes.policy.claim
-    // Keep the landing area clear until the travelling clock is in its socket.
+    // The date and barcode fade in once the clock has landed in the header.
     readonly property real registration: Timeline.span(scene.t, Timeline.clockDocked, Timeline.clockDocked+.19)
     readonly property color brand: warning ? Theme.danger : Theme.host
     readonly property color beige: Theme.paper
@@ -47,7 +47,7 @@ Item {
             stroke: frame.brand; thickness: 1.5
         }
     }
-    // A printed asset plate stays corporate even when the deck owns every layer.
+    // Militech logo. The glitch effect draws over it.
     Item {
         x: 79; y: 46
         objectName: "headerInsignia"
@@ -89,7 +89,7 @@ Item {
                 font.pixelSize: 15; font.letterSpacing: 2
             }
         }
-        // Ghost crosses out the policy and signs the crew in, in that order.
+        // Ghost strikes out the notice, then leaves a note.
         Item {
             objectName: "policyAmendment"
             visible: frame.policy > 0
@@ -134,7 +134,7 @@ Item {
         text: Qt.formatDate(frame.now,"dd MMM yyyy").toUpperCase()+"  ·  LOCAL"; color: frame.muted
         font.family: Theme.mono; font.pixelSize: 14
     }
-    // The barcode and both cast insignia belong to the manufacturer.
+    // Barcode and part number.
     Item {
         id: serial
         objectName: "relaySerial"

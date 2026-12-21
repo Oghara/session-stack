@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
 
-// Printed in the free space around the reader. These are never input controls.
+// The handwritten note and the sticker on either side of the password panel.
 Item {
     id: notes
     required property var frame
@@ -23,7 +23,7 @@ Item {
         if (patched) return ["us again.", "miss me?", "good as new."][speaker];
         return ["act natural.", "don't blink.", "free snacks!"][speaker];
     }
-    // The portrait stack leaves room beside the core, above the first bus.
+    // In portrait they go beside the core instead.
     readonly property real gap: tall ? 242 : width/2 - 451*layout.accessScale - 94
     readonly property real mid: tall ? 175 : 94 + gap/2
     readonly property real row: tall ? layout.boardY+201 : layout.accessY+68*layout.accessScale

@@ -3,8 +3,8 @@ import QtQuick
 import "CrimsonDeck.js" as Art
 import "CrimsonTheme.js" as Theme
 
-// Full-height inspection on vertical outputs. The compact terminals and
-// keyboard navigation own selection, even when this view is unloaded.
+// The large terminal view in portrait. CrimsonMonitors keeps the selection, so it
+// survives this view being unloaded.
 Rectangle {
     id: view
     required property var frame

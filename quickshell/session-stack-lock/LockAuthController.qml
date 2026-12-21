@@ -394,8 +394,8 @@ Item {
         }
     }
 
-    // Security is a compositor acknowledgement. A displayless dock or
-    // sleeping panel can be secure without presenting a single frame.
+    // The compositor decides when the session is secure. That can happen
+    // without drawing a frame, for example with no display connected.
     Timer {
         interval: controller.securityTimeout
         running: controller.realLock && !controller.sessionSecure && !controller.shuttingDown

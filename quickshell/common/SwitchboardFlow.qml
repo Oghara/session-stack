@@ -20,12 +20,12 @@ QtObject {
     property bool recovering: false
     property string outcome: 'failure'
     property int generation: 1
-    // Additional prompts and aborted attempts rotate process identities, but
-    // only a completed recovery changes the crew's history and ICE tactics.
+    // generation also goes up for extra prompts and aborted attempts. repairs
+    // only counts finished recoveries and makes the next encounter harder.
     property int repairs: 0
     property int lastBurned: 0
     property var burnedGenerations: []
-    // Outputs displaying the same conversation share a single fictional route.
+    // Shared, so every monitor shows the same route.
     property int visualSeed: Math.floor(Math.random() * 60)
     property real ambientTime: 0
     property real lastRepairTime: -1
@@ -35,14 +35,14 @@ QtObject {
         repeat: true
         onTriggered: flow.ambientTime += .25
     }
-    // A reduced-motion quip must expire even when the decorative clock is off.
+    // ambientTime doesn't run with reduced motion, so the repair line needs
+    // its own timer to go away.
     property Timer repairNotice: Timer {
         interval: Timeline.repairDebrief * 1000
         running: flow.reducedMotion && flow.lastRepairTime >= 0 && !flow.paused && flow.inputReady
         onTriggered: flow.lastRepairTime = -1
     }
-    // A real pause can span the dormant clock. The line appears at the next
-    // usable prompt regardless of the cause or duration of sleep.
+    // Say something at the first prompt after a resume, however long the sleep was.
     property bool resumeNotice: false
     property Timer resumeDebrief: Timer {
         interval: Timeline.repairDebrief * 1000
@@ -168,7 +168,8 @@ QtObject {
     }
 
     function resolve(success) {
-        // Only PAM acceptance or an explicitly non-authenticating preview can win.
+        // A real attempt needs PAM to accept it. The preview doesn't
+        // authenticate anything.
         if (sleepPending || (success && !accepted && !preview)) return false;
         resumeNotice = false;
         outcome = success ? 'success' : 'failure';
@@ -243,15 +244,16 @@ QtObject {
         ambientTime = 0;
         lastRepairTime = -1;
         resumeNotice = true;
-        // Aborted attempts cannot resume with dead PIDs or an old credential.
+        // The aborted attempt is gone. Start over with new PIDs.
         if (sceneTime > Timeline.credentialReady) generation += 1;
         recovering = false;
         outcome = 'failure';
         endpoint = sceneTime === 0 ? 0 : Timeline.credentialReady;
         sceneTime = endpoint;
     }
-    // The animation driver can stall on an unmapped output. Never synthesize
-    // a verdict or cross the pending-result hold. Only finish an existing leg.
+    // The animation can stall on an output that isn't mapped. Jump to the end
+    // of the current section if that happens, but never skip the wait for a
+    // result.
     property Timer presentationDeadline: Timer {
         interval: 12000
         running: !flow.sleepPending && !flow.paused && !flow.reducedMotion

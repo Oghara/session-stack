@@ -202,7 +202,7 @@ Item {
                 }
             }
 
-            // Keep individual signatures out of the way of the PID change cue.
+            // Hide the name while the PID notice is showing.
             DeckText {
                 visible: !notice.visible && !root.lost
                 x: 124; y: 7; height: 54
@@ -219,7 +219,8 @@ Item {
                 font.family: Theme.display; font.pixelSize: 21; font.letterSpacing: 1
                 Rectangle { z: -1; anchors.fill: parent; color: Theme.danger }
             }
-            // A card owns its PID change for the full cue, including simultaneous rebuilds.
+            // Each card has its own PID notice because several
+            // daemons can reload at once.
             Item {
                 id: notice
                 objectName: "daemonNotice" + root.branch

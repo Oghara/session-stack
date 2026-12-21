@@ -58,7 +58,7 @@ Item {
             }
         }
     }
-    // Catch the stolen M between the teeth, then scatter its pixels.
+    // The skull bites the Militech logo to pieces.
     SwitchboardPath {
         visible: skull.bite && skull.age < .52
         x: -33

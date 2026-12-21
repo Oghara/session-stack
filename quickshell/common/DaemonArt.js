@@ -4,7 +4,7 @@
 // The face, shadows, midtones, shell and highlights are separate vector layers.
 // Moving pieces (the lens, wing tips and fangs) live in CrimsonSprite.
 const masks = [
-    // Wraith — a split fox mask with long ears and a forked chin.
+    // Wraith: fox mask with long ears and a forked chin.
     [
         "............",
         ".H..........",
@@ -31,7 +31,7 @@ const masks = [
         "............",
         "............"
     ],
-    // Ghost — a deep cowl and a single moving optical sensor.
+    // Ghost: deep hood with one moving lens.
     [
         "............",
         ".........HHH",
@@ -58,7 +58,7 @@ const masks = [
         "............",
         "............"
     ],
-    // Leech — bat ears, deep sockets and a hinged lower jaw.
+    // Leech: bat ears, deep sockets and a hinged jaw.
     [
         "............",
         "............",
@@ -123,7 +123,7 @@ var recoil = [
 ];
 
 var scars = [
-    // Wraith — spliced left ear, right cheek weld, stabilizer brow trim.
+    // Wraith: left ear, right cheek, brow.
     {
         patch: compileGrid([
             "........................",
@@ -204,7 +204,7 @@ var scars = [
             "........................"
         ])
     },
-    // Ghost — lower-left cowl stitch, upper-right hood clamp, optical bezel pips, shoulder trim.
+    // Ghost: hood, lens, shoulder.
     {
         patch: compileGrid([
             "........................",
@@ -285,7 +285,7 @@ var scars = [
             "........................"
         ])
     },
-    // Leech — notched right ear rivet, left cheek suture, brow pins, crown crest.
+    // Leech: right ear, left cheek, brow, crown.
     {
         patch: compileGrid([
             "........................",

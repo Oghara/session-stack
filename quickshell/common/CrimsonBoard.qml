@@ -202,7 +202,7 @@ Item {
         x: board.width / 2 + (board.portrait ? 52 : 0)
         y: 76
         scale: board.portrait ? .83 : 1
-        // Activity at the unresolved hold is intentionally outcome-neutral.
+        // Busy bar while PAM decides. It must not hint at the result.
         Rectangle {
             visible: board.pending
             y: 25

@@ -1,5 +1,4 @@
-// Normalise a PAM conversation to the plain values used by the testable
-// authentication controller.
+// Wraps PamContext so the tests can swap in a fake.
 import QtQuick
 import Quickshell.Services.Pam
 

@@ -73,8 +73,8 @@ FocusScope {
         access.clear();
     }
     function inject() { flow.inject(); }
-    // Keep only the intent. Edits and context changes invalidate it even
-    // when the same draft is subsequently typed on a different output.
+    // Enter was pressed before the prompt opened. Any edit or change of
+    // screen cancels it.
     property bool submitOnWake: false
     readonly property bool canQueueWake: ownsKeyboard && !menuOpen && !busy && !queued
         && !awaitingResponse && !flow.sleepPending && !flow.accepted && !flow.recovering
@@ -93,12 +93,13 @@ FocusScope {
     onSceneTimeChanged: {
         if (sceneTime === Timeline.credentialReady) {
             focusInput();
-            // Let the flow finish its transition before a submission can
-            // change its endpoint or synchronously trigger another prompt.
+            // Let the flow finish this step first. Submitting can
+            // move its endpoint or bring up another prompt straight
+            // away.
             if (submitOnWake) Qt.callLater(finishWake);
         } else if (sceneTime === 0 || sceneTime > Timeline.credentialReady) submitOnWake = false;
     }
-    // Popup restores its old focus on close; restore credential focus afterward.
+    // The popup puts focus back where it was when it closes, so set ours afterwards.
     onMenuOpenChanged: { if (!menuOpen) Qt.callLater(restoreInput); }
     onAwaitingResponseChanged: if (awaitingResponse) Qt.callLater(focusInput)
     Connections {
@@ -116,8 +117,8 @@ FocusScope {
             if (inputReady) Qt.callLater(restoreInput);
         }
     }
-    // Observe movement anywhere, including over the password field and the
-    // interactive deck. Hover alone must neither wake the clock nor move focus.
+    // Moving the pointer anywhere counts as activity, but it must not wake a
+    // dark screen or move focus.
     HoverHandler {
         id: activity
         blocking: false

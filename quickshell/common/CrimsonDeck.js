@@ -56,7 +56,7 @@ function uplinkStrength(frame) {
     return 1 - T.span(t, T.lastProxyLost, 6.91)
 }
 
-// ICE follows the last live hop back toward the deck.
+// When ICE reaches each hop, indexed by how many are left.
 const traceSteps = [T.lastProxyLost, T.secondProxyLost, T.firstProxyLost, T.traceStarted]
 
 function sharedRoute(frame) {
@@ -284,7 +284,7 @@ function botsOnLink(worker, index, frame, connected) {
         busted = Math.min(botsPerDaemon - live, hits)
     }
 
-    // Rotate the live slots so B73 leaves and returns without changing the count twice.
+    // Pick the offset so that the missing bot is B73.
     let offset = 0
     if (courier) offset = botsPerDaemon - botRank(index, 8) - missing
     else if (live >= 30) offset = (index * 11 + Math.floor(step / 4) * 3) % botsPerDaemon

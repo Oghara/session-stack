@@ -3,7 +3,7 @@ import QtQuick
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as Timeline
 
-// Decorations never handle input or delay the session handoff.
+// Header effects for the logo glitch and the endings where Ghost takes over.
 Item {
     id: fx
     required property var frame

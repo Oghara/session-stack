@@ -3,8 +3,8 @@ import QtQuick
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as Timeline
 
-// The CRT curtain lives outside the captured artwork. Its last line
-// becomes the opening seam in CrimsonDoors.
+// CRT switch-off for the farewell ending. It isn't part of the captured frame, so
+// CrimsonDoors draws the same vertical line and opens from there.
 Item {
     id: fx
     required property real t

@@ -3,8 +3,8 @@ import QtQuick
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as Timeline
 
-// The winning program signs the top plate. Only the current ending allocates
-// fragments, and all positions can be reproduced by seeking the scene.
+// The badge over the core for the rarer endings. Positions only depend on scene
+// time, so seeking works.
 Item {
     id: effect
     required property var frame
@@ -23,7 +23,7 @@ Item {
         x: -38; y: -37 - 13 * Math.sin(Math.PI * effect.phase)
         scale: .65 + .35 * Timeline.span(effect.phase, 0, .35)
     }
-    // Three recovered residents return in formation, still bearing repairs.
+    // The rescued daemons line up, repairs and all.
     Repeater {
         model: effect.kind === "rescue" ? 3 : 0
         CrimsonSprite {
@@ -36,8 +36,8 @@ Item {
             opacity: join
         }
     }
-    // Sixteen columns by six rows, just like the operator's matrix. B73
-    // returns last and completes the formation below Leech's wing.
+    // The bots settle into the same 16 by 6 grid as the portrait bot matrix.
+    // Index 72 is B73, the straggler.
     Repeater {
         model: effect.kind === "swarm" ? 96 : 0
         Rectangle {

@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 
-// Only the managed launcher should set
-// the acknowledgement and marker that enable WlSessionLock.
+// The launcher sets SESSION_STACK_LOCK_ACK and SESSION_STACK_UNLOCK_MARKER to
+// turn on the real lock. Nothing else should.
 import QtQuick
 import QtQuick.Window
 import "common" as Common
@@ -93,7 +93,6 @@ ShellRoot {
     LockPamChannel { id: facePamChannel; config: "session-stack-lock-face" }
     LockPamChannel { id: fingerprintPamChannel; config: "session-stack-lock-fingerprint" }
 
-    // The controller consumes readings; the shell only controls process lifetime.
     LockLidMonitor {
         id: lidStateMonitor
         shouldRun: auth.lidMonitorShouldRun
@@ -240,7 +239,7 @@ ShellRoot {
         }
 
         function retryBiometrics(): string {
-            // A preview cannot vouch for a lock or obscure a managed Hyprlock.
+            // Previews reply with nothing, so the launcher still checks for Hyprlock.
             if (!root.realLock) return "";
             if (!sessionLock.secure || unlockHandoff.releaseStarted)
                 return "stopping";
@@ -333,7 +332,7 @@ ShellRoot {
         }
     }
 
-    // Keep each overlay independent of the WlSessionLockSurface lifetime.
+    // Separate from the lock surfaces, which are gone as soon as the lock is released.
     Variants {
         id: openings
         model: root.realLock && !auth.systemSleepPending && !sceneFlow.reducedMotion

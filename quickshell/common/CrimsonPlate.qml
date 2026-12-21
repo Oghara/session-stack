@@ -3,7 +3,7 @@ import QtQuick
 import "CrimsonTheme.js" as Theme
 import QtQuick.Shapes
 
-// The display, policy scanner and relay occupy layers 0, 1 and 2, respectively.
+// Layer 0 is the display, 1 the scanner and 2 the relay.
 Item {
     id: plate
     property color ink: Theme.host
@@ -245,7 +245,7 @@ Item {
         stroke: Theme.danger; thickness: 1.3; opacity: .78
     }
 
-    // The host takes the left-side traces from the socket inward.
+    // Host-coloured traces creep in from the left socket as ICE takes over.
     Item {
         x: -117; y: 12
         visible: plate.intrusion > 0

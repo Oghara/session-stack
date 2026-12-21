@@ -3,8 +3,8 @@ import QtQuick
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as T
 
-// Replayable evidence above the two banks of sockets. The same six bits
-// travel out with the decoy and come back with the returning ICE.
+// The box above the sockets, used for decoys and the rare incidents. A decoy's
+// six-bit signature shows up again when ICE recognises it in the next ambush.
 Item {
     id: channel
     required property var frame

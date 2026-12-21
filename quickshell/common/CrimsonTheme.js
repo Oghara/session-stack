@@ -1,7 +1,6 @@
 .pragma library
 
-// Shared by the deck projection and native drawing components. Keep the
-// hexadecimal strings available to the interpolation code as well as Qt.
+// Keep colours as hex strings. tint() in CrimsonDeck.js parses them.
 var housing = "#211e18"
 var background = "#101011"
 var host = "#ffc348"

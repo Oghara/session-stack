@@ -346,8 +346,9 @@ Item {
             readonly property real spacing: 316 / (deck.frame.hops + 1)
             readonly property color ink: down ? deck.rule : deck.hop >= 0 ? Theme.terminal.text : deck.ink
             readonly property real last: 74 + deck.frame.hops * spacing
-            // A single packet crosses the entire surviving chain. ICE starts
-            // at MT on each trace beat and stops at the current exit.
+            // Usually a packet going from the deck to MT. During a
+            // trace it is ICE, coming from MT toward the last live
+            // proxy.
             Rectangle {
                 x: 65
                 y: 60
@@ -594,7 +595,9 @@ Item {
                     id: pool
                     required property int index
                     readonly property var link: deck.links[index]
-                    // Only invalidate the 32 glyphs when the membership changes.
+                    // Bind to the counts, not the link
+                    // object, so the 32 dots only update when
+                    // one changes.
                     readonly property int online: link.bots.live
                     readonly property int busted: link.bots.busted
                     readonly property int offset: link.bots.offset

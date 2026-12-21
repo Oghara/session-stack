@@ -48,7 +48,7 @@ Item {
                     }
                 }
             }
-            // A relay fault climbs the seam before the two shutters clear.
+            // A line runs up the seam before the shutters open.
             Rectangle {
                 x: shutter.index ? 0 : shutter.width-5
                 width: 5; height: shutter.height*Timeline.span(clock.time,.03,.49)

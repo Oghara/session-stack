@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Shapes
 import "CrimsonTheme.js" as Theme
 
-// Printed foil shares a direction across the deck label and the die-cut decals.
+// Holographic foil for the deck label and the stickers.
 Shape {
     id: foil
     required property string path

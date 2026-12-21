@@ -122,7 +122,7 @@ function burnedCount(t, accepted) {
     return t < T.lastProxyLost ? 2 : 3
 }
 
-// The reticle can sweep several workers while the next casualty stays fixed.
+// Everyone under attack right now. The target is the one that falls next.
 function threatsAt(target, workers) {
     if (target < 0) return []
     const threats = [target]

@@ -18,7 +18,7 @@ Item {
     readonly property real port: layout.accessY - y
     opacity: Timeline.span(frame.t, .33, .85)
 
-    // One feed on either side of the stack, with the credential path between.
+    // Two cables on each side of the core, with the credential path in the middle.
     Repeater {
         model: 4
         Item {

@@ -10,8 +10,8 @@ QtObject {
 
     signal releaseRequested(string method)
 
-    // Both the animation and watchdog are consumers of the same grant.
-    // Neither may retain it through sleep or loss of compositor security.
+    // The animation or the watchdog releases the lock, whichever comes first.
+    // Sleep or losing the lock cancels both.
     onEnabledChanged: {
         if (!enabled) {
             watchdog.stop();

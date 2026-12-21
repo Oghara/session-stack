@@ -1,7 +1,7 @@
 .pragma library
 
-// Scene seconds. The animation can hold at credentialReady, authPending or
-// sessionReady. Only the flow decides when a hold may end.
+// All times are in seconds. The scene waits at credentialReady, authPending and
+// sessionReady until SwitchboardFlow moves it on.
 var clockDocked = 1.08
 var credentialReady = 2.8
 var traceStarted = 3.2

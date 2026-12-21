@@ -33,7 +33,7 @@ Item {
         return frame.hops + " HOPS  " + network.ms + " ms";
     }
 
-    // The local rail stays powered even with the external link severed.
+    // The deck's own rail. It stays lit when the route is cut.
     Item {
         id: localRail
         opacity: routes.railOpacity
@@ -79,9 +79,8 @@ Item {
         }
     }
 
-    // One uplink on each side of the chassis, both on the same route.
-    // The two left cards share a trunk. The separate right socket is the
-    // emergency bridge, which only connects after the operator deploys it.
+    // Cables from the deck to the cards. The two cards on the left share one.
+    // The last is ICEbreaker's and only connects during a recovery.
     Repeater {
         model: 3
         Item {
@@ -114,7 +113,7 @@ Item {
                 opacity: routes.railOpacity
             }
             Item {
-                // Retract to the deck, leaving a gap at the daemon sockets.
+                // Clip from the top, so a dropped link shrinks back to the deck.
                 clip: true
                 x: Math.min(cable.lane, cable.cardX, cable.railX) - 18
                 width: Math.max(cable.lane, cable.cardX, cable.railX) - x + 18

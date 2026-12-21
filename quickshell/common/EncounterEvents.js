@@ -6,8 +6,8 @@ function hopIdentity(id) {
     return {id: 'P' + String(id).padStart(2, '0'), name: aliases[(id - 1) % aliases.length]}
 }
 
-// Keep the newest nine casualties. An additional prompt can skip a generation
-// without burning it, so only include routes the flow actually lost.
+// The last nine burned proxies, newest first. Extra prompts can skip a generation
+// without burning it, so only list the ones that were lost.
 function burnLedger(generation, previous) {
     const history = []
     for (const g of previous) {
@@ -22,8 +22,7 @@ function burnLedger(generation, previous) {
     return ledger
 }
 
-// Alternate signatures are observable in the cover and the next ambush.
-// The same author must survive long enough to attempt the first cover.
+// Ghost covers for the first target. If that is Ghost, Wraith does it.
 function coverFor(victim) { return victim === 1 ? 0 : 1 }
 
 function finaleFor(roll) {
@@ -34,20 +33,21 @@ function finaleFor(roll) {
     return 'farewell'
 }
 
-// Plan once per attempt. A seek reads the same events as real-time playback.
-// No outcome is placed in the visible frame before the result cue.
+// Works out the whole attempt up front, so seeking shows the same events as
+// playing it. Both outcomes are identical until the result comes in.
 function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
     const tier = Math.min(4, 1 + repairs)
     const variant = (seed + repairs) % 3
     let outer = (variant + 2) % 3
     let next = (variant + 1) % 3
     if (tier === 2) {
-        // Ambush the previous jammer. Wraith covers if Ghost fell first.
+        // Go after whoever covered last time.
         const firstCasualty = (seed + 2) % 3
         outer = coverFor(firstCasualty)
         next = firstCasualty
     } else if (tier === 4) {
-        // Stable permutation across monitors and seeks, varied on each retry.
+        // Shuffle the order. Only the seed and repair count matter, so
+        // all monitors agree.
         outer = (seed + repairs * 7 + Math.floor(seed / 3)) % 3
         next = (outer + 1 + (seed + repairs) % 2) % 3
     }
@@ -65,7 +65,7 @@ function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
         loss[victim] = time
         return event(time, 'lost', hops, target, victim)
     }
-    // The ambush has a lock on the old signature before the eye opens.
+    // In an ambush ICE already knows the signature and attacks right away.
     attack[outer] = tier === 2 ? T.traceStarted : T.firstAttack
     attack[next] = tier >= 3 ? T.firstAttack : T.secondAttack
     attack[last] = tier === 4 ? T.secondAttack : T.finalAttack

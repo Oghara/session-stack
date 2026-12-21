@@ -269,8 +269,8 @@ Item {
         Item {
             id: iris
             visible: sprite.safeBranch === 1
-            // The real Ghost answers Wraith with two blinks. The duplicate
-            // has no challenge signal and simply stares back.
+            // When Wraith checks for the fake, the real Ghost blinks
+            // twice. The copy just stares.
             readonly property real blink: sprite.challenge >= 0
                 ? (Math.abs(sprite.challenge-.1)<.05 || Math.abs(sprite.challenge-.3)<.05 ? .12 : 1)
                 : sprite.live && !sprite.alert && !sprite.targeted

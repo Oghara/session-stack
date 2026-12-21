@@ -26,8 +26,8 @@ PanelWindow { // qmllint disable uncreatable-type
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
     WlrLayershell.namespace: "session-stack-desktop-reveal"
 
-    // Only the success artwork is sampled, in memory. The desktop is the
-    // real compositor surface underneath this input-transparent overlay.
+    // Grab the last lock screen frame, in memory only. The desktop underneath
+    // is live, not a screenshot.
     function capture(surface) {
         const item = surface && surface.completedArtwork;
         farewell = !!surface && surface.farewell;

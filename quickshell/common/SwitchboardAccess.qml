@@ -71,8 +71,7 @@ Item {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
-    // The stamped reader stays in place. Only the backing changes under
-    // the real controls, so a cut cable can never hide or move a prompt.
+    // Only the backdrop animates. The input fields sit on top of it and never move.
     readonly property color plateInk: sealed || frame.alarm || frame.tracing ? Theme.danger : Theme.host
     readonly property real takeover: Math.max(frame.nodes.display.claim, frame.route.patch)
     SwitchboardPath {
@@ -107,7 +106,7 @@ Item {
             x: parent.width-3; width: 3; height: 97; color: Theme.ink
         }
     }
-    // Use real prompt text, including echo policy, outside the narrative.
+    // Show extra PAM prompts word for word, and say whether the reply will be hidden.
     Rectangle {
         objectName: "conversationPrompt"
         visible: access.ready && access.awaitingResponse

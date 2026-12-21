@@ -3,8 +3,7 @@ import QtQuick
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as Timeline
 
-// An underlay in stage coordinates. The deck stays on local power even when
-// the host recovers all three sockets. Only a captured socket extends its ink.
+// Backdrop for the deck and the captured cards.
 Item {
     id: field
     required property var frame
@@ -22,7 +21,7 @@ Item {
         opacity: field.frame.booting ? Timeline.span(field.frame.t,0,.4) : 1
     }
 
-    // Static registration grid. Its geometry only changes with the viewport.
+    // Faint background grid.
     SwitchboardPath {
         x: 70; y: 125
         stroke: Theme.host; opacity: .052
@@ -34,8 +33,7 @@ Item {
             return grid;
         }
     }
-    // Local shadows only extend as far as the decal. The runner's cables
-    // and the host grid stay visible around it.
+    // Dark backing that slides in behind a card as its socket is captured.
     Repeater {
         model: 3
         Item {

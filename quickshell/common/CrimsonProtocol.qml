@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
 
-// Signature defenses sit on the branch sockets, independent of board layout.
+// The effect each daemon plays on its socket. Branch 3 is ICEbreaker.
 Item {
     id: fx
     required property int branch
@@ -17,14 +17,14 @@ Item {
         if (branch === 1) return frame.probe === 1 || (frame.jamming && frame.jammer === 1);
         return frame.incident === "swarm" || (frame.breaching && frame.iceIntegrity > 0);
     }
-    // Cue phase survives seeking and does not depend on delegate creation time.
+    // Based on scene time instead of a timer, so it survives seeking.
     readonly property real phase: ((frame.t + frame.clock) / .62) % 1
     visible: animate && casting && (branch === 3 || !frame.workers[branch].dead) && !frame.sessionOpen
     transform: Scale {
         xScale: fx.direction
     }
 
-    // The local loop arcs across the breaker contact during the temporary bridge.
+    // Sparks across the ICEbreaker socket while its bridge is up.
     SwitchboardPath {
         visible: fx.branch === 3
         path: fx.phase < .5 ? "M-34 -2L-15 -8L-19 2L8 -4L4 5L27 0L42 2" : "M-34 -2L-20 1L-14 8L0 -5L18 3L24 -4L42 2"

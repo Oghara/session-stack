@@ -1,8 +1,8 @@
 .pragma library
 .import "Timeline.js" as T
 
-// Both text surfaces follow the event already selected by the encounter.
-// Phrases are local fiction. No credential text is passed to the script.
+// Text for the terminal and the event log, picked from the current event. Nothing
+// typed into the password field gets here.
 function payoffLine(f) {
     switch (f.payoff || f.finale) {
     case 'clean': return 'Ghost / Clean exit. Even the log says we left early.'

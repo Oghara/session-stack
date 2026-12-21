@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
 
-// Static vector rail, with a small packet moving independently of the model.
+// A cable with a packet running along it.
 Item {
     id: link
     required property string route

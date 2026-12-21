@@ -2,8 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "common/Timeline.js" as Timeline
 
-// Each shutter carries its own half of the same completed session frame.
-// The space between them is transparent, including the last frame.
+// The last lock screen frame, cut in half and slid apart to show the desktop.
 Item {
     id: doors
     required property url source
@@ -40,7 +39,7 @@ Item {
             color: "#050508"
             opacity: 1 - Timeline.span(doors.progress, .03, .23)
         }
-        // The locking seam ignites at the credential port, then splits.
+        // Glow along the edge where the doors meet.
         Item {
             x: wing.edge
             y: wing.height / 2
