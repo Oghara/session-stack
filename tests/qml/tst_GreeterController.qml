@@ -272,7 +272,10 @@ TestCase {
         verify(controller.submit("secret"));
         compare(controller.queuedPassword, "secret");
 
+        const reasons = [];
+        controller.recoveryRequired.connect(reason => reasons.push(reason));
         backend.error("socket failed");
+        compare(reasons, ["socket failed"]);
         compare(controller.phase, GreeterController.InfrastructureError);
         compare(controller.queuedMethod, "");
         compare(controller.queuedPassword, "");

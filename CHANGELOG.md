@@ -33,6 +33,7 @@
   Escape cancels that.
 - A rejected sign-in now stays in the Session Stack greeter instead of falling
   back to ReGreet. ICEbreaker opens a fresh greetd conversation for the retry.
+- When the greeter gives up and hands over to ReGreet, it now logs the reason.
 - The greeter has a **Cancel / Change account** action. Escape now takes back a
   password typed ahead during a biometric scan, as long as it has not been sent.
   Page Up and Page Down scroll long PAM messages on both screens.

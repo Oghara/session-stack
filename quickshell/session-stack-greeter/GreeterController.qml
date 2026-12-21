@@ -53,7 +53,7 @@ QtObject {
 
     signal authenticationAccepted()
     signal launchAcknowledged()
-    signal recoveryRequired()
+    signal recoveryRequired(string reason)
 
     function clearPrompt() {
         responseRequired = false;
@@ -70,7 +70,7 @@ QtObject {
         clearPrompt();
     }
 
-    function enterInfrastructureError(message, cancelActive) {
+    function enterInfrastructureError(reason, cancelActive) {
         const shouldCancel = cancelActive && conversationActive;
         conversationActive = false;
         backendReusable = false;
@@ -79,7 +79,7 @@ QtObject {
         phase = GreeterController.InfrastructureError;
         if (shouldCancel && backend)
             backend.cancelSession();
-        recoveryRequired();
+        recoveryRequired(reason);
     }
 
     readonly property bool faceWorking: biometricSelectionEnabled
@@ -110,7 +110,7 @@ QtObject {
         if (!backend || !backend.available || conversationActive || !backendReusable)
             return false;
         if (backend.state !== undefined && Number(backend.state) !== 0) {
-            enterInfrastructureError("GREETD CHANNEL IS NOT IDLE", true);
+            enterInfrastructureError("greetd is busy with another conversation", true);
             return false;
         }
 
@@ -265,7 +265,7 @@ QtObject {
                 || (backend.state !== undefined && Number(backend.state) !== 2)
                 || (backend.user !== undefined && String(backend.user) !== ""
                     && String(backend.user) !== username)) {
-            enterInfrastructureError("GREETD LAUNCH STATE MISMATCH", true);
+            enterInfrastructureError("greetd is not ready to start this user's session", true);
             return false;
         }
         phase = GreeterController.Launching;
@@ -319,7 +319,7 @@ QtObject {
                 if (!controller.selectPendingMethod(
                     controller.authenticationMethod)) {
                     controller.enterInfrastructureError(
-                        "AUTH METHOD PROMPT STATE MISMATCH", true);
+                        "could not answer the authentication method prompt", true);
                 }
                 return;
             }
@@ -339,14 +339,14 @@ QtObject {
                     controller.queuedMethod = "";
                     if (!controller.selectPendingMethod(method)) {
                         controller.enterInfrastructureError(
-                            "AUTH METHOD RETRY STATE MISMATCH", true);
+                            "could not switch authentication method after a missed scan", true);
                     }
                     return;
                 }
                 if (controller.queuedPassword !== "") {
                     if (!controller.selectPendingMethod("password")) {
                         controller.enterInfrastructureError(
-                            "PASSWORD FALLBACK STATE MISMATCH", true);
+                            "could not fall back to the password after a missed scan", true);
                     }
                     return;
                 }
@@ -394,7 +394,7 @@ QtObject {
                     || controller.responseRequired) {
                 if (controller.conversationActive)
                     controller.enterInfrastructureError(
-                        "UNEXPECTED AUTH COMPLETION", true);
+                        "greetd finished authentication unexpectedly", true);
                 return;
             }
             controller.clearSecrets();
@@ -419,7 +419,7 @@ QtObject {
                     && (controller.authenticationRejected || controller.phase === GreeterController.Idle))
                 return;
             controller.enterInfrastructureError(
-                message || "GREETD TRANSPORT ERROR", false);
+                message || "lost the connection to greetd", false);
         }
     }
 
@@ -428,7 +428,7 @@ QtObject {
         onTriggered: {
             if (controller.phase === GreeterController.Launching)
                 controller.enterInfrastructureError(
-                    "SESSION LAUNCH ACKNOWLEDGEMENT TIMED OUT", false);
+                    "greetd did not confirm the session launch in time", false);
         }
     }
 }

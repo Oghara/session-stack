@@ -196,9 +196,10 @@ ShellRoot {
 
         onLaunchAcknowledged: if (!root.fakeMode) Qt.quit()
 
-        onRecoveryRequired: {
-            if (!root.fakeMode)
-                Qt.exit(1);
+        onRecoveryRequired: reason => {
+            if (root.fakeMode) return;
+            console.error("Greeter stopped: " + reason);
+            Qt.exit(1);
         }
     }
 
