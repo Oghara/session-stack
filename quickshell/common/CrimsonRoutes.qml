@@ -92,13 +92,17 @@ Item {
             readonly property real lane: [94, 1506, 1474][index] - direction * routes.layout.margin
             readonly property real cardX: routes.layout.cards[slot] + [-4, 280, 275][index]
                 - (spare ? routes.breakerShift : 0)
-            readonly property real cardY: routes.layout.boardY + routes.layout.boardScale * (routes.layout.rows[spare ? 1 : 0] + 40)
-            readonly property real split: routes.layout.boardY + routes.layout.boardScale * (routes.layout.rows[1] + 40)
+            readonly property real cardY: routes.layout.boardY
+                + routes.layout.boardScale * (routes.layout.rows[spare ? 1 : 0] + 40)
+            readonly property real split: routes.layout.boardY
+                + routes.layout.boardScale * (routes.layout.rows[1] + 40)
             readonly property real railX: [150, 1450, 1391][index] - direction * routes.layout.spread
             readonly property bool hot: spare ? routes.network.patch > 0
                 : routes.inspecting || routes.watched === index || (index === 0 && routes.watched === 2)
             readonly property color pen: spare ? Theme.ink : routes.network.traced ? Theme.danger : routes.ink
-            readonly property real extent: spare ? Math.min(1, routes.network.patch * 1.7) : routes.network.uplink
+            readonly property real extent: spare
+                ? Math.min(1, routes.network.patch * 1.7)
+                : routes.network.uplink
             readonly property string line: "M" + railX + " " + routes.rail + (spare ? "l12 -12" : "")
                 + "H" + (lane + direction * 11) + "l" + (-direction * 11) + " -11V" + (cardY + 16)
                 + "l" + (direction * 16) + " -16H" + cardX
@@ -176,8 +180,11 @@ Item {
                 id: wire
                 required property int index
                 readonly property bool spare: index === 3
-                readonly property bool focused: routes.frame.threats.includes(index) || routes.frame.assist === index
-                readonly property bool hot: spare ? patching : focused || routes.watched === index || routes.frame.probe === index
+                readonly property bool focused: routes.frame.threats.includes(index)
+                    || routes.frame.assist === index
+                readonly property bool hot: spare
+                    ? patching
+                    : focused || routes.watched === index || routes.frame.probe === index
                 readonly property int direction: index % 2 ? -1 : 1
                 readonly property real joint: routes.layout.ports[index % 2]
                 readonly property real bend: joint + direction * (60 + routes.layout.spread * .24)
@@ -188,7 +195,8 @@ Item {
                 readonly property var task: spare ? null : routes.frame.tasks[index]
                 readonly property bool patching: routes.network.patch > 0
                 readonly property real bridge: Timeline.span(routes.network.patch, .55, 1)
-                readonly property bool hostile: !spare && (task.danger || routes.frame.threats.includes(index) || routes.frame.probe === index)
+                readonly property bool hostile: !spare
+                    && (task.danger || routes.frame.threats.includes(index) || routes.frame.probe === index)
                 readonly property color pen: {
                     if (spare)
                         return patching ? Theme.ink : Theme.host;
@@ -225,17 +233,23 @@ Item {
                         duration: 180
                     }
                 }
-                opacity: (routes.frame.booting ? Timeline.span(routes.t, .33 + index * .15, .78 + index * .15) : 1) * emphasis
+                opacity: (routes.frame.booting ? Timeline.span(routes.t, .33 + index * .15, .78 + index * .15)
+                    : 1) * emphasis
                 CrimsonLink {
                     visible: !wire.spare || wire.bridge > 0
                     route: "M" + wire.cardX + " " + wire.cardY + "H" + wire.bend
-                        + "L" + (wire.bend + Math.abs(wire.cardY - wire.coreY) * wire.direction) + " " + wire.coreY
+                        + "L" + (wire.bend + Math.abs(wire.cardY - wire.coreY) * wire.direction) + " "
+                        + wire.coreY
                         + "H" + (800 - wire.direction * 37)
                     ink: wire.pen
                     hot: wire.hot
                     reverse: wire.hostile
                     hostile: wire.hostile
-                    strength: wire.spare ? wire.bridge : wire.task.danger && !routes.frame.workers[wire.index].running ? .24 : 1
+                    strength: wire.spare
+                        ? wire.bridge
+                        : wire.task.danger && !routes.frame.workers[wire.index].running
+                        ? .24
+                        : 1
                     dashed: !wire.spare && routes.frame.workers[wire.index].dead
                     animate: routes.animate && !routes.frame.sessionOpen
                         && (wire.spare ? wire.patching : routes.frame.workers[wire.index].running)
@@ -271,7 +285,9 @@ Item {
                         x: -112 + wire.direction * 9
                         y: -55
                         horizontalAlignment: Text.AlignHCenter
-                        text: wire.spare ? routes.frame.recovering ? "BACKDOOR" : "EJECTION BUS" : wire.task.target
+                        text: wire.spare
+                            ? routes.frame.recovering ? "BACKDOOR" : "EJECTION BUS"
+                            : wire.task.target
                         font.pixelSize: 15
                         font.letterSpacing: 1
                         color: Theme.paper
@@ -287,7 +303,9 @@ Item {
                         font.letterSpacing: 1.3
                     }
                     Rectangle {
-                        readonly property real pulse: wire.spare || !routes.cinematic ? 0 : routes.frame.links[wire.index].flash
+                        readonly property real pulse: wire.spare || !routes.cinematic
+                            ? 0
+                            : routes.frame.links[wire.index].flash
                         visible: pulse > 0
                         anchors.centerIn: parent
                         width: 32 + 45 * (1 - pulse)
@@ -308,7 +326,8 @@ Item {
                 + "l-9 9h-33l-10 10V526l-11 11H" + (routes.layout.ports[0] + 74)
                 + "l-11 -11V" + (routes.layout.rows[1] + 69) + "l-10 -10h-33l-9 -9"
             ink: Theme.ink
-            strength: Timeline.span(routes.t, Timeline.bridgeReady, Timeline.bridgeReady + .68) * routes.network.patch
+            strength: Timeline.span(routes.t, Timeline.bridgeReady, Timeline.bridgeReady + .68)
+                * routes.network.patch
             animate: routes.animate
         }
         Item {
@@ -323,13 +342,16 @@ Item {
                     return Theme.danger;
                 if (assault)
                     return Theme.violet;
-                const contested = routes.frame.fighting && !routes.frame.breaching && !routes.frame.recovering;
+                const contested = routes.frame.fighting && !routes.frame.breaching
+                    && !routes.frame.recovering;
                 return contested || routes.t < 2.56 ? Theme.host : Theme.ink;
             }
             CrimsonLink {
-                route: "M800 432V" + ((routes.layout.accessY - routes.layout.boardY) / routes.layout.boardScale + 1)
+                route: "M800 432V" + ((routes.layout.accessY - routes.layout.boardY)
+                    / routes.layout.boardScale + 1)
                 ink: port.pen
-                animate: routes.animate && routes.frame.fighting && !routes.frame.sessionOpen && !routes.network.sealed
+                animate: routes.animate && routes.frame.fighting && !routes.frame.sessionOpen
+                    && !routes.network.sealed
                 hostile: routes.network.traced
                 reverse: !routes.frame.breaching && !routes.frame.recovering
                 period: port.assault ? 330 : 980

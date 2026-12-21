@@ -16,6 +16,8 @@ Shape {
         strokeStyle: shape.dashed ? ShapePath.DashLine : ShapePath.SolidLine
         dashPattern: [4, 3]
         joinStyle: ShapePath.MiterJoin
-        PathSvg { path: shape.path }
+        PathSvg {
+            path: shape.path
+        }
     }
 }

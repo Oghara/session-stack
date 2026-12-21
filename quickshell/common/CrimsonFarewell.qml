@@ -9,29 +9,50 @@ Item {
     id: fx
     required property real t
     anchors.fill: parent
-    readonly property real unit: Math.min(width/1600, height/900)
+    readonly property real unit: Math.min(width / 1600, height / 900)
     readonly property real fold: Timeline.span(t, 8.43, 8.69)
     readonly property real pinch: Timeline.span(t, 8.67, 8.79)
     Item {
-        x:fx.width*.5; y:fx.height*.5
-        rotation:-9
-        opacity:Timeline.span(fx.t,7.78,8.08)*(1-Timeline.span(fx.t,8.49,8.66))
-        scale:fx.unit*(.75+.25*opacity)
+        x: fx.width * .5
+        y: fx.height * .5
+        rotation: -9
+        opacity: Timeline.span(fx.t, 7.78, 8.08) * (1 - Timeline.span(fx.t, 8.49, 8.66))
+        scale: fx.unit * (.75 + .25 * opacity)
         SwitchboardPath {
-            path:"M-148 -44H161L140 41H-163Z"; stroke:"transparent"; fill:Theme.terminal.base
+            path: "M-148 -44H161L140 41H-163Z"
+            stroke: "transparent"
+            fill: Theme.terminal.base
         }
         DeckText {
-            anchors.centerIn:parent; text:"SEE YA!"; color:Theme.ink
-            font.family:Theme.marker; font.pixelSize:65
+            anchors.centerIn: parent
+            text: "SEE YA!"
+            color: Theme.ink
+            font.family: Theme.marker
+            font.pixelSize: 65
         }
-        SwitchboardPath { path:"M-128 36L124 28M34 40L140 30"; stroke:Theme.ink; thickness:5 }
+        SwitchboardPath {
+            path: "M-128 36L124 28M34 40L140 30"
+            stroke: Theme.ink
+            thickness: 5
+        }
     }
-    Rectangle { width:fx.width; height:Math.ceil(fx.height*.5*fx.fold); color:"#050508" }
-    Rectangle { width:fx.width; height:Math.ceil(fx.height*.5*fx.fold); anchors.bottom:fx.bottom; color:"#050508" }
     Rectangle {
-        anchors.centerIn:parent; color:"#d0f7ff"; height:Math.max(2, 3*fx.unit)
-        width:fx.width*(1-fx.pinch)+108*fx.unit*fx.pinch
-        rotation:90*Timeline.span(fx.pinch,.5,1)
-        opacity:fx.fold
+        width: fx.width
+        height: Math.ceil(fx.height * .5 * fx.fold)
+        color: "#050508"
+    }
+    Rectangle {
+        width: fx.width
+        height: Math.ceil(fx.height * .5 * fx.fold)
+        anchors.bottom: fx.bottom
+        color: "#050508"
+    }
+    Rectangle {
+        anchors.centerIn: parent
+        color: "#d0f7ff"
+        height: Math.max(2, 3 * fx.unit)
+        width: fx.width * (1 - fx.pinch) + 108 * fx.unit * fx.pinch
+        rotation: 90 * Timeline.span(fx.pinch, .5, 1)
+        opacity: fx.fold
     }
 }

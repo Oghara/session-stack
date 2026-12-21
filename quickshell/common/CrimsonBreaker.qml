@@ -68,7 +68,10 @@ Item {
             id: bolt
             x: 16
             y: 18
-            rotation: breaker.salute ? -28 * Math.sin(Math.PI * Timeline.span(breaker.t, Timeline.relayBreached, Timeline.sessionReady)) : 0
+            rotation: breaker.salute
+                ? -28 * Math.sin(Math.PI * Timeline.span(breaker.t, Timeline.relayBreached,
+                    Timeline.sessionReady))
+                : 0
             stroke: "transparent"
             fill: breaker.ink
             path: "M32 0H60V4H56V8H52V12H48V16H44V20H56V24H52V28H46V32H40V36H34V40H28V44H24V40H28V36H32V32H36V28H8V24H12V20H16V16H20V12H24V8H28V4H32Z"

@@ -93,8 +93,10 @@ function forEachRun(rows, append) {
         for (let x = 0; x < row.length;) {
             const color = row[x];
             const start = x++;
-            while (x < row.length && row[x] === color) ++x;
-            if (color === ".") continue;
+            while (x < row.length && row[x] === color)
+                ++x;
+            if (color === ".")
+                continue;
             const width = x - start;
             append(color, "M" + start + " " + y + "h" + width + "v1h-" + width + "Z");
         }
@@ -117,9 +119,9 @@ function compileGrid(rows) {
 
 var portraits = masks.map(layers);
 var recoil = [
-    {x: -1.4, y: .4, angle: -7, tilt: -4},  // Wraith
-    {x: 1.1, y: 1, angle: 5, tilt: 3},      // Ghost
-    {x: -.9, y: -.9, angle: -10, tilt: -6}  // Leech
+    {x: -1.4, y: .4, angle: -7, tilt: -4}, // Wraith
+    {x: 1.1, y: 1, angle: 5, tilt: 3}, // Ghost
+    {x: -.9, y: -.9, angle: -10, tilt: -6} // Leech
 ];
 
 var scars = [

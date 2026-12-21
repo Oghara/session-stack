@@ -13,13 +13,33 @@ Shape {
     ShapePath {
         strokeColor: "transparent"
         fillGradient: LinearGradient {
-            x1: foil.start; x2: foil.end; y1: 0; y2: 30
-            GradientStop { position: 0; color: Theme.branches[0] }
-            GradientStop { position: .27; color: "#e5ffff" }
-            GradientStop { position: .48; color: Theme.branches[1] }
-            GradientStop { position: .72; color: Theme.branches[2] }
-            GradientStop { position: 1; color: "#fff2a1" }
+            x1: foil.start
+            x2: foil.end
+            y1: 0
+            y2: 30
+            GradientStop {
+                position: 0
+                color: Theme.branches[0]
+            }
+            GradientStop {
+                position: .27
+                color: "#e5ffff"
+            }
+            GradientStop {
+                position: .48
+                color: Theme.branches[1]
+            }
+            GradientStop {
+                position: .72
+                color: Theme.branches[2]
+            }
+            GradientStop {
+                position: 1
+                color: "#fff2a1"
+            }
         }
-        PathSvg { path: foil.path }
+        PathSvg {
+            path: foil.path
+        }
     }
 }

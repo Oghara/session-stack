@@ -19,6 +19,7 @@ QtObject {
         return name !== "" && (screens || []).some(output => output.name === name);
     }
     function request(name) {
-        if (available(name)) requestedScreen = name;
+        if (available(name))
+            requestedScreen = name;
     }
 }

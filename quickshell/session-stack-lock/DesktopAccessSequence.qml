@@ -19,8 +19,13 @@ PanelWindow { // qmllint disable uncreatable-type
     focusable: false
     exclusiveZone: 0
     exclusionMode: ExclusionMode.Ignore
-    anchors { top: true; right: true; bottom: true; left: true }
-    mask: Region {}
+    anchors {
+        top: true
+        right: true
+        bottom: true
+        left: true
+    }
+    mask: Region { }
     surfaceFormat.opaque: false
     WlrLayershell.layer: WlrLayer.Overlay
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
@@ -32,7 +37,8 @@ PanelWindow { // qmllint disable uncreatable-type
         const item = surface && surface.completedArtwork;
         farewell = !!surface && surface.farewell;
         if (!item || !item.grabToImage(result => {
-            if (!access || access.cancelled) return;
+            if (!access || access.cancelled)
+                return;
             if (!result || !String(result.url)) {
                 access.dismiss();
                 return;
@@ -40,19 +46,24 @@ PanelWindow { // qmllint disable uncreatable-type
             access.snapshot = result;
             access.visible = true;
             Qt.callLater(access.checkReady);
-        })) dismiss();
+        }))
+            dismiss();
     }
     function checkReady() {
-        if (cancelled || prepared || !visible || !backingWindowVisible || !doors.ready) return;
+        if (cancelled || prepared || !visible || !backingWindowVisible || !doors.ready)
+            return;
         prepared = true;
         ready();
     }
     function open() {
-        if (prepared && !cancelled) motion.start();
-        else dismiss();
+        if (prepared && !cancelled)
+            motion.start();
+        else
+            dismiss();
     }
     function dismiss() {
-        if (cancelled) return;
+        if (cancelled)
+            return;
         cancelled = true;
         visible = false;
         snapshot = null;
@@ -73,7 +84,9 @@ PanelWindow { // qmllint disable uncreatable-type
         id: motion
         target: access
         property: "revealProgress"
-        from: 0; to: 1; duration: 760
+        from: 0
+        to: 1
+        duration: 760
         onFinished: access.dismiss()
     }
 }

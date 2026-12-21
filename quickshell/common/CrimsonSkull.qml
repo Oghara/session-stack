@@ -12,7 +12,9 @@ Item {
     readonly property bool bite: animate && frame.finale === "bite"
     readonly property bool crew: animate && frame.finale === "crew"
     readonly property real chomp: bite ? beat(.14, .55) : 0
-    readonly property real jaw: chomp > 0 ? chomp * 2.7 : Math.max(beat(.32, .68), beat(.7, 1.02), beat(1.04, 1.6))
+    readonly property real jaw: chomp > 0
+        ? chomp * 2.7
+        : Math.max(beat(.32, .68), beat(.7, 1.02), beat(1.04, 1.6))
     function beat(a, b) {
         return Math.sin(Math.PI * Timeline.span(age, a, b));
     }
@@ -29,7 +31,8 @@ Item {
         thickness: 4
     }
     SwitchboardPath {
-        path: (skull.jaw > .48 ? "M-20 1L-14 -5L-7 1M9 1L15 -5L21 1" : "M-21 -10L-7 -7V-1L-12 4H-19ZM21 -10L7 -7V-1L12 4H19Z") + "M0 -4l5 10H-5Z"
+        path: (skull.jaw > .48 ? "M-20 1L-14 -5L-7 1M9 1L15 -5L21 1"
+            : "M-21 -10L-7 -7V-1L-12 4H-19ZM21 -10L7 -7V-1L12 4H19Z") + "M0 -4l5 10H-5Z"
         fill: Theme.background
         stroke: Theme.background
         thickness: 3
@@ -105,7 +108,9 @@ Item {
         DeckText {
             required property int index
             property bool toLeft: (index === 1) !== (skull.frame.variant === 1)
-            opacity: skull.bite && index === 0 ? 0 : skull.beat([.32, .7, 1.04][index], [.68, 1.02, 1.60][index])
+            opacity: skull.bite && index === 0
+                ? 0
+                : skull.beat([.32, .7, 1.04][index], [.68, 1.02, 1.60][index])
             x: toLeft ? -88 - 14 * opacity : 51 + 14 * opacity
             y: -38 - 18 * opacity
             rotation: toLeft ? -18 : 16

@@ -10,9 +10,13 @@ Item {
     required property bool animate
     anchors.fill: parent
     readonly property real t: frame.t
-    readonly property bool glitch: animate && (frame.incident === "glitch" || frame.encore && frame.payoff === "spoof")
-    readonly property bool takeover: animate && frame.encore && (frame.finale === "header" || frame.payoff === "hijack")
-    readonly property real takeoverOpacity: takeover ? Timeline.span(t, Timeline.relayBreached, 7.51) * (1 - Timeline.span(t, 8.51, 8.79)) : 0
+    readonly property bool glitch: animate && (frame.incident === "glitch"
+        || frame.encore && frame.payoff === "spoof")
+    readonly property bool takeover: animate && frame.encore
+        && (frame.finale === "header" || frame.payoff === "hijack")
+    readonly property real takeoverOpacity: takeover
+        ? Timeline.span(t, Timeline.relayBreached, 7.51) * (1 - Timeline.span(t, 8.51, 8.79))
+        : 0
     visible: glitch || takeover
 
     Item {

@@ -32,7 +32,9 @@ FocusScope {
 
     required property SwitchboardFlow flow
     readonly property bool portrait: width < height
-    readonly property var layout: portrait ? Portrait.layout(stage.width,stage.height) : Art.layout(stage.width,stage.height,stage.room)
+    readonly property var layout: portrait
+        ? Portrait.layout(stage.width, stage.height)
+        : Art.layout(stage.width, stage.height, stage.room)
     readonly property real panelScale: stage.scale * layout.accessScale
     readonly property real sceneTime: flow.sceneTime
     readonly property string terminalPhase: flow.terminalPhase
@@ -40,8 +42,10 @@ FocusScope {
     readonly property bool cinematic: !reducedMotion && !flow.sleepPending
     readonly property bool animate: cinematic && ownsKeyboard && !flow.paused && !flow.handoffSent
     onOwnsKeyboardChanged: {
-        if (ownsKeyboard) Qt.callLater(restoreInput);
-        else if (artwork) artwork.stopInspection();
+        if (ownsKeyboard)
+            Qt.callLater(restoreInput);
+        else if (artwork)
+            artwork.stopInspection();
     }
     function restoreInput() {
         if (ownsKeyboard && inputReady && !menuOpen && !flow.sleepPending)
@@ -56,23 +60,34 @@ FocusScope {
         flow.interact();
     }
     function inspectKey(event) {
-        if (!ownsKeyboard || !inputReady || menuOpen || awaitingResponse) return false;
-        if (!artwork.inspectKey(event.key)) return false;
+        if (!ownsKeyboard || !inputReady || menuOpen || awaitingResponse)
+            return false;
+        if (!artwork.inspectKey(event.key))
+            return false;
         event.accepted = true;
         interact();
         return true;
     }
-    function wake() { interact(); access.focusPassword(); }
+    function wake() {
+        interact();
+        access.focusPassword();
+    }
     function focusInput() {
-        if (sceneTime === Timeline.credentialReady && ownsKeyboard && !menuOpen) access.focusPassword();
+        if (sceneTime === Timeline.credentialReady && ownsKeyboard && !menuOpen)
+            access.focusPassword();
     }
     function submitPassword(secret) {
-        if (!inputReady || busy || queued || !secret.length) return;
-        if (flow.preview) flow.resolve(secret === 'demo');
-        else submitted(secret);
+        if (!inputReady || busy || queued || !secret.length)
+            return;
+        if (flow.preview)
+            flow.resolve(secret === "demo");
+        else
+            submitted(secret);
         access.clear();
     }
-    function inject() { flow.inject(); }
+    function inject() {
+        flow.inject();
+    }
     // Enter was pressed before the prompt opened. Any edit or change of
     // screen cancels it.
     property bool submitOnWake: false
@@ -83,12 +98,16 @@ FocusScope {
     onCanQueueWakeChanged: if (!canQueueWake) submitOnWake = false
     Connections {
         target: surface.credentials
-        function onTextChanged() { surface.submitOnWake = false; }
+        function onTextChanged() {
+            surface.submitOnWake = false;
+        }
     }
     function finishWake() {
-        if (!submitOnWake) return;
+        if (!submitOnWake)
+            return;
         submitOnWake = false;
-        if (canQueueWake && inputReady) submitPassword(credentials.text);
+        if (canQueueWake && inputReady)
+            submitPassword(credentials.text);
     }
     onSceneTimeChanged: {
         if (sceneTime === Timeline.credentialReady) {
@@ -96,25 +115,38 @@ FocusScope {
             // Let the flow finish this step first. Submitting can
             // move its endpoint or bring up another prompt straight
             // away.
-            if (submitOnWake) Qt.callLater(finishWake);
-        } else if (sceneTime === 0 || sceneTime > Timeline.credentialReady) submitOnWake = false;
+            if (submitOnWake)
+                Qt.callLater(finishWake);
+        } else if (sceneTime === 0 || sceneTime > Timeline.credentialReady)
+            submitOnWake = false;
     }
     // The popup puts focus back where it was when it closes, so set ours afterwards.
-    onMenuOpenChanged: { if (!menuOpen) Qt.callLater(restoreInput); }
+    onMenuOpenChanged: {
+        if (!menuOpen)
+            Qt.callLater(restoreInput);
+    }
     onAwaitingResponseChanged: if (awaitingResponse) Qt.callLater(focusInput)
     Connections {
         target: surface.flow
-        function onRecovered() { access.clear(); surface.focusInput(); }
-        function onEnteredDormancy() { access.clear(); }
+        function onRecovered() {
+            access.clear();
+            surface.focusInput();
+        }
+        function onEnteredDormancy() {
+            access.clear();
+        }
         function onSleepPendingChanged() {
-            if (surface.flow.sleepPending) access.clear();
-            else Qt.callLater(surface.restoreInput);
+            if (surface.flow.sleepPending)
+                access.clear();
+            else
+                Qt.callLater(surface.restoreInput);
         }
     }
     Component.onCompleted: {
         if (ownsKeyboard) {
             forceActiveFocus();
-            if (inputReady) Qt.callLater(restoreInput);
+            if (inputReady)
+                Qt.callLater(restoreInput);
         }
     }
     // Moving the pointer anywhere counts as activity, but it must not wake a
@@ -124,32 +156,49 @@ FocusScope {
         blocking: false
         readonly property point position: point.position
         onPositionChanged: {
-            if (surface.inputReady && hovered) surface.flow.interact();
+            if (surface.inputReady && hovered)
+                surface.flow.interact();
         }
     }
-    TapHandler { onPressedChanged: { if (pressed) surface.interact(); } }
+    TapHandler {
+        onPressedChanged: {
+            if (pressed)
+                surface.interact();
+        }
+    }
     Keys.priority: Keys.BeforeItem
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Escape) {
             artwork.reset();
             credentials.clear();
-            if (queued) discardQueuedRequested();
+            if (queued)
+                discardQueuedRequested();
             closeMenuRequested();
             event.accepted = true;
             return;
         }
-        if (inspectKey(event)) return;
+        if (inspectKey(event))
+            return;
         if (event.key === Qt.Key_F5 && flow.preview) {
-            flow.resolve(true); event.accepted = true; return;
+            flow.resolve(true);
+            event.accepted = true;
+            return;
         }
         if (event.key === Qt.Key_F6 && flow.preview) {
-            flow.resolve(false); event.accepted = true; return;
+            flow.resolve(false);
+            event.accepted = true;
+            return;
         }
-        if (sceneTime === Timeline.sessionReady && flow.outcome === 'failure'
+        if (sceneTime === Timeline.sessionReady && flow.outcome === "failure"
                 && [Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(event.key)) {
-            inject(); event.accepted = true; return;
+            inject();
+            event.accepted = true;
+            return;
         }
-        if (flow.sleepPending) { event.accepted = true; return; }
+        if (flow.sleepPending) {
+            event.accepted = true;
+            return;
+        }
         if (sceneTime < Timeline.credentialReady) {
             interact();
             if (availableMethods.includes(0)) {
@@ -176,15 +225,26 @@ FocusScope {
         id: picture
         anchors.fill: parent
         gradient: Gradient {
-            GradientStop { position: 0; color: "#101011" }
-            GradientStop { position: .42; color: "#1c1916" }
-            GradientStop { position: 1; color: Theme.background }
+            GradientStop {
+                position: 0
+                color: "#101011"
+            }
+            GradientStop {
+                position: .42
+                color: "#1c1916"
+            }
+            GradientStop {
+                position: 1
+                color: Theme.background
+            }
         }
         CrimsonStage {
             id: stage
             CrimsonBreachField {
-                frame: surface.visual; layout: surface.layout
-                bleedX: stage.bleedX; bleedY: stage.bleedY
+                frame: surface.visual
+                layout: surface.layout
+                bleedX: stage.bleedX
+                bleedY: stage.bleedY
                 visible: surface.sceneTime > 0
             }
             CrimsonFrame {
@@ -198,20 +258,22 @@ FocusScope {
                 id: artwork
                 objectName: "sessionArtwork"
                 anchors.fill: parent
-                visible: surface.sceneTime>0
+                visible: surface.sceneTime > 0
                 enabled: !surface.menuOpen && !surface.flow.sleepPending
                 frame: surface.visual
                 layout: surface.layout
                 animate: visible && surface.animate
                 cinematic: visible && surface.cinematic
-                pending: surface.sceneTime === Timeline.authPending && surface.flow.endpoint === Timeline.authPending
+                pending: surface.sceneTime === Timeline.authPending
+                    && surface.flow.endpoint === Timeline.authPending
                 onDeploy: surface.inject()
                 onInspected: surface.interact()
             }
             Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 y: surface.layout.accessY
-                width: access.width; height: access.height
+                width: access.width
+                height: access.height
                 scale: surface.layout.accessScale
                 transformOrigin: Item.Top
                 SwitchboardAccess {
@@ -232,32 +294,49 @@ FocusScope {
                     fingerprintWorking: surface.fingerprintWorking
                     onInteracted: surface.interact()
                     onNavigationKey: event => surface.inspectKey(event)
-                    inputReady: surface.inputReady; busy: surface.busy
+                    inputReady: surface.inputReady
+                    busy: surface.busy
                     methods: surface.availableMethods
                     passwordStatus: surface.passwordStatus
                     faceStatus: surface.faceStatus
                     fingerprintStatus: surface.fingerprintStatus
-                    opacity: surface.reducedMotion ? Number(surface.sceneTime>0) : Timeline.span(surface.sceneTime,.45,.95)
-                    scale: .80+.20*opacity
-                    visible: surface.sceneTime>0
+                    opacity: surface.reducedMotion
+                        ? Number(surface.sceneTime > 0)
+                        : Timeline.span(surface.sceneTime, .45, .95)
+                    scale: .80 + .20 * opacity
+                    visible: surface.sceneTime > 0
                     onSubmitted: secret => surface.submitPassword(secret)
                     onFaceRequested: surface.faceAuthenticationRequested()
                     onFingerprintRequested: surface.biometricRetryRequested()
                 }
 
                 Loader {
-                    x: 257; y: 7; width: 617; height: 33; z: 5
+                    x: 257
+                    y: 7
+                    width: 617
+                    height: 33
+                    z: 5
                     visible: surface.inputReady
                     sourceComponent: surface.footerContent
                 }
             }
-            CrimsonEncore { id: encore; frame:surface.visual; animate:surface.cinematic }
+            CrimsonEncore {
+                id: encore
+                frame: surface.visual
+                animate: surface.cinematic
+            }
             CrimsonClock {
                 now: surface.flow.now
                 time: surface.sceneTime
-                MouseArea { anchors.fill: parent; onClicked: surface.wake() }
+                MouseArea {
+                    anchors.fill: parent
+                    onClicked: surface.wake()
+                }
             }
         }
     }
-    CrimsonFarewell { visible: surface.farewell; t: surface.sceneTime }
+    CrimsonFarewell {
+        visible: surface.farewell
+        t: surface.sceneTime
+    }
 }

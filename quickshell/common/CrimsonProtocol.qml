@@ -11,10 +11,14 @@ Item {
     property int direction: branch === 1 ? -1 : 1
     readonly property color ink: branch < 3 ? Theme.branches[branch] : Theme.ink
     readonly property bool casting: {
-        if (branch === 3) return frame.route.patch > .2;
-        if (frame.assist === branch) return true;
-        if (branch === 0) return frame.incident === "glitch";
-        if (branch === 1) return frame.probe === 1 || (frame.jamming && frame.jammer === 1);
+        if (branch === 3)
+            return frame.route.patch > .2;
+        if (frame.assist === branch)
+            return true;
+        if (branch === 0)
+            return frame.incident === "glitch";
+        if (branch === 1)
+            return frame.probe === 1 || (frame.jamming && frame.jammer === 1);
         return frame.incident === "swarm" || (frame.breaching && frame.iceIntegrity > 0);
     }
     // Based on scene time instead of a timer, so it survives seeking.
@@ -27,7 +31,9 @@ Item {
     // Sparks across the ICEbreaker socket while its bridge is up.
     SwitchboardPath {
         visible: fx.branch === 3
-        path: fx.phase < .5 ? "M-34 -2L-15 -8L-19 2L8 -4L4 5L27 0L42 2" : "M-34 -2L-20 1L-14 8L0 -5L18 3L24 -4L42 2"
+        path: fx.phase < .5
+            ? "M-34 -2L-15 -8L-19 2L8 -4L4 5L27 0L42 2"
+            : "M-34 -2L-20 1L-14 8L0 -5L18 3L24 -4L42 2"
         stroke: "#d8f6ff"
         thickness: 2
         opacity: fx.frame.route.patch * (.65 + .35 * Math.sin(fx.phase * 6.28))

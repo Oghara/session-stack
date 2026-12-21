@@ -14,22 +14,27 @@ Item {
 
     Rectangle {
         objectName: "localDeck"
-        x: -field.bleedX; width: field.width + 2*field.bleedX
+        x: -field.bleedX
+        width: field.width + 2 * field.bleedX
         y: field.layout.rail
-        height: field.height-y + field.bleedY
+        height: field.height - y + field.bleedY
         color: Theme.deckGround
-        opacity: field.frame.booting ? Timeline.span(field.frame.t,0,.4) : 1
+        opacity: field.frame.booting ? Timeline.span(field.frame.t, 0, .4) : 1
     }
 
     // Faint background grid.
     SwitchboardPath {
-        x: 70; y: 125
-        stroke: Theme.host; opacity: .052
+        x: 70
+        y: 125
+        stroke: Theme.host
+        opacity: .052
         path: {
-            const w = field.width-140, h = field.layout.rail-125;
+            const w = field.width - 140, h = field.layout.rail - 125;
             let grid = "";
-            for (let x=0; x<w; x+=46) grid += "M"+x+" 0v"+h;
-            for (let y=0; y<h; y+=46) grid += "M0 "+y+"h"+w;
+            for (let x = 0; x < w; x += 46)
+                grid += "M" + x + " 0v" + h;
+            for (let y = 0; y < h; y += 46)
+                grid += "M0 " + y + "h" + w;
             return grid;
         }
     }
@@ -42,20 +47,30 @@ Item {
             objectName: "breachField" + index
             readonly property real claim: field.frame.workers[index].claim
             visible: claim > 0
-            x: field.layout.margin+field.layout.cards[index]+137
-            y: field.layout.boardY + field.layout.boardScale*(field.layout.rows[index>>1]+39)
+            x: field.layout.margin + field.layout.cards[index] + 137
+            y: field.layout.boardY + field.layout.boardScale * (field.layout.rows[index >> 1] + 39)
             opacity: claim
             scale: field.layout.portrait ? 1.27 : 1
-            transform: Scale { yScale: field.layout.boardScale }
+            transform: Scale {
+                yScale: field.layout.boardScale
+            }
             Rectangle {
-                x: -141; y: -49; height: 99; width: 282*wedge.claim
+                x: -141
+                y: -49
+                height: 99
+                width: 282 * wedge.claim
                 color: Theme.deckGround
             }
             Rectangle {
-                x: -141; y: -49; height: 99; width: 3
+                x: -141
+                y: -49
+                height: 99
+                width: 3
                 visible: wedge.claim < 1
                 color: Theme.branches[wedge.index]
-                transform: Translate { x: 282*wedge.claim }
+                transform: Translate {
+                    x: 282 * wedge.claim
+                }
             }
         }
     }

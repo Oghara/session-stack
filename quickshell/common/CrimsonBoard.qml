@@ -38,7 +38,9 @@ Item {
         return -1;
     }
     readonly property real mouseX: pointer.hovered ? pointer.point.position.x - layout.margin : -9999
-    readonly property real mouseY: pointer.hovered ? (pointer.point.position.y - layout.boardY) / layout.boardScale : -9999
+    readonly property real mouseY: pointer.hovered
+        ? (pointer.point.position.y - layout.boardY) / layout.boardScale
+        : -9999
     function pin(index) {
         monitors.pinnedHop = -1;
         if (monitors.pinnedBot < 0 && pinned === index)
@@ -53,8 +55,7 @@ Item {
         monitors.reset();
         pinned = -1;
     }
-    onVisibleChanged: if (!visible)
-        reset()
+    onVisibleChanged: if (!visible) reset()
     HoverHandler {
         id: pointer
         blocking: false
@@ -163,7 +164,8 @@ Item {
             }
         }
         Loader {
-            active: board.cinematic && (board.frame.cover >= 0 || ["courier", "echo", "counterfeit"].includes(board.frame.incident))
+            active: board.cinematic && (board.frame.cover >= 0
+                || ["courier", "echo", "counterfeit"].includes(board.frame.incident))
             sourceComponent: CrimsonIntercept {
                 objectName: "intercept"
                 frame: board.frame
@@ -243,7 +245,9 @@ Item {
         }
         SwitchboardPath {
             x: -151
-            path: board.frame.alarm ? "M0 -15L16 13H-16ZM0 -6V4M0 7V10" : "M-10 0a10 10 0 1 1 20 0a10 10 0 1 1 -20 0M0 -16V-6M0 6V16M-16 0H-6M6 0H16"
+            path: board.frame.alarm
+                ? "M0 -15L16 13H-16ZM0 -6V4M0 7V10"
+                : "M-10 0a10 10 0 1 1 20 0a10 10 0 1 1 -20 0M0 -16V-6M0 6V16M-16 0H-6M6 0H16"
             stroke: board.frame.alarm ? Theme.background : alarm.ink
             thickness: 2.4
         }
@@ -252,8 +256,10 @@ Item {
             anchors.horizontalCenterOffset: 18
             color: board.frame.alarm ? Theme.background : alarm.ink
             text: {
-                if (board.frame.alarm) return "SECURITY ALARM";
-                if (board.pending) return "TRACE STALLED";
+                if (board.frame.alarm)
+                    return "SECURITY ALARM";
+                if (board.pending)
+                    return "TRACE STALLED";
                 return ["TRACE DETECTED", "AMBUSH", "CONTAINMENT", "ELITE ICE"][board.frame.tier - 1];
             }
             font.family: Theme.display

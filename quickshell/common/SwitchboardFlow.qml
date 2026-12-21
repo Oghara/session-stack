@@ -18,7 +18,7 @@ QtObject {
     property real sceneTime: 0
     property real endpoint: 0
     property bool recovering: false
-    property string outcome: 'failure'
+    property string outcome: "failure"
     property int generation: 1
     // generation also goes up for extra prompts and aborted attempts. repairs
     // only counts finished recoveries and makes the next encounter harder.
@@ -52,11 +52,18 @@ QtObject {
     property bool paused: false
     property bool handoffSent: false
     property bool demoAccepted: false
-    readonly property var encounter: Model.plan(visualSeed, generation, repairs, lastBurned, burnedGenerations)
+    readonly property var encounter: Model.plan(visualSeed, generation, repairs, lastBurned,
+        burnedGenerations)
     readonly property var frame: Model.frame(sceneTime, outcome, recovering, generation, encounter)
-    readonly property var visual: Art.decorate(frame, frame.generation, frame.seed, ambientTime, lastRepairTime, resumeNotice)
-    readonly property bool inputReady: sceneTime === Timeline.credentialReady && !recovering && !accepted && !demoAccepted && !sleepPending
-    readonly property string terminalPhase: sceneTime === 0 ? 'dormant' : sceneTime < Timeline.credentialReady ? 'waking' : 'active'
+    readonly property var visual: Art.decorate(frame, frame.generation, frame.seed, ambientTime,
+        lastRepairTime, resumeNotice)
+    readonly property bool inputReady: sceneTime === Timeline.credentialReady && !recovering && !accepted
+        && !demoAccepted && !sleepPending
+    readonly property string terminalPhase: sceneTime === 0
+        ? "dormant"
+        : sceneTime < Timeline.credentialReady
+        ? "waking"
+        : "active"
     signal quarantineRequested()
     signal recovered()
     signal completed()
@@ -71,9 +78,11 @@ QtObject {
     }
 
     function syncClock(force = false) {
-        if (sleepPending || !clockTimer) return;
+        if (sleepPending || !clockTimer)
+            return;
         const ms = Date.now();
-        if (!force && Math.floor(ms / 60000) === displayedMinute) return;
+        if (!force && Math.floor(ms / 60000) === displayedMinute)
+            return;
         now = new Date(ms);
         // Fire just after the boundary to allow for early timer delivery.
         clockTimer.interval = 60000 - ms % 60000 + 50;
@@ -83,8 +92,10 @@ QtObject {
     onTerminalPhaseChanged: syncClock()
 
     function validReplayTime(spec) {
-        if (!Number.isFinite(spec.time) || spec.time < 0) return false;
-        if ("recovery" in spec && typeof spec.recovery !== "boolean") return false;
+        if (!Number.isFinite(spec.time) || spec.time < 0)
+            return false;
+        if ("recovery" in spec && typeof spec.recovery !== "boolean")
+            return false;
         if (spec.recovery) {
             return spec.outcome === "failure"
                 && spec.time >= Timeline.sessionReady && spec.time <= Timeline.recoveryComplete;
@@ -94,22 +105,29 @@ QtObject {
 
     // Validate the entire replay before changing any visible state.
     function seek(spec) {
-        if (!preview || !spec || !validReplayTime(spec)) return false;
+        if (!preview || !spec || !validReplayTime(spec))
+            return false;
         const seed = spec.seed ?? visualSeed;
         const count = spec.repairs ?? repairs;
         const attempt = spec.generation ?? count + 1;
         const clock = spec.ambient ?? 0;
-        if (!Number.isInteger(seed) || seed < 0 || seed >= 60) return false;
-        if (!Number.isInteger(attempt) || attempt > 10000) return false;
-        if (!Number.isInteger(count) || count < 0 || count >= attempt) return false;
-        if (!Number.isFinite(clock) || clock < 0 || clock > 86400) return false;
+        if (!Number.isInteger(seed) || seed < 0 || seed >= 60)
+            return false;
+        if (!Number.isInteger(attempt) || attempt > 10000)
+            return false;
+        if (!Number.isInteger(count) || count < 0 || count >= attempt)
+            return false;
+        if (!Number.isFinite(clock) || clock < 0 || clock > 86400)
+            return false;
 
         const historySize = Math.min(count, 3);
         const burned = spec.burned ?? Array.from({length: historySize}, (_, i) => attempt - i - 1);
-        if (!Array.isArray(burned) || burned.length > historySize) return false;
+        if (!Array.isArray(burned) || burned.length > historySize)
+            return false;
         let previous = attempt;
         for (const id of burned) {
-            if (!Number.isInteger(id) || id <= 0 || id >= previous) return false;
+            if (!Number.isInteger(id) || id <= 0 || id >= previous)
+                return false;
             previous = id;
         }
 
@@ -131,12 +149,15 @@ QtObject {
     }
 
     function interact() {
-        if (sceneTime === 0) wake();
-        if (idleTimer.running) idleTimer.restart();
+        if (sceneTime === 0)
+            wake();
+        if (idleTimer.running)
+            idleTimer.restart();
     }
 
     function sleep() {
-        if (!inputReady || busy || idleBlocked || awaitingResponse || paused) return false;
+        if (!inputReady || busy || idleBlocked || awaitingResponse || paused)
+            return false;
         sceneTime = 0;
         endpoint = 0;
         enteredDormancy();
@@ -144,8 +165,10 @@ QtObject {
     }
 
     function awaitResponse() {
-        if (accepted || sleepPending) return;
-        if (sceneTime > Timeline.credentialReady) generation += 1;
+        if (accepted || sleepPending)
+            return;
+        if (sceneTime > Timeline.credentialReady)
+            generation += 1;
         endpoint = Timeline.credentialReady;
         sceneTime = Timeline.credentialReady;
         recovering = false;
@@ -153,8 +176,10 @@ QtObject {
     }
 
     function wake() {
-        if (sceneTime !== 0 || sleepPending) return;
-        if (!repairs) visualSeed = Math.floor(Math.random() * 60);
+        if (sceneTime !== 0 || sleepPending)
+            return;
+        if (!repairs)
+            visualSeed = Math.floor(Math.random() * 60);
         ambientTime = 0;
         lastRepairTime = -1;
         sceneTime = reducedMotion ? Timeline.credentialReady : 0.001;
@@ -162,7 +187,8 @@ QtObject {
     }
 
     function beginAttempt() {
-        if (!inputReady) return;
+        if (!inputReady)
+            return;
         endpoint = Timeline.authPending;
         paused = false;
     }
@@ -170,34 +196,42 @@ QtObject {
     function resolve(success) {
         // A real attempt needs PAM to accept it. The preview doesn't
         // authenticate anything.
-        if (sleepPending || (success && !accepted && !preview)) return false;
+        if (sleepPending || (success && !accepted && !preview))
+            return false;
         resumeNotice = false;
-        outcome = success ? 'success' : 'failure';
+        outcome = success ? "success" : "failure";
         demoAccepted = success && preview;
         recovering = false;
         paused = false;
         if (sceneTime < Timeline.credentialReady || sceneTime > Timeline.sessionReady)
             sceneTime = Timeline.credentialReady;
         endpoint = Timeline.sessionReady;
-        if (!success) quarantineRequested();
-        if (reducedMotion) finishImmediately();
+        if (!success)
+            quarantineRequested();
+        if (reducedMotion)
+            finishImmediately();
         return true;
     }
 
     function inject() {
-        if (sleepPending || accepted || demoAccepted || recovering) return false;
-        if (sceneTime !== Timeline.sessionReady || outcome !== 'failure') return false;
+        if (sleepPending || accepted || demoAccepted || recovering)
+            return false;
+        if (sceneTime !== Timeline.sessionReady || outcome !== "failure")
+            return false;
         recovering = true;
         endpoint = Timeline.recoveryComplete;
         paused = false;
-        if (reducedMotion) finishImmediately();
+        if (reducedMotion)
+            finishImmediately();
         return true;
     }
 
     function advance(seconds) {
-        if (paused || sleepPending || sceneTime >= endpoint) return;
+        if (paused || sleepPending || sceneTime >= endpoint)
+            return;
         sceneTime = Math.min(endpoint, sceneTime + Math.max(0, seconds));
-        if (sceneTime === endpoint) finish();
+        if (sceneTime === endpoint)
+            finish();
     }
 
     function finishImmediately() {
@@ -213,26 +247,44 @@ QtObject {
             repairs += 1;
             recovering = false;
             generation += 1;
-            outcome = 'failure';
+            outcome = "failure";
             sceneTime = Timeline.credentialReady;
             endpoint = Timeline.credentialReady;
             recovered();
             return;
         }
 
-        if (sceneTime < Timeline.sessionReady || outcome !== 'success') return;
-        if (handoffSent || !(accepted || demoAccepted)) return;
+        if (sceneTime < Timeline.sessionReady || outcome !== "success")
+            return;
+        if (handoffSent || !(accepted || demoAccepted))
+            return;
         handoffSent = true;
         completed();
     }
     onReducedMotionChanged: {
-        if (reducedMotion && sceneTime < endpoint) finishImmediately();
+        if (reducedMotion && sceneTime < endpoint)
+            finishImmediately();
     }
-    onAwaitingResponseChanged: { if (awaitingResponse) awaitResponse(); }
-    onBusyChanged: { if (busy) beginAttempt(); }
-    onAcceptedChanged: { if (accepted) resolve(true); }
-    onRejectedChanged: { if (rejected && !accepted) resolve(false); }
-    onFailedChanged: { if (failed && !accepted) resolve(false); }
+    onAwaitingResponseChanged: {
+        if (awaitingResponse)
+            awaitResponse();
+    }
+    onBusyChanged: {
+        if (busy)
+            beginAttempt();
+    }
+    onAcceptedChanged: {
+        if (accepted)
+            resolve(true);
+    }
+    onRejectedChanged: {
+        if (rejected && !accepted)
+            resolve(false);
+    }
+    onFailedChanged: {
+        if (failed && !accepted)
+            resolve(false);
+    }
     onSleepPendingChanged: {
         if (!sleepPending) {
             syncClock(true);
@@ -245,9 +297,10 @@ QtObject {
         lastRepairTime = -1;
         resumeNotice = true;
         // The aborted attempt is gone. Start over with new PIDs.
-        if (sceneTime > Timeline.credentialReady) generation += 1;
+        if (sceneTime > Timeline.credentialReady)
+            generation += 1;
         recovering = false;
-        outcome = 'failure';
+        outcome = "failure";
         endpoint = sceneTime === 0 ? 0 : Timeline.credentialReady;
         sceneTime = endpoint;
     }
@@ -260,7 +313,10 @@ QtObject {
             && flow.sceneTime < flow.endpoint && flow.endpoint !== Timeline.authPending
         onTriggered: flow.advance(Timeline.recoveryComplete)
     }
-    onEndpointChanged: if (presentationDeadline && presentationDeadline.running) presentationDeadline.restart()
+    onEndpointChanged: {
+        if (presentationDeadline && presentationDeadline.running)
+            presentationDeadline.restart();
+    }
     property Timer idleTimer: Timer {
         interval: flow.idleTimeout
         running: flow.inputReady && !flow.busy && !flow.idleBlocked && !flow.awaitingResponse && !flow.paused

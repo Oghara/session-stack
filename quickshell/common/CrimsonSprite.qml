@@ -26,7 +26,8 @@ Item {
     property bool casting: false
     property bool replaced: false
     property real challenge: -1
-    width: 88; height: width
+    width: 88
+    height: width
 
     readonly property bool live: animate && visible && !dead && !retired
     readonly property int safeBranch: Math.max(0, Math.min(2, branch))
@@ -82,7 +83,8 @@ Item {
         onTriggered: {
             const dt = Math.min(.05, frameTime);
             sprite.clock += dt;
-            if (sprite.safeBranch === 0) sprite.flicker = Math.max(0, sprite.flicker - dt * 1.85);
+            if (sprite.safeBranch === 0)
+                sprite.flicker = Math.max(0, sprite.flicker - dt * 1.85);
             if (sprite.safeBranch === 2) {
                 sprite.energy += (sprite.load - sprite.energy) * Math.min(1, dt * 7);
                 sprite.beat += dt * (3.7 + 11 * sprite.energy + (sprite.casting ? 4 : 0));
@@ -99,13 +101,20 @@ Item {
 
     Item {
         id: character
-        width: 24; height: 24
+        width: 24
+        height: 24
         x: (sprite.width - 24) / 2 + sprite.width * (sprite.flinchX / 24)
-        y: (sprite.height - 24) / 2 + sprite.height * (.019 * sprite.breath - .095 * sprite.jump + .09 * sprite.fatigue + sprite.flinchY / 24)
+        y: (sprite.height - 24) / 2 + sprite.height
+            * (.019 * sprite.breath - .095 * sprite.jump + .09 * sprite.fatigue + sprite.flinchY / 24)
         scale: Math.min(sprite.width, sprite.height) / 24
         rotation: 8 * sprite.fatigue + (sprite.safeBranch === 0 ? -7 : 7) * sprite.jump + sprite.flinchRot
         opacity: sprite.vanish ? 0 : (1 - .32 * sprite.mounting)
-        Behavior on opacity { enabled: sprite.live; NumberAnimation { duration: 90 } }
+        Behavior on opacity {
+            enabled: sprite.live
+            NumberAnimation {
+                duration: 90
+            }
+        }
 
         // Wraith leaves two offset images when phasing.
         Repeater {
@@ -113,7 +122,9 @@ Item {
             PixelPath {
                 required property int index
                 visible: sprite.phase > .01 || sprite.dead
-                readonly property real spread: sprite.dead ? 1.15 : (1.7 + 1.8 * sprite.mounting + 1.1 * sprite.impact) * sprite.phase
+                readonly property real spread: sprite.dead
+                    ? 1.15
+                    : (1.7 + 1.8 * sprite.mounting + 1.1 * sprite.impact) * sprite.phase
                 x: (index ? 1 : -1) * spread
                 y: sprite.dead ? (index ? .5 : -.5) : 0
                 path: sprite.layers[3]
@@ -129,8 +140,10 @@ Item {
             Rectangle {
                 required property int index
                 readonly property real rise: (sprite.beat * .18 + index / 3) % 1
-                width: 1; height: 1 + sprite.effectiveEnergy * 1.2
-                x: 8.5 + 3 * index; y: 23 - 5.5 * rise
+                width: 1
+                height: 1 + sprite.effectiveEnergy * 1.2
+                x: 8.5 + 3 * index
+                y: 23 - 5.5 * rise
                 color: sprite.targeted ? sprite.dangerInk : (index === 1 ? sprite.light : sprite.ink)
                 opacity: Math.sin(Math.PI * rise) * Math.max(sprite.effectiveEnergy, sprite.casting ? .75 : 0)
             }
@@ -142,8 +155,11 @@ Item {
             Item {
                 id: wing
                 required property int index
-                x: index ? 18 : 6; y: 13
-                transform: Scale { xScale: wing.index ? -1 : 1 }
+                x: index ? 18 : 6
+                y: 13
+                transform: Scale {
+                    xScale: wing.index ? -1 : 1
+                }
                 Item {
                     readonly property real beatAngle: sprite.live
                         ? Math.sin(sprite.beat) * (9 + 15 * sprite.effectiveEnergy + (sprite.casting ? 5 : 0))
@@ -152,9 +168,12 @@ Item {
                         ? (wing.index ? -26 * sprite.damageLevel : 12 * sprite.damageLevel)
                         : 0
                     rotation: {
-                        if (sprite.dead) return wing.index ? -38 : -17;
-                        if (sprite.retired) return -22;
-                        if (sprite.mounting > 0) return -44 * sprite.mounting;
+                        if (sprite.dead)
+                            return wing.index ? -38 : -17;
+                        if (sprite.retired)
+                            return -22;
+                        if (sprite.mounting > 0)
+                            return -44 * sprite.mounting;
                         const kick = sprite.impact * (wing.index ? 18 : -10);
                         return beatAngle + damageCrimp - 21 * sprite.fatigue - kick;
                     }
@@ -181,7 +200,8 @@ Item {
                         fill: sprite.copperBright
                     }
                     PixelPath {
-                        visible: wing.index === 1 && !sprite.dead && (sprite.damageLevel > .2 || sprite.impact > .1)
+                        visible: wing.index === 1 && !sprite.dead
+                            && (sprite.damageLevel > .2 || sprite.impact > .1)
                         path: "M-5 -4h1v2h-1ZM-3 1h1v2h-1Z"
                         fill: sprite.dangerInk
                         opacity: Math.max(sprite.damageLevel, sprite.impact)
@@ -253,7 +273,9 @@ Item {
                 visible: sprite.phase > .01 || sprite.damageLevel > .15
                 opacity: Math.max(sprite.phase, sprite.damageLevel * .85)
                 PixelPath {
-                    x: sprite.live ? Math.sin(sprite.clock * 37) : (sprite.damageLevel > .15 ? -1.1 * sprite.damageLevel : .8)
+                    x: sprite.live
+                        ? Math.sin(sprite.clock * 37)
+                        : (sprite.damageLevel > .15 ? -1.1 * sprite.damageLevel : .8)
                     path: "M0 10h8v1H0ZM14 14h10v1H14ZM4 18h6v1H4Z"
                     fill: sprite.damageLevel > .2 || sprite.dead ? sprite.dangerInk : sprite.ink
                 }
@@ -272,15 +294,22 @@ Item {
             // When Wraith checks for the fake, the real Ghost blinks
             // twice. The copy just stares.
             readonly property real blink: sprite.challenge >= 0
-                ? (Math.abs(sprite.challenge-.1)<.05 || Math.abs(sprite.challenge-.3)<.05 ? .12 : 1)
+                ? (Math.abs(sprite.challenge - .1) < .05 || Math.abs(sprite.challenge - .3) < .05 ? .12 : 1)
                 : sprite.live && !sprite.alert && !sprite.targeted
                 ? 1 - .95 * Math.sin(Math.PI * Math.min(1, ((sprite.clock + 1.1) % 4.7) / .16))
                 : 1
             readonly property real shutterY: sprite.dead ? .62
                 : sprite.mounting > 0 ? .18 + .82 * (1 - sprite.mounting)
                 : blink
-            readonly property real focusScale: sprite.targeted || sprite.alert ? .78 : sprite.casting ? 1.1 : 1
-            transform: Scale { origin.y: 11.5; yScale: iris.shutterY }
+            readonly property real focusScale: sprite.targeted || sprite.alert
+                ? .78
+                : sprite.casting
+                ? 1.1
+                : 1
+            transform: Scale {
+                origin.y: 11.5
+                yScale: iris.shutterY
+            }
             PixelPath {
                 path: "M9 8H15V9H16V10H17V13H16V14H15V15H9V14H8V13H7V10H8V9H9Z"
                 fill: sprite.dead ? "#4c1b28"
@@ -296,14 +325,34 @@ Item {
                 visible: !sprite.dead
                 x: sprite.live ? sprite.gazeX * 1.65 : (sprite.targeted ? sprite.gazeX * 1.3 : 0)
                 y: sprite.live ? sprite.gazeY * .85 : (sprite.targeted ? sprite.gazeY * .7 : 0)
-                Behavior on x { enabled: sprite.live; SmoothedAnimation { velocity: 15 } }
-                Behavior on y { enabled: sprite.live; SmoothedAnimation { velocity: 10 } }
+                Behavior on x {
+                    enabled: sprite.live
+                    SmoothedAnimation {
+                        velocity: 15
+                    }
+                }
+                Behavior on y {
+                    enabled: sprite.live
+                    SmoothedAnimation {
+                        velocity: 10
+                    }
+                }
                 Item {
-                    x: 12; y: 11.5
+                    x: 12
+                    y: 11.5
                     scale: iris.focusScale
-                    PixelPath { path: "M-2 -2h4v4h-4Z"; fill: sprite.targeted ? sprite.dangerInk : sprite.middle }
-                    PixelPath { path: "M-1.5 -1.5h3v3h-3Z"; fill: sprite.black }
-                    PixelPath { path: "M0 -1.5h1.5v1.5H0Z"; fill: sprite.light }
+                    PixelPath {
+                        path: "M-2 -2h4v4h-4Z"
+                        fill: sprite.targeted ? sprite.dangerInk : sprite.middle
+                    }
+                    PixelPath {
+                        path: "M-1.5 -1.5h3v3h-3Z"
+                        fill: sprite.black
+                    }
+                    PixelPath {
+                        path: "M0 -1.5h1.5v1.5H0Z"
+                        fill: sprite.light
+                    }
                 }
             }
             PixelPath {
@@ -338,7 +387,9 @@ Item {
         // Leech
         Item {
             visible: sprite.safeBranch === 2
-            readonly property real pulse: sprite.live ? .5 + .5 * Math.sin(sprite.beat) : (sprite.casting ? .8 : 0)
+            readonly property real pulse: sprite.live
+                ? .5 + .5 * Math.sin(sprite.beat)
+                : (sprite.casting ? .8 : 0)
             readonly property real jawDrop: sprite.dead ? 1.5
                 : sprite.damageLevel > .2 ? .8 + 1.3 * sprite.damageLevel
                 : pulse * (.45 + 1.3 * sprite.effectiveEnergy + (sprite.casting ? .65 : 0))
@@ -372,8 +423,10 @@ Item {
 
         Rectangle {
             visible: sprite.mounting > .02 && !sprite.dead
-            x: 1; y: 2 + 20 * (1 - sprite.mounting)
-            width: 22; height: 1.2
+            x: 1
+            y: 2 + 20 * (1 - sprite.mounting)
+            width: 22
+            height: 1.2
             color: sprite.light
             opacity: .85 * Math.sin(Math.PI * sprite.mounting)
         }

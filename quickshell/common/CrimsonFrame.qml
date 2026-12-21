@@ -14,27 +14,41 @@ Item {
     // How far the crew has taken over the scanner.
     readonly property real policy: scene.nodes.policy.claim
     // The date and barcode fade in once the clock has landed in the header.
-    readonly property real registration: Timeline.span(scene.t, Timeline.clockDocked, Timeline.clockDocked+.19)
+    readonly property real registration: Timeline.span(scene.t, Timeline.clockDocked,
+        Timeline.clockDocked + .19)
     readonly property color brand: warning ? Theme.danger : Theme.host
     readonly property color beige: Theme.paper
     readonly property color muted: Theme.muted
     readonly property color edge: Theme.edge
     required property date now
-    FontLoader { source: "chakrapetch.woff2" }
-    FontLoader { source: "sessionstackmono.woff2" }
-    FontLoader { source: "silkscreen.woff2" }
-    FontLoader { source: "permanentmarker.woff2" }
-    SwitchboardPath {
-        path: "M70 121H" + (frame.width-70) + "M70 " + (frame.height-35) + "H" + (frame.width-70)
-        stroke: frame.edge; thickness: 1.5
+    FontLoader {
+        source: "chakrapetch.woff2"
+    }
+    FontLoader {
+        source: "sessionstackmono.woff2"
+    }
+    FontLoader {
+        source: "silkscreen.woff2"
+    }
+    FontLoader {
+        source: "permanentmarker.woff2"
     }
     SwitchboardPath {
-        path: "M70 119H286M"+(frame.width-300)+" 119h230"
-        stroke: frame.brand; thickness: 4
+        path: "M70 121H" + (frame.width - 70) + "M70 " + (frame.height - 35) + "H" + (frame.width - 70)
+        stroke: frame.edge
+        thickness: 1.5
+    }
+    SwitchboardPath {
+        path: "M70 119H286M" + (frame.width - 300) + " 119h230"
+        stroke: frame.brand
+        thickness: 4
     }
     SwitchboardPath {
         visible: !frame.compact
-        x: 333; y: 116; stroke: frame.brand; thickness: 5
+        x: 333
+        y: 116
+        stroke: frame.brand
+        thickness: 5
         path: "M0 8l6 -8M13 8l6 -8M26 8l6 -8M39 8l6 -8M52 8l6 -8M65 8l6 -8M78 8l6 -8M91 8l6 -8M104 8l6 -8M117 8l6 -8"
     }
     Repeater {
@@ -44,76 +58,111 @@ Item {
             x: index % 2 ? frame.width - 47 : 47
             y: index < 2 ? 48 : frame.height - 49
             path: "M-6 0H6M0 -6V6"
-            stroke: frame.brand; thickness: 1.5
+            stroke: frame.brand
+            thickness: 1.5
         }
     }
     // Militech logo. The glitch effect draws over it.
     Item {
-        x: 79; y: 46
+        x: 79
+        y: 46
         objectName: "headerInsignia"
-        Rectangle { visible: !frame.spoofed; width: 82; height: 66; color: frame.brand }
+        Rectangle {
+            visible: !frame.spoofed
+            width: 82
+            height: 66
+            color: frame.brand
+        }
         SwitchboardPath {
             visible: !frame.spoofed
-            x: 8; y: 8
+            x: 8
+            y: 8
             path: "M0 0H66V50H52V20L36 50H30L14 20V50H0ZM21 9L33 29L45 9Z"
-            fill: Theme.background; stroke: "transparent"
+            fill: Theme.background
+            stroke: "transparent"
         }
         DeckText {
-            x: 93; y: -7; height: 59
-            font.family: Theme.display; font.pixelSize: 45; font.letterSpacing: 1.9
-            text: "MILITECH"; color: frame.brand
+            x: 93
+            y: -7
+            height: 59
+            font.family: Theme.display
+            font.pixelSize: 45
+            font.letterSpacing: 1.9
+            text: "MILITECH"
+            color: frame.brand
         }
         DeckText {
-            x: 96; y: 48; font.pixelSize: 14; font.letterSpacing: 2.6
-            text: "BATTLEFIELD SYSTEMS"; color: frame.brand
+            x: 96
+            y: 48
+            font.pixelSize: 14
+            font.letterSpacing: 2.6
+            text: "BATTLEFIELD SYSTEMS"
+            color: frame.brand
         }
     }
 
     Item {
         visible: !frame.warning && opacity > 0
-        opacity: 1-frame.takeoverOpacity
-        x: frame.width/2 + (frame.compact ? 57 : 0); y: 78
+        opacity: 1 - frame.takeoverOpacity
+        x: frame.width / 2 + (frame.compact ? 57 : 0)
+        y: 78
         scale: frame.compact ? .87 : 1
         DeckText {
             visible: !frame.compact || frame.policy < .5
-            y: -29; anchors.horizontalCenter: parent.horizontalCenter
-            text: "ACCESS CONTROL  /  MT–03"; color: frame.brand
-            font.family: Theme.display; font.pixelSize: 19; font.letterSpacing: 2.1
+            y: -29
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: "ACCESS CONTROL  /  MT–03"
+            color: frame.brand
+            font.family: Theme.display
+            font.pixelSize: 19
+            font.letterSpacing: 2.1
         }
         Rectangle {
-            x: -140; y: 0; width: 280; height: 27
+            x: -140
+            y: 0
+            width: 280
+            height: 27
             color: "transparent"
             DeckText {
                 anchors.centerIn: parent
-                text: "AUTHORIZED PERSONNEL ONLY"; color: Theme.paper
-                font.pixelSize: 15; font.letterSpacing: 2
+                text: "AUTHORIZED PERSONNEL ONLY"
+                color: Theme.paper
+                font.pixelSize: 15
+                font.letterSpacing: 2
             }
         }
         // Ghost strikes out the notice, then leaves a note.
         Item {
             objectName: "policyAmendment"
             visible: frame.policy > 0
-            x: -142; y: -40
+            x: -142
+            y: -40
             readonly property real extent: frame.compact ? 301 : 530
             clip: frame.policy < 1
-            width: frame.policy*extent; height: 90
+            width: frame.policy * extent
+            height: 90
             SwitchboardPath {
                 path: "M2 57Q147 46 296 50L230 54L270 55Q138 53 5 61Z"
-                fill: Theme.branches[1]; stroke: "transparent"
+                fill: Theme.branches[1]
+                stroke: "transparent"
             }
             DeckText {
                 visible: !frame.compact || frame.policy >= .5
-                x: frame.compact ? (284-width)/2 : 308; y: frame.compact ? 4 : 19
+                x: frame.compact ? (284 - width) / 2 : 308
+                y: frame.compact ? 4 : 19
                 rotation: frame.compact ? -3 : -7
-                font.family: Theme.marker; font.pixelSize: frame.compact ? 26 : 31
+                font.family: Theme.marker
+                font.pixelSize: frame.compact ? 26 : 31
                 color: Theme.branches[1]
-                text: frame.scene.encore ? "we were here." : frame.scene.repairs || frame.scene.recovering
-                        ? "us again." : "+3 guests"
+                text: frame.scene.encore ? "we were here."
+                    : frame.scene.repairs || frame.scene.recovering ? "us again."
+                    : "+3 guests"
                 SwitchboardPath {
                     visible: !frame.compact
                     y: parent.height - 2
                     path: "M4 0L146 1L96 6L151 5"
-                    stroke: Theme.branches[1]; thickness: 2.5
+                    stroke: Theme.branches[1]
+                    thickness: 2.5
                 }
             }
         }
@@ -122,17 +171,27 @@ Item {
         objectName: "headerClock"
         renderType: Text.CurveRendering
         visible: frame.scene.t >= Timeline.clockDocked
-        anchors.right: parent.right; anchors.rightMargin: 79; y: 43; height: 62
+        anchors.right: parent.right
+        anchors.rightMargin: 79
+        y: 43
+        height: 62
         verticalAlignment: Text.AlignVCenter
-        text: Qt.formatTime(frame.now,"HH:mm"); color: frame.beige
-        font.family: Theme.display; font.pixelSize: 42; font.letterSpacing: 1
+        text: Qt.formatTime(frame.now, "HH:mm")
+        color: frame.beige
+        font.family: Theme.display
+        font.pixelSize: 42
+        font.letterSpacing: 1
     }
     Text {
         renderType: Text.CurveRendering
-        anchors.right: parent.right; anchors.rightMargin: 79; y: 96
+        anchors.right: parent.right
+        anchors.rightMargin: 79
+        y: 96
         opacity: frame.registration
-        text: Qt.formatDate(frame.now,"dd MMM yyyy").toUpperCase()+"  ·  LOCAL"; color: frame.muted
-        font.family: Theme.mono; font.pixelSize: 14
+        text: Qt.formatDate(frame.now, "dd MMM yyyy").toUpperCase() + "  ·  LOCAL"
+        color: frame.muted
+        font.family: Theme.mono
+        font.pixelSize: 14
     }
     // Barcode and part number.
     Item {
@@ -140,18 +199,26 @@ Item {
         objectName: "relaySerial"
         visible: !frame.compact
         opacity: frame.registration
-        x: frame.width-383; y: 55
+        x: frame.width - 383
+        y: 55
         readonly property string bars: {
             let path = "";
-            for (let x=0; x<134; ++x)
-                if (x%7===0 || x%11===1 || x%5<2) path += "M"+(x+.5)+" 0v30";
+            for (let x = 0; x < 134; ++x)
+                if (x % 7 === 0 || x % 11 === 1 || x % 5 < 2)
+                    path += "M" + (x + .5) + " 0v30";
             return path;
         }
-        SwitchboardPath { stroke: frame.brand; path: serial.bars }
+        SwitchboardPath {
+            stroke: frame.brand
+            path: serial.bars
+        }
         DeckText {
             objectName: "inventoryNumber"
-            y: 35; font.pixelSize: 16; font.letterSpacing: 1.6
-            text: "04–077 / B"; color: frame.brand
+            y: 35
+            font.pixelSize: 16
+            font.letterSpacing: 1.6
+            text: "04–077 / B"
+            color: frame.brand
         }
     }
 }

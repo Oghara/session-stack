@@ -12,24 +12,36 @@ Item {
         "M-55 0a55 55 0 1 0 110 0a55 55 0 1 0 -110 0Z",
         "M-61 -46L-20 -32L-1 -56L18 -32L64 -48L52 -7L71 18L39 26L0 56L-38 25L-69 17L-51 -7Z"
     ][branch]
-    CrimsonFoil { path: sticker.cut; start: -60; end: 62; visible: !sticker.lost }
+    CrimsonFoil {
+        path: sticker.cut
+        start: -60
+        end: 62
+        visible: !sticker.lost
+    }
     SwitchboardPath {
         path: sticker.cut
-        transform: Scale { xScale: .928; yScale: .928 }
-        fill: sticker.lost ? "#29141d" : ["#081329","#161733","#271326"][sticker.branch]
-        stroke: sticker.lost ? Theme.danger : "transparent"; thickness: 2
+        transform: Scale {
+            xScale: .928
+            yScale: .928
+        }
+        fill: sticker.lost ? "#29141d" : ["#081329", "#161733", "#271326"][sticker.branch]
+        stroke: sticker.lost ? Theme.danger : "transparent"
+        thickness: 2
     }
     SwitchboardPath {
         visible: sticker.branch === 1
-        rotation: -27; y: -6
+        rotation: -27
+        y: -6
         path: "M-65 0a65 15 0 1 0 130 0a65 15 0 1 0 -130 0Z"
-        stroke: sticker.ink; thickness: 3
+        stroke: sticker.ink
+        thickness: 3
     }
     SwitchboardPath {
         path: ["M-69 -52L-36 -39L-58 -40ZM-77 30L-25 43L-60 39Z",
                "M46 -57L49 -46L58 -43L49 -40L46 -29L43 -40L34 -43L43 -46Z",
                "M-62 -54l-14 -14M-50 -54l-3 -17M-68 -41l-15 -4"][sticker.branch]
         stroke: sticker.branch === 2 ? sticker.ink : "transparent"
-        fill: sticker.branch === 2 ? "transparent" : sticker.ink; thickness: 4
+        fill: sticker.branch === 2 ? "transparent" : sticker.ink
+        thickness: 4
     }
 }

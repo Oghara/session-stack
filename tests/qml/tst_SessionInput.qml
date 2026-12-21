@@ -8,16 +8,22 @@ TestCase {
     name: "SessionInput"
     visible: true
     when: windowShown
-    width: 1600; height: 1000
+    width: 1600
+    height: 1000
     Component {
         id: fixture
         Item {
-            width: 1600; height: 1000
+            width: 1600
+            height: 1000
             property alias flow: flow
             property alias credentials: credentials
             property alias screen: screen
-            Common.CredentialState { id: credentials }
-            Common.SwitchboardFlow { id: flow }
+            Common.CredentialState {
+                id: credentials
+            }
+            Common.SwitchboardFlow {
+                id: flow
+            }
             Common.SessionSurface {
                 id: screen
                 anchors.fill: parent
@@ -31,28 +37,35 @@ TestCase {
             }
         }
     }
-    Component { id: displays; Common.DisplayState { screens: [] } }
+    Component {
+        id: displays
+        Common.DisplayState {
+            screens: []
+        }
+    }
     property var ui
-    function init() { ui = createTemporaryObject(fixture, this); }
+    function init() {
+        ui = createTemporaryObject(fixture, this);
+    }
 
     function test_artworkFollowsOutputSize() {
         const board = findChild(ui.screen, "sessionArtwork");
         verify(board !== null);
-        for (const [width, height] of [[1280,720], [1920,1200], [2560,1440],
-                                       [3840,2160], [3440,1440], [1600,900]]) {
+        for (const [width, height] of [[1280, 720], [1920, 1200], [2560, 1440],
+                                       [3840, 2160], [3440, 1440], [1600, 900]]) {
             ui.width = width;
             ui.height = height;
             const corner = board.mapToItem(ui.screen, board.width, board.height);
             fuzzyCompare(corner.x, width, .1);
             fuzzyCompare(corner.y, height, .1);
             const l = ui.screen.layout;
-            verify(l.accessY + 150*l.accessScale < l.rail);
-            verify(l.deck.y + 158*l.deck.sy < l.height-35);
-            for (let i=0; i<4; i++) {
-                const card = findChild(board, i===3 ? "breaker" : "daemon"+i);
+            verify(l.accessY + 150 * l.accessScale < l.rail);
+            verify(l.deck.y + 158 * l.deck.sy < l.height - 35);
+            for (let i = 0; i < 4; i++) {
+                const card = findChild(board, i === 3 ? "breaker" : "daemon" + i);
                 const origin = card.mapToItem(board, 0, 0);
-                fuzzyCompare(origin.x, l.margin + l.cards[i] - [4,2,4,0][i], .1);
-                fuzzyCompare(origin.y, l.boardY + l.boardScale * (l.rows[i>>1] - (i===3 ? 0 : 21)), .1);
+                fuzzyCompare(origin.x, l.margin + l.cards[i] - [4, 2, 4, 0][i], .1);
+                fuzzyCompare(origin.y, l.boardY + l.boardScale * (l.rows[i >> 1] - (i === 3 ? 0 : 21)), .1);
             }
         }
     }
@@ -131,29 +144,29 @@ TestCase {
     }
     function test_keyboardInspection() {
         const board = readyBoard();
-        const deck = findChild(board,"monitors");
+        const deck = findChild(board, "monitors");
         keyClick(Qt.Key_A);
         keyClick(Qt.Key_F4);
-        compare(deck.expanded,2);
+        compare(deck.expanded, 2);
         keyClick(Qt.Key_Up);
         keyClick(Qt.Key_Right);
-        compare(deck.pinnedBot,81);
-        compare(board.pinned,2);
+        compare(deck.pinnedBot, 81);
+        compare(board.pinned, 2);
         keyClick(Qt.Key_F3);
         keyClick(Qt.Key_Down);
-        compare(board.pinned,1);
+        compare(board.pinned, 1);
         keyClick(Qt.Key_F2);
         keyClick(Qt.Key_Left);
-        compare(deck.pinnedId,"P03");
+        compare(deck.pinnedId, "P03");
         keyClick(Qt.Key_B);
-        compare(ui.credentials.text,"ab");
+        compare(ui.credentials.text, "ab");
         ui.flow.paused = true;
         ui.flow.outcome = "success";
         ui.flow.sceneTime = 6.32;
         verify(deck.replaced && deck.info.includes("P03") && deck.info.includes("P04"));
         keyClick(Qt.Key_Escape);
-        compare(ui.credentials.text,"");
-        compare(deck.expanded,-1);
+        compare(ui.credentials.text, "");
+        compare(deck.expanded, -1);
     }
     function test_followupPrompt() {
         const board = readyBoard();
@@ -165,46 +178,47 @@ TestCase {
         keyClick(Qt.Key_PageDown);
         verify(prompt.contentY > 0);
         keyClick(Qt.Key_F4);
-        compare(findChild(board,"monitors").expanded,-1);
+        compare(findChild(board, "monitors").expanded, -1);
         ui.screen.passwordStatus = "New code";
-        compare(prompt.contentY,0);
+        compare(prompt.contentY, 0);
         ui.screen.awaitingResponse = false;
         verify(!prompt.visible);
         ui.screen.queued = true;
         let cancelled = 0;
-        ui.screen.discardQueuedRequested.connect(()=>cancelled++);
+        ui.screen.discardQueuedRequested.connect(() => cancelled++);
         keyClick(Qt.Key_Escape);
-        compare(cancelled,1);
+        compare(cancelled, 1);
     }
     function test_portraitBotMatrix() {
-        ui.width = 900; ui.height = 1600;
+        ui.width = 900;
+        ui.height = 1600;
         const board = readyBoard();
-        const deck = findChild(board,"monitors");
+        const deck = findChild(board, "monitors");
         keyClick(Qt.Key_F4);
-        const bot = findChild(deck,"botCell72");
+        const bot = findChild(deck, "botCell72");
         verify(bot && bot.visible);
-        mouseClick(bot,20,10);
-        compare(deck.pinnedBot,72);
-        compare(board.pinned,2);
+        mouseClick(bot, 20, 10);
+        compare(deck.pinnedBot, 72);
+        compare(board.pinned, 2);
         verify(deck.info.includes("B73"));
     }
     function test_rareIncidentAndDamageReplay() {
         ui.flow.preview = true;
-        const board = findChild(ui.screen,"sessionArtwork");
-        const sprite = findChild(findChild(board,"daemon1"),"daemonSprite");
-        for (const ambient of [2.75,3.0,3.25]) {
-            verify(ui.flow.seek({time:2.8,seed:22,ambient,outcome:"failure"}));
-            const effect = findChild(board,"intercept");
+        const board = findChild(ui.screen, "sessionArtwork");
+        const sprite = findChild(findChild(board, "daemon1"), "daemonSprite");
+        for (const ambient of [2.75, 3.0, 3.25]) {
+            verify(ui.flow.seek({time: 2.8, seed: 22, ambient, outcome: "failure"}));
+            const effect = findChild(board, "intercept");
             verify(effect && effect.copy);
-            fuzzyCompare(sprite.challenge, (ambient-2.5)/2.5, .001);
+            fuzzyCompare(sprite.challenge, (ambient - 2.5) / 2.5, .001);
         }
-        const hit = {time:4.11,seed:0,outcome:"success"};
+        const hit = {time: 4.11, seed: 0, outcome: "success"};
         verify(ui.flow.seek(hit));
-        const leech = findChild(board,"daemon2");
-        const core = findChild(board,"sessionCore");
+        const leech = findChild(board, "daemon2");
+        const core = findChild(board, "sessionCore");
         verify(leech.cardHit > .9 && core.impactAt(2) > .9);
-        verify(ui.flow.seek({time:6.62,seed:0,outcome:"success"}));
-        compare(core.impactAt(0),0);
+        verify(ui.flow.seek({time: 6.62, seed: 0, outcome: "success"}));
+        compare(core.impactAt(0), 0);
         verify(ui.flow.seek(hit));
         verify(leech.cardHit > .9 && core.impactAt(2) > .9);
     }
@@ -228,104 +242,109 @@ TestCase {
         const code = findChild(ui.screen, "relaySerial");
         const consoleLayer = findChild(ui.screen, "runnerConsole");
         const deck = findChild(ui.screen, "localDeck");
-        const fields = [0,1,2].map(i => findChild(ui.screen, "breachField"+i));
-        function sample(time,seed=0,outcome="failure",recovery=false) {
-            verify(ui.flow.seek({time,seed,outcome,recovery}));
+        const fields = [0, 1, 2].map(i => findChild(ui.screen, "breachField" + i));
+        function sample(time, seed = 0, outcome = "failure", recovery = false) {
+            verify(ui.flow.seek({time, seed, outcome, recovery}));
             const f = ui.flow.visual;
             fuzzyCompare(consoleLayer.width / 920, Math.max(f.nodes.display.claim, f.route.patch), .001);
             fuzzyCompare(policy.width / policy.extent, f.nodes.policy.claim, .001);
             compare(findChild(code, "inventoryNumber").text, "04–077 / B");
-            for (let i=0;i<3;i++) compare(fields[i].claim, f.workers[i].claim);
+            for (let i = 0; i < 3; i++)
+                compare(fields[i].claim, f.workers[i].claim);
             return fields.map(field => field.claim);
         }
         sample(.75);
-        compare(code.opacity,0);
-        compare(sample(1.7),[0,0,0]);
-        compare(code.opacity,1);
+        compare(code.opacity, 0);
+        compare(sample(1.7), [0, 0, 0]);
+        compare(code.opacity, 1);
         const boot = sample(2.1);
-        verify(boot[0]===1 && boot[1]>0 && boot[1]<1 && boot[2]===0);
-        compare(sample(2.8),[1,1,1]);
+        verify(boot[0] === 1 && boot[1] > 0 && boot[1] < 1 && boot[2] === 0);
+        compare(sample(2.8), [1, 1, 1]);
         verify(policy.visible && consoleLayer.visible);
-        for (let seed=0;seed<3;seed++) {
-            const trace = sample(4.9,seed);
-            compare(trace.filter(c => c===0).length,1);
-            compare(sample(4.9,seed,"success"),trace);
-            compare(sample(8.8,seed),[0,0,0]);
+        for (let seed = 0; seed < 3; seed++) {
+            const trace = sample(4.9, seed);
+            compare(trace.filter(c => c === 0).length, 1);
+            compare(sample(4.9, seed, "success"), trace);
+            compare(sample(8.8, seed), [0, 0, 0]);
             verify(!consoleLayer.visible && deck.visible);
             compare(notes.text, "still here.");
-            compare(sample(9.8,seed,"failure",true),[0,0,0]);
+            compare(sample(9.8, seed, "failure", true), [0, 0, 0]);
             verify(consoleLayer.visible, "local bridge precedes crew recovery");
-            compare(sample(10.9,seed,"failure",true),[0,0,1]);
-            compare(sample(12,seed,"failure",true),[1,1,1]);
-            compare(sample(7.7,seed,"success"),[1,1,1]);
+            compare(sample(10.9, seed, "failure", true), [0, 0, 1]);
+            compare(sample(12, seed, "failure", true), [1, 1, 1]);
+            compare(sample(7.7, seed, "success"), [1, 1, 1]);
         }
-        compare(sample(2.1),boot);
+        compare(sample(2.1), boot);
     }
 
     function test_compactOverprintWithReducedMotion() {
-        ui.width=900; ui.height=1600;
+        ui.width = 900;
+        ui.height = 1600;
         readyBoard();
-        const policy = findChild(ui.screen,"policyAmendment");
-        const code = findChild(ui.screen,"relaySerial");
+        const policy = findChild(ui.screen, "policyAmendment");
+        const code = findChild(ui.screen, "relaySerial");
         verify(policy.visible && !policy.clip);
         const clock = findChild(ui.screen, "headerClock");
-        verify(policy.mapToItem(ui.screen,policy.width,0).x < clock.mapToItem(ui.screen,0,0).x);
+        verify(policy.mapToItem(ui.screen, policy.width, 0).x < clock.mapToItem(ui.screen, 0, 0).x);
         verify(!code.visible);
-        verify(findChild(ui.screen,"crewComment").visible);
-        verify(findChild(ui.screen,"runnerConsole").visible);
+        verify(findChild(ui.screen, "crewComment").visible);
+        verify(findChild(ui.screen, "runnerConsole").visible);
         keyClick(Qt.Key_A);
-        compare(ui.credentials.text,"a");
+        compare(ui.credentials.text, "a");
     }
 
     function test_stickerCommentsAndRepair() {
         const board = readyBoard();
-        const note = findChild(board,"crewComment");
-        const heart = findChild(board,"deckHeart");
+        const note = findChild(board, "crewComment");
+        const heart = findChild(board, "deckHeart");
         const inventory = findChild(ui.screen, "inventoryNumber");
         verify(heart.visible && inventory.visible);
-        compare(note.text,"act natural.");
+        compare(note.text, "act natural.");
         keyClick(Qt.Key_A);
         for (const [i, line] of [[1, "don't blink."], [2, "free snacks!"], [0, "act natural."]]) {
-            mouseClick(findChild(board, "daemon"+i), 40, 50);
-            compare(board.pinned,i);
+            mouseClick(findChild(board, "daemon" + i), 40, 50);
+            compare(board.pinned, i);
             compare(note.text, line);
             verify(!note.truncated);
         }
         keyClick(Qt.Key_B);
-        compare(ui.credentials.text,"ab");
+        compare(ui.credentials.text, "ab");
         board.reset();
         verify(ui.flow.resolve(false));
-        compare(note.text,"still here.");
+        compare(note.text, "still here.");
         verify(ui.flow.inject());
-        compare(note.text,"good as new.");
-        compare(inventory.text,"04–077 / B");
-        for (const [w,h] of [[1600,900],[1024,768],[1600,1600],[3440,1440],[900,1600]]) {
-            ui.width=w; ui.height=h;
-            const corner = note.mapToItem(board,note.width,note.height);
+        compare(note.text, "good as new.");
+        compare(inventory.text, "04–077 / B");
+        for (const [w, h] of [[1600, 900], [1024, 768], [1600, 1600], [3440, 1440], [900, 1600]]) {
+            ui.width = w;
+            ui.height = h;
+            const corner = note.mapToItem(board, note.width, note.height);
             const l = ui.screen.layout;
-            if (l.portrait) verify(corner.y < l.boardY+279);
-            else verify(corner.x < board.width/2-451*l.accessScale);
+            if (l.portrait)
+                verify(corner.y < l.boardY + 279);
+            else
+                verify(corner.x < board.width / 2 - 451 * l.accessScale);
             verify(heart.visible && !note.truncated);
         }
     }
 
     function test_heldArtwork() {
-        const board = findChild(ui.screen,"sessionArtwork");
+        const board = findChild(ui.screen, "sessionArtwork");
         ui.flow.preview = true;
         ui.screen.ownsKeyboard = false;
-        verify(ui.flow.seek({time:7.77,seed:13,outcome:"success"}));
-        verify(findChild(board,"victorySkull").visible);
+        verify(ui.flow.seek({time: 7.77, seed: 13, outcome: "success"}));
+        verify(findChild(board, "victorySkull").visible);
         verify(!board.animate && board.cinematic);
-        verify(ui.flow.seek({time:13.15,seed:13,outcome:"failure",recovery:true}));
-        const light = findChild(board,"breakerAfterglow");
+        verify(ui.flow.seek({time: 13.15, seed: 13, outcome: "failure", recovery: true}));
+        const light = findChild(board, "breakerAfterglow");
         verify(light.visible && light.opacity > 0 && light.opacity < 1);
     }
 
     function test_followCircuitWithoutTakingFocus() {
         const board = readyBoard();
         const core = findChild(board, "sessionCore");
-        for (let i=0; i<3; i++) {
-            const point = core.mapToItem(board, 0, [-41,56,107][i]);
+        for (let i = 0; i < 3; i++) {
+            const point = core.mapToItem(board, 0, [-41, 56, 107][i]);
             mouseMove(board, point.x, point.y);
             tryCompare(core, "hoveredBranch", i);
             compare(board.watched, i);
@@ -333,7 +352,7 @@ TestCase {
             compare(board.pinned, i);
             mouseMove(board, 360, 135);
             compare(board.watched, i);
-            const card = findChild(board, "daemon"+i);
+            const card = findChild(board, "daemon" + i);
             mouseMove(card, 40, 50);
             tryCompare(board, "hoveredCard", i);
             mouseClick(card, 40, 50);
@@ -346,8 +365,8 @@ TestCase {
     function test_daemonPortraitsFollowTheEncounter() {
         const board = readyBoard();
         const faces = [];
-        for (let i=0; i<3; i++) {
-            const card = findChild(board, "daemon"+i);
+        for (let i = 0; i < 3; i++) {
+            const card = findChild(board, "daemon" + i);
             const face = findChild(card, "daemonSprite");
             faces.push(face);
             compare(face.branch, i);
@@ -383,8 +402,8 @@ TestCase {
     function test_monitorInspection() {
         const board = readyBoard();
         const monitors = findChild(board, "monitors");
-        for (let i=0; i<3; i++) {
-            mouseClick(monitors, Art.paneX[i]+70, 12);
+        for (let i = 0; i < 3; i++) {
+            mouseClick(monitors, Art.paneX[i] + 70, 12);
             compare(monitors.expanded, i);
             mouseClick(monitors, 70, 12);
             compare(monitors.expanded, -1);
@@ -464,13 +483,26 @@ TestCase {
         keyClick(Qt.Key_Return);
         verify(ui.screen.submitOnWake);
         switch (data.tag) {
-        case "edit": keyClick(Qt.Key_B); keyClick(Qt.Key_Backspace); break;
-        case "escape": keyClick(Qt.Key_Escape); break;
-        case "sleep": ui.flow.sleepPending = true; ui.flow.sleepPending = false; break;
-        case "menu": ui.screen.menuOpen = true; ui.screen.menuOpen = false; break;
-        case "selection": ui.credentials.clear(); ui.credentials.text = "a"; break;
-        case "ownership": ui.screen.ownsKeyboard = false; ui.screen.ownsKeyboard = true; break;
-        case "backend": ui.screen.busy = true; ui.screen.busy = false; break;
+            case "edit": keyClick(Qt.Key_B);
+                keyClick(Qt.Key_Backspace);
+                break;
+            case "escape": keyClick(Qt.Key_Escape);
+                break;
+            case "sleep": ui.flow.sleepPending = true;
+                ui.flow.sleepPending = false;
+                break;
+            case "menu": ui.screen.menuOpen = true;
+                ui.screen.menuOpen = false;
+                break;
+            case "selection": ui.credentials.clear();
+                ui.credentials.text = "a";
+                break;
+            case "ownership": ui.screen.ownsKeyboard = false;
+                ui.screen.ownsKeyboard = true;
+                break;
+            case "backend": ui.screen.busy = true;
+                ui.screen.busy = false;
+                break;
         }
         verify(!ui.screen.submitOnWake);
         ui.flow.advance(3);
@@ -481,12 +513,12 @@ TestCase {
     function test_portraitAndRecoveryGeometry() {
         const board = readyBoard();
         const deck = findChild(board, "monitors");
-        const panels = [0,1,2].map(i => findChild(board, "monitor"+i));
+        const panels = [0, 1, 2].map(i => findChild(board, "monitor" + i));
         ui.flow.paused = true;
         ui.flow.recovering = true;
         ui.flow.sceneTime = 11.43;
-        for (const [width, height] of [[900,1600], [1080,1920], [1080,1440], [1080,2560],
-                                        [1920,1080], [3840,1600]]) {
+        for (const [width, height] of [[900, 1600], [1080, 1920], [1080, 1440], [1080, 2560],
+                                        [1920, 1080], [3840, 1600]]) {
             ui.width = width;
             ui.height = height;
             const portrait = width < height;
@@ -496,20 +528,26 @@ TestCase {
             const second = findChild(board, "daemonNotice1");
             verify(first.visible && second.visible);
             verify(first.mapToItem(board, first.width, 0).x < second.mapToItem(board, 0, 0).x);
-            if (!portrait) continue;
+            if (!portrait)
+                continue;
             const box = ui.screen.layout;
-            verify(box.accessY + 150*box.accessScale < box.deck.y);
+            verify(box.accessY + 150 * box.accessScale < box.deck.y);
             verify(box.deck.y + box.deck.height < box.height);
-            for (let i=0; i<3; i++) {
+            for (let i = 0; i < 3; i++) {
                 const panel = panels[i];
                 const bottom = panel.mapToItem(deck, panel.width, panel.height);
                 fuzzyCompare(bottom.x, deck.width, .1);
-                verify(bottom.y < (i===2 ? deck.height - 65 : panels[i+1].y));
+                verify(bottom.y < (i === 2 ? deck.height - 65 : panels[i + 1].y));
             }
         }
     }
 
-    Component { id: captured; Image { anchors.fill: parent } }
+    Component {
+        id: captured
+        Image {
+            anchors.fill: parent
+        }
+    }
     function test_farewellCapturesArtworkUnderCurtain() {
         ui.flow.paused = true;
         ui.flow.visualSeed = 19;
@@ -517,7 +555,7 @@ TestCase {
         ui.flow.sceneTime = 8.8;
         verify(ui.screen.farewell);
         let snapshot = null;
-        verify(ui.screen.completedArtwork.grabToImage(result => snapshot=result));
+        verify(ui.screen.completedArtwork.grabToImage(result => snapshot = result));
         tryVerify(() => snapshot !== null);
         const curtain = grabImage(ui.screen);
         const picture = createTemporaryObject(captured, ui, {source: snapshot.url});
@@ -555,11 +593,15 @@ TestCase {
 
     Component {
         id: opening
-        Lock.CrimsonDoors { width: 801; height: 450; progress: 0 }
+        Lock.CrimsonDoors {
+            width: 801
+            height: 450
+            progress: 0
+        }
     }
     function test_completedFrameOpensFully() {
         let snapshot = null;
-        verify(ui.screen.grabToImage(result => snapshot=result));
+        verify(ui.screen.grabToImage(result => snapshot = result));
         tryVerify(() => snapshot !== null);
         const doors = createTemporaryObject(opening, this, {source: snapshot.url});
         tryCompare(doors, "ready", true);
@@ -568,9 +610,9 @@ TestCase {
         verify(doors.seam > 0);
         compare(doors.gap, 0);
         doors.progress = .5;
-        verify(doors.gap > 0 && doors.gap < doors.width/2);
+        verify(doors.gap > 0 && doors.gap < doors.width / 2);
         doors.progress = 1;
-        verify(doors.gap >= doors.width/2);
+        verify(doors.gap >= doors.width / 2);
         compare(doors.light, 0);
     }
 
@@ -581,9 +623,9 @@ TestCase {
         // Keep moving for several timeouts, including over child controls.
         const card = findChild(board, "daemon0");
         const deck = findChild(board, "monitors");
-        for (const [item,x,y] of [[card,50,45], [deck,153,61], [board,800,651], [board,800,656]]) {
-            for (let i=0; i<4; i++) {
-                mouseMove(item, x+i, y);
+        for (const [item, x, y] of [[card, 50, 45], [deck, 153, 61], [board, 800, 651], [board, 800, 656]]) {
+            for (let i = 0; i < 4; i++) {
+                mouseMove(item, x + i, y);
                 wait(75);
                 verify(ui.flow.inputReady);
                 compare(ui.credentials.text, "a");

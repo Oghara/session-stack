@@ -30,7 +30,8 @@ Item {
             readonly property real row: spine.layout.rows[index >> 1] + 33
             readonly property real topY: index < 2 ? 279 : 391
             readonly property bool lost: !spare && spine.frame.links[index].lost
-            readonly property bool hit: !spare && (spine.frame.threats.includes(index) || spine.frame.probe === index)
+            readonly property bool hit: !spare
+                && (spine.frame.threats.includes(index) || spine.frame.probe === index)
             readonly property bool chosen: spine.watched === index || hit
             readonly property color pen: spare ? (spine.route.patch ? Theme.ink : Theme.host)
                 : lost || hit ? Theme.danger : Theme.branches[index]
@@ -44,56 +45,86 @@ Item {
                 hot: socket.chosen || socket.spare && spine.route.patch > 0
                 strength: socket.spare ? .25 + .75 * spine.route.patch : socket.lost ? .25 : 1
                 dashed: socket.lost || socket.spare && !spine.route.patch
-                animate: spine.animate && !spine.frame.sessionOpen && !socket.lost && (!socket.spare || spine.route.patch > 0)
-                reverse: !socket.hit; hostile: socket.hit
+                animate: spine.animate && !spine.frame.sessionOpen && !socket.lost
+                    && (!socket.spare || spine.route.patch > 0)
+                reverse: !socket.hit
+                hostile: socket.hit
                 stream: socket.spare ? spine.route.patch > 0 : spine.frame.assist === socket.index
             }
             Item {
-                x: socket.lane; y: socket.topY + 55
+                x: socket.lane
+                y: socket.topY + 55
                 Rectangle {
-                    anchors.centerIn: parent; width: 18; height: 18; rotation: 45
-                    color: Theme.background; border.color: socket.pen; border.width: 2
-                    Rectangle { anchors.centerIn: parent; width: 6; height: 6; color: socket.pen }
+                    anchors.centerIn: parent
+                    width: 18
+                    height: 18
+                    rotation: 45
+                    color: Theme.background
+                    border.color: socket.pen
+                    border.width: 2
+                    Rectangle {
+                        anchors.centerIn: parent
+                        width: 6
+                        height: 6
+                        color: socket.pen
+                    }
                 }
                 DeckText {
                     x: socket.index < 2 ? (socket.side < 0 ? -150 : 20) : (socket.side < 0 ? 20 : -150)
-                    y: -11; width: 130; height: 22
+                    y: -11
+                    width: 130
+                    height: 22
                     horizontalAlignment: Text.AlignHCenter
-                    color: socket.pen; font.pixelSize: 16
+                    color: socket.pen
+                    font.pixelSize: 16
                     text: socket.spare ? "AUX–04" : spine.frame.tasks[socket.index].target
                 }
                 CrimsonProtocol {
-                    branch: socket.index; frame: spine.frame; animate: spine.cinematic
+                    branch: socket.index
+                    frame: spine.frame
+                    animate: spine.cinematic
                 }
             }
         }
     }
     CrimsonLink {
         route: "M800 456V" + spine.port
-        ink: spine.ink; hot: spine.frame.breaching || spine.frame.recovering
+        ink: spine.ink
+        hot: spine.frame.breaching || spine.frame.recovering
         animate: spine.animate && !spine.frame.sessionOpen && !spine.frame.denied
-        reverse: spine.frame.tracing; hostile: spine.frame.tracing
+        reverse: spine.frame.tracing
+        hostile: spine.frame.tracing
     }
     Repeater {
         model: 2
         CrimsonLink {
             required property int index
             readonly property int side: index ? 1 : -1
-            route: "M" + (800 + side * 395) + " " + (spine.layout.rows[1]+33)
+            route: "M" + (800 + side * 395) + " " + (spine.layout.rows[1] + 33)
                 + "h" + side * 80 + "V" + (spine.rail - 14) + "l" + (-side * 14) + " 14H800"
-            ink: spine.ink; hot: spine.inspecting
+            ink: spine.ink
+            hot: spine.inspecting
             strength: Math.max(spine.route.uplink, index ? spine.route.patch : 0)
             visible: strength > 0
-            animate: spine.animate; reverse: !spine.frame.tracing; hostile: spine.frame.tracing
+            animate: spine.animate
+            reverse: !spine.frame.tracing
+            hostile: spine.frame.tracing
         }
     }
     Item {
-        x: 800; y: spine.rail
-        SwitchboardPath { path:"M-185 -16H185V16H-185Z"; stroke:spine.ink; fill:Theme.terminal.base }
+        x: 800
+        y: spine.rail
+        SwitchboardPath {
+            path: "M-185 -16H185V16H-185Z"
+            stroke: spine.ink
+            fill: Theme.terminal.base
+        }
         DeckText {
-            anchors.centerIn: parent; color: spine.ink; font.pixelSize: 20
-            text: "DECK   //   " + (spine.frame.sessionOpen ? "RELEASED" : spine.route.patch ? "AUX BRIDGE" :
-                spine.route.sealed ? "LOCAL ONLY" : spine.frame.hops + " HOPS   " + spine.route.ms + " ms")
+            anchors.centerIn: parent
+            color: spine.ink
+            font.pixelSize: 20
+            text: "DECK   //   " + (spine.frame.sessionOpen ? "RELEASED" : spine.route.patch ? "AUX BRIDGE"
+                : spine.route.sealed ? "LOCAL ONLY" : spine.frame.hops + " HOPS   " + spine.route.ms + " ms")
         }
     }
 }

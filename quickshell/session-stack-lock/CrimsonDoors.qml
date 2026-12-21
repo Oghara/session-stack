@@ -29,7 +29,8 @@ Item {
         Image {
             id: frame
             x: -wing.origin
-            width: doors.width; height: doors.height
+            width: doors.width
+            height: doors.height
             source: doors.source
             fillMode: Image.Stretch
         }
@@ -43,21 +44,36 @@ Item {
         Item {
             x: wing.edge
             y: wing.height / 2
-            transform: Scale { xScale: wing.side * doors.unit; yScale: doors.unit }
+            transform: Scale {
+                xScale: wing.side * doors.unit
+                yScale: doors.unit
+            }
             opacity: doors.light
             Rectangle {
                 height: doors.seam * wing.height / Math.max(.001, doors.unit)
-                y: -height / 2; width: 42
+                y: -height / 2
+                width: 42
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0; color: "#b073d9ff" }
-                    GradientStop { position: .12; color: "#5573d9ff" }
-                    GradientStop { position: 1; color: "#0073d9ff" }
+                    GradientStop {
+                        position: 0
+                        color: "#b073d9ff"
+                    }
+                    GradientStop {
+                        position: .12
+                        color: "#5573d9ff"
+                    }
+                    GradientStop {
+                        position: 1
+                        color: "#0073d9ff"
+                    }
                 }
             }
             Rectangle {
                 height: doors.seam * wing.height / Math.max(.001, doors.unit)
-                y: -height / 2; width: 2; color: "#dbf7ff"
+                y: -height / 2
+                width: 2
+                color: "#dbf7ff"
             }
             Repeater {
                 model: 2
@@ -69,8 +85,10 @@ Item {
                         model: 5
                         Rectangle {
                             required property int index
-                            x: 7; y: index * 9 * (latch.index ? 1 : -1)
-                            width: 15; height: 4
+                            x: 7
+                            y: index * 9 * (latch.index ? 1 : -1)
+                            width: 15
+                            height: 4
                             rotation: latch.index ? -26 : 26
                             color: index === 0 ? "#ffffff" : "#73d9ff"
                         }
@@ -88,6 +106,12 @@ Item {
         height: 108 * doors.unit + doors.seam * (doors.height - 108 * doors.unit)
         opacity: 1 - Timeline.span(doors.progress, .12, .27)
     }
-    Shutter { id: leftWing; side: -1 }
-    Shutter { id: rightWing; side: 1 }
+    Shutter {
+        id: leftWing
+        side: -1
+    }
+    Shutter {
+        id: rightWing
+        side: 1
+    }
 }

@@ -14,7 +14,8 @@ Item {
     signal keyboardPicked(int branch)
     property bool keyboard: false
     property string pinnedId: ""
-    readonly property bool replaced: pinnedHop >= 0 && pinnedId !== "" && routeState.hops[pinnedHop].id !== pinnedId
+    readonly property bool replaced: pinnedHop >= 0 && pinnedId !== ""
+        && routeState.hops[pinnedHop].id !== pinnedId
     function inspectKey(key) {
         const terminal = [Qt.Key_F2, Qt.Key_F3, Qt.Key_F4].indexOf(key);
         if (terminal >= 0) {
@@ -58,8 +59,10 @@ Item {
     property int pinnedHop: -1
     property int overHop: -1
     readonly property int hop: {
-        if (keyboard) return pinnedHop;
-        if (overHop >= 0) return overHop;
+        if (keyboard)
+            return pinnedHop;
+        if (overHop >= 0)
+            return overHop;
         return hovered >= 0 ? -1 : pinnedHop;
     }
     readonly property var routeState: frame.route
@@ -100,7 +103,8 @@ Item {
         if (bot >= 0 && Math.floor(bot / 32) === active) {
             const slot = bot % 32;
             const status = Art.botState(links[active].bots, active, slot);
-            return Art.botName(active, slot) + "  /  " + status.toUpperCase() + "  /  " + Art.programNames[active];
+            return Art.botName(active, slot) + "  /  " + status.toUpperCase() + "  /  "
+                + Art.programNames[active];
         }
         if (watched >= 0)
             return Art.watchText(frame, active, links[active]);
@@ -172,9 +176,12 @@ Item {
             readonly property int normalWidth: Art.paneWidth[index] - 9
             readonly property bool big: deck.expanded === index
             readonly property real start: Art.paneStart(index)
-            readonly property real open: deck.frame.booting ? Timeline.span(deck.frame.t, start, start + .51) : 1
+            readonly property real open: deck.frame.booting
+                ? Timeline.span(deck.frame.t, start, start + .51)
+                : 1
             readonly property color accent: {
-                if (index !== 1 || !deck.frame.fighting) return deck.dim;
+                if (index !== 1 || !deck.frame.fighting)
+                    return deck.dim;
                 return deck.frame.iceIntegrity > 0 ? deck.danger : deck.ink;
             }
             readonly property var flashEvents: [
@@ -184,11 +191,15 @@ Item {
             ][index]
             readonly property string cue: deck.frame.event.type
             readonly property bool pulse: deck.cinematic && flashEvents.includes(cue)
-            readonly property real flash: pulse ? 1 - Timeline.span(deck.frame.t - deck.frame.event.time, 0, .42) : 0
+            readonly property real flash: pulse
+                ? 1 - Timeline.span(deck.frame.t - deck.frame.event.time, 0, .42)
+                : 0
             z: big ? 3 : 1
             x: deck.stacked || big ? 0 : Art.paneX[index]
             y: deck.stacked && !big ? index * deck.step : 0
-            readonly property real fit: deck.stacked ? Math.min(deck.width / normalWidth, (big ? 225 : deck.step - 10) / 125) : 1
+            readonly property real fit: deck.stacked
+                ? Math.min(deck.width / normalWidth, (big ? 225 : deck.step - 10) / 125)
+                : 1
             transform: Scale {
                 xScale: pane.fit
                 yScale: pane.fit
@@ -200,7 +211,9 @@ Item {
                     easing.type: Easing.OutCubic
                 }
             }
-            width: big && !deck.stacked ? 1440 : 54 + ((deck.stacked ? deck.width / fit : normalWidth) - 54) * Timeline.span(open, 0, .78)
+            width: big && !deck.stacked
+                ? 1440
+                : 54 + ((deck.stacked ? deck.width / fit : normalWidth) - 54) * Timeline.span(open, 0, .78)
             height: 27 + 98 * Timeline.span(open, .19, .92)
             Behavior on x {
                 enabled: deck.animate && !deck.stacked
@@ -409,10 +422,13 @@ Item {
                     id: proxy
                     required property int index
                     readonly property var node: deck.routeState.hops[index]
-                    readonly property bool selected: deck.hop === index && (!deck.replaced || deck.overHop === index)
+                    readonly property bool selected: deck.hop === index
+                        && (!deck.replaced || deck.overHop === index)
                     readonly property color pen: {
-                        if (node.burned) return deck.danger;
-                        if (node.targeted || node.status === "DELAYED") return Theme.warning;
+                        if (node.burned)
+                            return deck.danger;
+                        if (node.targeted || node.status === "DELAYED")
+                            return Theme.warning;
                         return node.live ? deck.ink : deck.dim;
                     }
                     x: node.live ? 74 + chain.spacing * (index + 1) : 153 + 79 * index
@@ -548,7 +564,9 @@ Item {
                         y: 14
                         stroke: task.pen
                         thickness: 2
-                        path: deck.links[task.index].lost ? "M-16 0H-7M7 0H16M-4 -5L4 5M-4 5L4 -5" : "M-16 0H13M6 -6L13 0L6 6"
+                        path: deck.links[task.index].lost
+                            ? "M-16 0H-7M7 0H16M-4 -5L4 5M-4 5L4 -5"
+                            : "M-16 0H13M6 -6L13 0L6 6"
                     }
                     DeckText {
                         x: 169
@@ -624,7 +642,11 @@ Item {
                             y: 4 + 12 * Math.floor(index / 16)
                             width: 8
                             height: 8
-                            color: status === "online" ? Theme.branches[pool.index] : status === "busted" ? "transparent" : deck.rule
+                            color: status === "online"
+                                ? Theme.branches[pool.index]
+                                : status === "busted"
+                                ? "transparent"
+                                : deck.rule
                             border.color: Theme.paper
                             border.width: deck.bot === pool.index * 32 + index ? 2 : 0
                             SwitchboardPath {
@@ -649,7 +671,8 @@ Item {
                         branch: pool.index
                         monitor: 2
                         cell: {
-                            if (mouseX < 37 || mouseX >= 218) return -1;
+                            if (mouseX < 37 || mouseX >= 218)
+                                return -1;
                             // Each row has four groups of four dots. Gaps belong to the dot on the left.
                             const x = mouseX - 37;
                             const group = Math.floor(x / 46);
@@ -711,12 +734,16 @@ Item {
                     readonly property var proxy: deck.routeState.hops[index]
                     readonly property var link: deck.links[index]
                     readonly property var worker: deck.frame.workers[index]
-                    readonly property color pen: routeRow ? (proxy.burned ? deck.danger : deck.ink) : link.color
+                    readonly property color pen: routeRow
+                        ? (proxy.burned ? deck.danger : deck.ink)
+                        : link.color
                     x: 13
                     y: index * 31
                     width: parent.width - 13
                     height: 29
-                    color: (routeRow ? deck.hop === index : deck.watched === index) ? Qt.alpha(pen, .13) : "transparent"
+                    color: (routeRow ? deck.hop === index : deck.watched === index)
+                        ? Qt.alpha(pen, .13)
+                        : "transparent"
                     DeckText {
                         x: 12
                         height: 29
@@ -734,7 +761,9 @@ Item {
                                 return record.proxy.status + latency;
                             }
                             if (deck.expanded === 1) {
-                                const count = record.link.retired ? "FREE" : record.link.connected + "/8 LINK";
+                                const count = record.link.retired
+                                    ? "FREE"
+                                    : record.link.connected + "/8 LINK";
                                 return deck.frame.tasks[record.index].target + "   /   " + count;
                             }
                             const {live, busted} = record.link.bots;
@@ -753,7 +782,9 @@ Item {
                                     return record.proxy.burned ? "REMOVED FROM ROUTE" : "NO CARRIER";
                                 const hops = deck.routeState.hops;
                                 const previous = index === 0 ? "DECK" : hops[index - 1].name;
-                                const next = index === deck.frame.hops - 1 ? "MILITECH" : hops[index + 1].name;
+                                const next = index === deck.frame.hops - 1
+                                    ? "MILITECH"
+                                    : hops[index + 1].name;
                                 return previous + "  →  " + record.proxy.name + "  →  " + next;
                             }
                             if (deck.expanded === 1)

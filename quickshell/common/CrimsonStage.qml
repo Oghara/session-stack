@@ -27,8 +27,10 @@ Item {
         model: Math.ceil((stage.height + 2 * stage.bleedY) / stage.pitch)
         Rectangle {
             required property int index
-            x: -stage.bleedX; y: index * stage.pitch - stage.bleedY
-            width: stage.width + 2 * stage.bleedX; height: stage.unit
+            x: -stage.bleedX
+            y: index * stage.pitch - stage.bleedY
+            width: stage.width + 2 * stage.bleedX
+            height: stage.unit
             color: "#10000000"
             z: 50
         }
