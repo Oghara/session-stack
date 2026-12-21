@@ -38,7 +38,7 @@ Rectangle {
             readonly property var task: view.frame.tasks[index]
             readonly property var link: view.frame.links[index]
             readonly property color ink: route ? (proxy.burned ? Theme.danger : Theme.ink)
-                : task.danger ? Theme.danger : Art.branchInk(index)
+                : task.danger ? Theme.danger : Theme.branches[index]
             readonly property bool selected: (route ? view.hop : view.branch) === index
             x: 12; y: 48 + index * view.row; width: view.width-24; height: view.row-5
             color: selected || hit.containsMouse ? Qt.alpha(ink,.13) : Theme.terminal.shade
@@ -82,7 +82,7 @@ Rectangle {
             readonly property int group: Math.floor(index / 32)
             readonly property string status: Art.botState(view.frame.links[group].bots,group,index%32)
             readonly property color ink: status === "busted" ? Theme.danger
-                : status === "online" ? Art.branchInk(group) : Theme.terminal.dim
+                : status === "online" ? Theme.branches[group] : Theme.terminal.dim
             objectName: "botCell"+index
             x: 19 + (index%16)*54; y: 48 + Math.floor(index/16)*view.row/2
             width: 49; height: view.row/2-5

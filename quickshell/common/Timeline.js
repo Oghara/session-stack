@@ -41,3 +41,9 @@ function span(t, a, b) {
     const x = Math.min(1, Math.max(0, (t-a)/(b-a)))
     return x*x*(3-2*x)
 }
+
+// A hit rises to full strength at peak, then fades to zero by end.
+function pulse(age, peak, end) {
+    if (age <= 0 || age >= end) return 0
+    return span(age, 0, peak) * (1 - span(age, peak, end))
+}

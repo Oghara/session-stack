@@ -16,7 +16,9 @@ marker="$prefix-resume.success"
 
 lock_call() {
     # Never pass the coordinator's flock to a persistent lock client.
-    timeout --foreground --kill-after=1 "$1" "$launcher" "$2" 9>&-
+    local limit=$1
+    shift
+    timeout --foreground --kill-after=1 "$limit" "$launcher" "$@" 9>&-
 }
 
 resume_authentication() {
@@ -51,8 +53,8 @@ request_sleep() {
     exec 9>"$prefix-sleep.lock"
     flock --nonblock 9 || { echo "A sleep request is already active." >&2; return 1; }
     rm -f -- "$marker"
-    trap 'restore_after_failed_request' EXIT
-    if ! lock_call 13 --prepare-sleep || ! lock_call 5 --confirm-sleep; then
+    trap restore_after_failed_request EXIT
+    if ! lock_call 13 --prepare-sleep --defer-resume || ! lock_call 5 --confirm-sleep; then
         echo "Could not verify the lock. Cancelling $action." >&2
         return 1
     fi
@@ -111,14 +113,14 @@ resume_session() {
     flock --wait 40 9
     if already_resumed; then return 0; fi
     rm -f -- "$marker" || echo "Cannot clear the previous resume marker." >&2
-    trap 'resume_authentication || true' EXIT
+    trap restore_after_failed_request EXIT
 
     # Only blank a laptop if a matching guard is available to wake it later.
     if display_guard_active; then
         manage_display=1
         set_dpms disable || echo "Could not blank the displays. Checking the lock anyway." >&2
     fi
-    lock_call 15 --prepare-sleep || return 1
+    lock_call 15 --prepare-sleep --defer-resume || return 1
     if (( manage_display )) && should_wake_display; then
         lock_call 5 --confirm-sleep || return 1
         set_dpms enable

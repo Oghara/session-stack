@@ -86,7 +86,7 @@ TestCase {
         verify(flow.inputReady);
         const ready = Model.frame(flow.sceneTime, flow.outcome, false, flow.generation);
         verify(ready.workers.every((w,i) => w.pid === replacement.workers[i].pid));
-        verify(!ready.portOpen);
+        verify(!ready.sessionOpen);
     }
     function test_sleepAbortsTheAttemptWithoutUnlocking() {
         flow.wake(); flow.advance(3);
@@ -168,7 +168,7 @@ TestCase {
         flow.advance(3.5)
         compare(completion.count, 0)
         flow.advance(1)
-        compare(flow.visual.held, true)
+        compare(flow.visual.sessionOpen, true)
         compare(completion.count, 1)
     }
 }

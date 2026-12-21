@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "CrimsonDeck.js" as Art
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as T
 
@@ -18,7 +17,7 @@ Item {
     readonly property bool copy: frame.incident === "counterfeit"
     readonly property bool echo: frame.incident === "echo"
     readonly property bool courier: frame.incident === "courier"
-    readonly property color ink: frame.cover >= 0 ? returning ? Theme.host : Art.branchInk(frame.cover)
+    readonly property color ink: frame.cover >= 0 ? returning ? Theme.host : Theme.branches[frame.cover]
         : copy && phase < .5 ? Theme.danger : courier ? Theme.violet : Theme.ink
     readonly property real side: (authorRight || copy || echo) ? 1 : -1
     x: 800

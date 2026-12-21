@@ -59,9 +59,9 @@ function terminal(f, method, serviceFailed, names) {
 }
 
 function eventText(f, names) {
-    if (f.held)
+    if (f.sessionOpen)
         return ['session granted / proxies released','false trail planted / route closed','signal clear / crew extracted'][f.variant]
-    if (f.state === 2) {
+    if (f.atPrompt) {
         if (f.resumed) return [
             "Ghost / Back on watch. Gate's yours.",
             "Leech / Still here. All 96 of us.",
@@ -86,7 +86,7 @@ function eventText(f, names) {
         ][f.variant]
         return f.repairs ? 'fresh route / ready for retry' : 'waiting for operator'
     }
-    if (f.state === 1) {
+    if (f.booting) {
         const started = T.launch.filter(t => t <= f.t).length
         if (!started) return 'bringing monitors online'
         return started <= 3 ? 'starting ' + names[started-1] : 'loading ICEbreaker into standby'
@@ -112,4 +112,44 @@ function eventText(f, names) {
     case 'open': return 'relay offline / opening session'
     default: return 'credential pending'
     }
+}
+
+function bootCue(t, login) {
+    if (t >= 2.1) {
+        const note = login ? 'Three proxies in place. First contact.' : 'Leech is back. Three proxies in place.'
+        return {start: 2.1, prefix: 'runner@03', text: 'bind tty03', note: t >= 2.56 ? 'Local input restored' : note}
+    }
+    if (t >= 1.48)
+        return {start: 1.48, prefix: 'wraith:~', text: 'attach ghost', note: 'Ghost is watching for a trace'}
+    if (t >= .92) {
+        const note = login ? 'Wraith finds the login prompt.' : 'Wraith recognizes your session.'
+        return {start: .92, prefix: 'mt:/auth', text: 'input buffered', note}
+    }
+    return {
+        start: 0, prefix: 'mt:/auth', text: login ? 'locate ingress' : 'resume link',
+        note: login ? 'Wraith is looking for a way in.' : 'Ghost kept the channel open. Reconnecting.'
+    }
+}
+
+function recoveryCue(frame) {
+    const t = frame.t
+    if (t >= T.rebind)
+        return {start: T.rebind, prefix: 'runner@03', text: 'bind tty03', note: 'The terminal is yours again'}
+    if (t >= T.residentReady)
+        return {start: T.residentReady, prefix: 'breaker:~', text: 'detach --clean',
+                note: 'ICEbreaker / Your bridge now. Stay ghost.'}
+    if (t >= T.reload[1]) {
+        const note = [
+            'Leech / Ghost, Wraith. Sound off.',
+            'Leech / Give that eye a false trail.',
+            'Leech / Wraith, steal us a service badge.',
+            'Leech / Three channels. Change formation.'
+        ][frame.tier - 1]
+        return {start: T.reload[1], prefix: 'leech:~', text: 'spawn ghost wraith', note}
+    }
+    if (t >= T.bridgeReady)
+        return {start: T.bridgeReady, prefix: 'breaker:~', text: 'reload leech',
+                note: 'ICEbreaker / Leech first. I need those wings.'}
+    return {start: T.sessionReady, prefix: 'breaker:~', text: 'bridge online',
+            note: 'ICEbreaker / ' + frame.history[2].name + ' burned. Bypass on my mark.'}
 }

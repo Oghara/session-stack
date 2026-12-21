@@ -16,10 +16,13 @@ Item {
     readonly property int speaker: pinned >= 0 ? pinned : patched ? 2 : 0
     readonly property real claim: frame.nodes.display.claim
     readonly property color ink: hostile ? Theme.danger : Theme.branches[speaker]
-    readonly property string line: frame.held ? "we're in." : frame.denied ? "still here." :
-        hostile ? ["hey, hands off!", "eyes on me.", "brb. probably."][speaker] :
-        patched ? ["us again.", "miss me?", "good as new."][speaker] :
-        ["act natural.", "don't blink.", "free snacks!"][speaker]
+    readonly property string line: {
+        if (frame.sessionOpen) return "we're in.";
+        if (frame.denied) return "still here.";
+        if (hostile) return ["hey, hands off!", "eyes on me.", "brb. probably."][speaker];
+        if (patched) return ["us again.", "miss me?", "good as new."][speaker];
+        return ["act natural.", "don't blink.", "free snacks!"][speaker];
+    }
     // The portrait stack leaves room beside the core, above the first bus.
     readonly property real gap: tall ? 242 : width/2 - 451*layout.accessScale - 94
     readonly property real mid: tall ? 175 : 94 + gap/2

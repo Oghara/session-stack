@@ -208,6 +208,19 @@ TestCase {
         verify(ui.flow.seek(hit));
         verify(leech.cardHit > .9 && core.impactAt(2) > .9);
     }
+    function test_plateRecoilsTowardTheLostCard() {
+        ui.flow.preview = true;
+        const core = findChild(ui.screen, "sessionCore");
+        for (const seed of [0, 1, 2]) {
+            verify(ui.flow.seek({time: 4.11, seed, outcome: "failure"}));
+            const branch = ui.flow.visual.outer;
+            const direction = branch === 1 ? 1 : -1;
+            verify(core.recoilXAt(branch) * direction > 0);
+            verify(ui.flow.seek({time: 4.9, seed, outcome: "failure"}));
+            compare(core.recoilXAt(branch), 0);
+        }
+    }
+
     function test_crewOverprintsFollowCapturedSockets() {
         ui.flow.preview = true;
         const notes = findChild(ui.screen, "crewComment");
@@ -619,58 +632,69 @@ TestCase {
         compare(state.keyboardScreen, "DP-1");
     }
 
-    function test_clockRecoversAfterSuspendAndWake() {
-        const chrome = findChild(ui.screen, "sessionChrome");
-        const clockTimer = findChild(ui.screen, "clockTimer");
-        const dormantClock = findChild(ui.screen, "dormantClock");
-        const headerClock = findChild(ui.screen, "headerClock");
-        verify(chrome && clockTimer && dormantClock && headerClock);
-        verify(!clockTimer.repeat && clockTimer.running);
+    function verifyClock(screen, before) {
+        const after = new Date();
+        const header = findChild(screen, "headerClock");
+        const dormant = findChild(screen, "dormantClock");
+        const timer = screen.flow.clockTimer;
+        verify(screen.flow.now >= before && screen.flow.now <= after);
+        compare(header.text, Qt.formatTime(screen.flow.now, "HH:mm"));
+        compare(dormant.text, header.text);
+        verify(timer.running && !timer.repeat);
+        compare(timer.interval, 60050 - screen.flow.now.getTime() % 60000);
+    }
 
+    function test_clockResumesOnEveryOutput() {
+        const second = createTemporaryObject(fixture, this);
+        second.screen.flow = ui.flow;
+        ui.flow.now = new Date(2000, 0, 1, 4, 25);
+        compare(findChild(second.screen, "headerClock").text, "04:25");
+        for (let i = 0; i < 2; i++) {
+            // The second sleep leaves the displayed minute current.
+            ui.flow.sleepPending = true;
+            verify(!ui.flow.clockTimer.running);
+            ui.flow.clockTimer.interval = 99999;
+            const before = new Date();
+            ui.flow.sleepPending = false;
+            verifyClock(ui.screen, before);
+            verifyClock(second.screen, before);
+        }
+        second.screen.flow = second.flow;
+    }
+
+    function test_clockRefreshesOnWakeAndVisibility() {
         const stale = new Date(2000, 0, 1, 4, 25);
-        const timerAligned = () => clockTimer.running
-            && clockTimer.interval >= 50 && clockTimer.interval <= 60050;
-        const syncedSince = before => {
-            const after = new Date();
-            const expected = [Qt.formatTime(before, "HH:mm"), Qt.formatTime(after, "HH:mm")];
-            return chrome.now.getFullYear() >= before.getFullYear()
-                && dormantClock.text === headerClock.text
-                && expected.includes(dormantClock.text);
-        };
-
-        // Resuming from sleep updates both clocks immediately and re-arms the minute timer.
-        let before = new Date();
-        chrome.now = stale;
-        clockTimer.interval = 99999;
-        compare(dormantClock.text, "04:25");
-        compare(headerClock.text, "04:25");
-        ui.flow.sleepPending = true;
-        ui.flow.sleepPending = false;
-        verify(syncedSince(before) && timerAligned());
-
-        // A short sleep within the same minute still re-aligns the timer.
-        clockTimer.interval = 99999;
-        ui.flow.sleepPending = true;
-        ui.flow.sleepPending = false;
-        verify(timerAligned());
-
-        // Waking into the active stage refreshes a stale clock; normal input leaves the timer alone.
-        before = new Date();
-        chrome.now = stale;
+        ui.flow.now = stale;
         ui.flow.reducedMotion = true;
-        ui.screen.reducedMotion = true;
-        ui.screen.wake();
-        verify(syncedSince(before) && timerAligned());
-        clockTimer.interval = 42000;
-        ui.screen.interact();
-        compare(clockTimer.interval, 42000);
+        let before = new Date();
+        ui.flow.wake();
+        verifyClock(ui.screen, before);
 
-        // When the single-shot minute timer fires, it refreshes the clock and re-arms itself.
+        ui.screen.visible = false;
+        ui.flow.now = stale;
         before = new Date();
-        chrome.now = stale;
-        clockTimer.interval = 20;
-        clockTimer.restart();
-        tryVerify(() => syncedSince(before), 500);
-        verify(timerAligned());
+        ui.screen.visible = true;
+        verifyClock(ui.screen, before);
+
+        ui.flow.now = stale;
+        before = new Date();
+        ui.screen.interact();
+        verifyClock(ui.screen, before);
+
+        // A second interaction in this minute must leave the deadline alone.
+        const minute = ui.flow.displayedMinute;
+        ui.flow.clockTimer.interval = 99999;
+        ui.screen.interact();
+        if (Math.floor(Date.now() / 60000) === minute)
+            compare(ui.flow.clockTimer.interval, 99999);
+    }
+
+    function test_clockRearmsAfterTick() {
+        const before = new Date();
+        ui.flow.now = new Date(2000, 0, 1);
+        ui.flow.clockTimer.interval = 20;
+        ui.flow.clockTimer.restart();
+        tryVerify(() => ui.flow.now >= before, 500);
+        verifyClock(ui.screen, before);
     }
 }

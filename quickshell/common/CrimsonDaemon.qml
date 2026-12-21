@@ -22,83 +22,71 @@ Item {
     width: 282
     height: 110
 
-    readonly property int safeBranch: Math.max(0, Math.min(2, branch))
-    readonly property var worker: frame && frame.workers ? frame.workers[safeBranch] : null
-    readonly property var tone: Art.tones()
-    readonly property var relayState: frame.links[safeBranch]
-    readonly property var taskInfo: frame.tasks[safeBranch]
-
-    readonly property bool active: watched === safeBranch
+    readonly property var worker: frame.workers[branch]
+    readonly property var relayState: frame.links[branch]
+    readonly property var taskInfo: frame.tasks[branch]
+    readonly property var tone: Theme.terminal
+    readonly property bool active: watched === branch
     readonly property bool targeted: frame.target === branch
     readonly property bool casting: frame.assist === branch
-    readonly property bool lost: relayState.lost
-    readonly property bool retired: relayState.retired
-    readonly property string accentHex: relayState.color
-    readonly property color accent: accentHex
+    readonly property bool lost: worker.dead
+    readonly property bool retired: frame.sessionOpen
+    readonly property color accent: relayState.color
     readonly property real flash: cinematic ? relayState.flash : 0
-    readonly property real destruction: worker ? worker.destruction : 0
-    readonly property real damageLevel: lost ? 1 : (worker && worker.attacked && !worker.replacement ? 1 - worker.health : 0)
-    readonly property real rebuildLevel: worker && worker.replacement ? worker.rebuild : 1
-
-    // Pure sampleable kill impact from frame.t and frame.loss (never falsely triggers on surviving branches).
-    readonly property real lossAge: frame && frame.loss && (!frame.accepted || safeBranch === frame.outer)
-        ? frame.t - frame.loss[safeBranch]
-        : -1
-    readonly property real cardHit: lossAge >= 0 && lossAge < .48
-        ? Timeline.span(lossAge, 0, .05) * (1 - Timeline.span(lossAge, .05, .48))
-        : 0
-    readonly property real recoilX: cardHit * (safeBranch === 1 ? 8 : -8)
-    readonly property real recoilY: cardHit * (safeBranch === 2 ? 4 : -3)
-    readonly property int markCount: lost ? 0 : Math.min(3, frame.repairs + Number(worker ? worker.replacement : false))
+    readonly property real destruction: worker.destruction
+    readonly property real damageLevel: lost ? 1 : worker.attacked ? 1 - worker.health : 0
+    readonly property real rebuildLevel: worker.replacement ? worker.rebuild : 1
+    readonly property real cardHit: Timeline.pulse(worker.lossAge, .05, .48)
+    readonly property real recoilX: cardHit * (branch === 1 ? 8 : -8)
+    readonly property real recoilY: cardHit * (branch === 2 ? 4 : -3)
+    readonly property int markCount: lost ? 0 : Math.min(3, frame.repairs + Number(worker.replacement))
 
     readonly property real reveal: {
-        if (!worker || !frame) return 0;
-        if (frame.state === 1) {
-            const start = Art.launchTime(safeBranch);
+        if (frame.booting) {
+            const start = worker.start;
             return Timeline.span(frame.t, start, start + 0.33);
         }
         return cinematic ? worker.reveal : 1;
     }
-    readonly property real tremor: worker && frame && cinematic
+    readonly property real tremor: cinematic
         ? Math.sin(frame.t * 99) * destruction * (1 - destruction) * 43
         : 0
-    readonly property real slideX: reveal >= 1 ? 0 : (safeBranch === 1 ? 1 : -1) * 19 * (1 - reveal)
+    readonly property real slideX: reveal >= 1 ? 0 : (branch === 1 ? 1 : -1) * 19 * (1 - reveal)
     readonly property real entranceScale: reveal >= 1 ? 1 : 0.86 + 0.14 * reveal
-    readonly property real cardOpacity: worker ? reveal * worker.opacity * (1 - destruction * 0.10) : 0
-    readonly property real glitchOpacity: cinematic && worker && worker.dead
+    readonly property real cardOpacity: reveal * worker.opacity * (1 - destruction * .10)
+    readonly property real glitchOpacity: cinematic && lost
         ? 0.75 * Math.sin(destruction * Math.PI)
         : 0
 
-    readonly property color bodyColor: Art.tint(tone.base, accentHex, active ? .12 : .018)
+    readonly property color bodyColor: Art.tint(tone.base, relayState.color, active ? .12 : .018)
     readonly property color rimColor: cardHit > .15 ? Theme.paper
-        : targeted ? Art.err
+        : targeted ? Theme.danger
         : active || casting || flash > .35 ? accent
-        : Art.tint(tone.base, accentHex, lost ? .62 : .46)
+        : Art.tint(tone.base, relayState.color, lost ? .62 : .46)
     readonly property string outline: "M16 7H310V113H16Z"
 
-    // Character-specific glass fracture overlays on quarantine (Wraith shear, Ghost radial lens, Leech surge).
-    readonly property string fracturePath: safeBranch === 0
+    readonly property string fracturePath: branch === 0
         ? "M6 26L42 42L24 58L68 62L98 48M18 76L54 74L79 92L101 86M42 42L51 20M68 62L61 108"
-        : safeBranch === 1
+        : branch === 1
         ? "M53 62L14 34M53 62L88 26M53 62L98 66M53 62L84 102M53 62L22 96M53 62L10 68M35 49L46 39L66 44L74 62L63 80L41 78Z"
         : "M8 44L30 56L22 72L47 78L62 66L89 80L102 68M47 78L42 98L58 114M62 66L74 44L68 24M30 56L37 32L25 18"
 
     readonly property int liveBots: relayState.bots.live
 
-    readonly property bool spriteAlert: !lost && !retired && Boolean(
-        frame.probe === safeBranch || relayState.chip
-        || (frame && ((safeBranch === 1 && (frame.tracing || frame.jamming || frame.scrubbing))
-            || (safeBranch === 2 && frame.breaching && frame.iceIntegrity > 0)
-            || (worker && worker.attacked && !worker.replacement)))
-    )
+    readonly property bool spriteAlert: {
+        if (lost || retired) return false;
+        if (frame.probe === branch || worker.attacked) return true;
+        if (branch === 1) return frame.tracing || frame.jamming || frame.scrubbing;
+        return branch === 2 && frame.breaching && frame.iceIntegrity > 0;
+    }
     readonly property real daemonLoad: {
-        if (!frame || !worker || lost || retired || frame.encore) return 0;
-        if (safeBranch === 2 && frame.incident === "swarm") return .7;
+        if (lost || retired || frame.encore) return 0;
+        if (branch === 2 && frame.incident === "swarm") return .7;
         const cpuLoad = Math.max(0, Math.min(1, (100 - frame.free) / 60));
-        const breachLoad = safeBranch === 2 && frame.breaching && frame.iceIntegrity > 0
+        const breachLoad = branch === 2 && frame.breaching && frame.iceIntegrity > 0
             ? 0.65 + 0.35 * (1 - frame.iceIntegrity)
             : 0;
-        const combatLoad = worker.attacked && !worker.replacement
+        const combatLoad = worker.attacked
             ? 0.48 + 0.52 * (1 - worker.health)
             : 0;
         const spoolLoad = worker.loading ? 0.45 : 0;
@@ -108,7 +96,7 @@ Item {
 
     readonly property real cardScale: Math.min(width / 310, height / 120)
     Accessible.role: Accessible.Button
-    Accessible.name: "Follow " + Art.programNames[safeBranch]
+    Accessible.name: "Follow " + Art.programNames[branch]
     Accessible.checked: active
 
     Item {
@@ -148,17 +136,17 @@ Item {
             }
             Item {
                 x: 45; y: root.active ? 55 : 60
-                rotation: [-7,5,-4][root.safeBranch]
+                rotation: [-7,5,-4][root.branch]
                 scale: root.casting || root.targeted ? 1.08 : 1
                 Behavior on y { enabled: root.animate; NumberAnimation { duration: 240; easing.type: Easing.OutBack } }
                 Behavior on scale { enabled: root.animate; NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
                 CrimsonSticker {
-                    branch: root.safeBranch; ink: root.accent; lost: root.lost
+                    branch: root.branch; ink: root.accent; lost: root.lost
                 }
                 CrimsonSprite {
                     objectName: "daemonSprite"
                     x: -50; y: -50; width: 100
-                    branch: root.safeBranch; ink: root.accent
+                    branch: root.branch; ink: root.accent
                     animate: root.animate; dead: root.lost; retired: root.retired
                     repairs: root.frame.repairs
                     active: root.active || root.casting; alert: root.spriteAlert; load: root.daemonLoad
@@ -167,16 +155,16 @@ Item {
                     rebuild: root.rebuildLevel
                     targeted: root.targeted
                     casting: root.casting
-                    replaced: Boolean(root.worker && root.worker.replacement)
+                    replaced: root.worker.replacement
                     challenge: root.cinematic && root.frame.incident === "counterfeit" ? root.frame.phase : -1
                     opacity: root.lost ? .56 : root.retired ? .78 : 1
                     scale: root.active ? 1.04 : 1
                     Behavior on scale { enabled: root.animate; NumberAnimation { duration: 190; easing.type: Easing.OutCubic } }
-                    vanish: root.cinematic && root.safeBranch === 0 && root.frame.incident === "glitch"
-                    fatigue: root.cinematic && root.safeBranch === 2 && root.frame.encore && root.frame.finale !== "crew"
+                    vanish: root.cinematic && root.branch === 0 && root.frame.incident === "glitch"
+                    fatigue: root.cinematic && root.branch === 2 && root.frame.encore && root.frame.finale !== "crew"
                             ? Timeline.span(root.frame.t, Timeline.relayBreached + .09, Timeline.relayBreached + .93) : 0
                     jump: root.cinematic && root.frame.encore && root.frame.finale === "crew"
-                            ? Math.abs(Math.sin((root.frame.t - Timeline.relayBreached) * 8 - root.safeBranch * .65)) * Timeline.span(root.frame.t, Timeline.relayBreached, Timeline.relayBreached + .23) : 0
+                            ? Math.abs(Math.sin((root.frame.t - Timeline.relayBreached) * 8 - root.branch * .65)) * Timeline.span(root.frame.t, Timeline.relayBreached, Timeline.relayBreached + .23) : 0
                     pointerX: root.pointerX + 102 * root.cardScale
                     pointerY: root.pointerY - 4 * root.cardScale
                 }
@@ -199,7 +187,7 @@ Item {
                 SwitchboardPath {
                     visible: root.lost
                     x: -53; y: -62; path: root.fracturePath
-                    stroke: root.safeBranch === 2 ? "#ffd0c2" : "#b7eaff"
+                    stroke: root.branch === 2 ? "#ffd0c2" : "#b7eaff"
                     thickness: 1.5
                     opacity: root.lost ? .94 * Timeline.span(root.relayState.since, 0, .26) : 0
                 }
@@ -219,8 +207,8 @@ Item {
                 visible: !notice.visible && !root.lost
                 x: 124; y: 7; height: 54
                 font.family: Theme.marker; font.pixelSize: 38
-                rotation: root.safeBranch === 1 ? 1 : -2
-                text: Art.programNames[root.safeBranch]
+                rotation: root.branch === 1 ? 1 : -2
+                text: Art.programNames[root.branch]
                 style: Text.Raised; styleColor: root.accent
                 color: root.active ? "#ffffff" : "#dfdeff"
             }
@@ -237,7 +225,7 @@ Item {
                 objectName: "daemonNotice" + root.branch
                 x: 105; y: 20; width: 205; height: 30
                 readonly property real since: root.relayState.since
-                visible: root.frame.fighting && !root.frame.portOpen && (root.lost || root.worker.replacement)
+                visible: root.frame.fighting && !root.frame.sessionOpen && (root.lost || root.worker.replacement)
                          && since >= 0 && since < .78
                 opacity: .75 + .25 * (1 - Timeline.span(since, .49, .78))
                 SwitchboardPath {
@@ -267,7 +255,7 @@ Item {
             DeckText {
                 visible: !root.lost && !root.retired
                 x: 241; width: 59; y: 84; height: 24; horizontalAlignment: Text.AlignRight
-                color: root.relayState.chip ? Art.err : root.accent; font.pixelSize: 17
+                color: root.relayState.chip ? Theme.danger : root.accent; font.pixelSize: 17
                 text: root.liveBots + "/32"
             }
             DeckText {
@@ -278,12 +266,11 @@ Item {
             SwitchboardPath {
                 visible: root.flash > .001 || root.cardHit > .01
                 path: root.outline; stroke: "transparent"
-                fill: root.cardHit > .01 ? Art.err : root.accent
+                fill: root.cardHit > .01 ? Theme.danger : root.accent
                 opacity: Math.max(root.flash * .16, root.cardHit * .28)
             }
         }
 
-        // Death glitch scan bars.
         Repeater {
             model: root.glitchOpacity > 0.001 ? 5 : 0
             Rectangle {
@@ -292,7 +279,7 @@ Item {
                 y: 28 + 12 * index
                 width: 290
                 height: 2 + (index % 3)
-                color: index % 2 ? Art.white : root.accent
+                color: index % 2 ? Theme.paper : root.accent
                 opacity: root.glitchOpacity
             }
         }

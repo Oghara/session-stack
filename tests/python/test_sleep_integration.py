@@ -96,6 +96,22 @@ echo "${SLEEPING:-b true}"
         self.assertEqual(self.invoke("suspend", success=False, FAIL="suspend", SLEEPING="b false"),
                          ["--prepare-sleep", "--confirm-sleep", "suspend", "--resume"])
 
+    def test_failed_launcher_leaves_resume_to_the_coordinator(self):
+        shutil.copy2(PROJECT / "scripts/open-session-lock.sh", self.scripts)
+        self.stub(self.bin / "systemd-cat", "exit 1")
+        self.stub(self.bin / "busctl", 'echo "$SLEEPING"')
+        self.stub(self.bin / "quickshell", """
+case "${*: -1}" in
+    prepareForSleep) echo stopping ;;
+    retryBiometrics) echo retry >>"$HOME/events"; echo retrying ;;
+    *) exit 1 ;;
+esac
+""")
+        # The launcher has requested a pause but the worker is still stopping.
+        for sleeping, expected in (("b true", []), ("b false", ["retry"])):
+            with self.subTest(sleeping=sleeping):
+                self.assertEqual(self.invoke("suspend", success=False, SLEEPING=sleeping), expected)
+
     def test_duplicate_or_invalid_sleep_does_nothing(self):
         with (self.root / "session-stack-demo-sleep.lock").open("w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)

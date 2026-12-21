@@ -4,8 +4,7 @@ import QtQuick.Shapes
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as Timeline
 
-// The sentry rests in the top bracket. Its armored vanes cock open on target
-// lock, snap on strike, clamp into a containment seal on failure, and shatter on breach.
+// The eye tracks a target until the strike, then turns to the next live worker.
 Item {
     id: eye
     required property var frame
@@ -16,63 +15,43 @@ Item {
     required property real clock
     readonly property real t: frame.t
     readonly property bool scanning: frame.incident === "sweep"
-    readonly property bool routed: frame.accepted && frame.turned
-    readonly property real burst: routed ? Timeline.span(t, Timeline.relayBreached - .21, Timeline.relayBreached + .32) : 0
+    readonly property real burst: frame.accepted ? Timeline.span(t, Timeline.relayBreached - .21, Timeline.relayBreached + .32) : 0
     readonly property real retreat: frame.recovering ? Timeline.span(t, Timeline.sessionReady, Timeline.sessionReady + .78) : 0
     readonly property real opening: scanning ? Math.sin(Math.PI * frame.phase) * .78 :
         frame.fighting ? Timeline.span(t, Timeline.traceStarted, Timeline.traceStarted + .36) * (1 - retreat) : 0
-    readonly property real strain: routed ? 1 - frame.iceIntegrity : 0
+    readonly property real strain: frame.accepted ? 1 - frame.iceIntegrity : 0
     readonly property bool shattered: frame.payoff === "shatter"
     readonly property color ink: scanning ? Theme.warning : Theme.danger
     readonly property color hotInk: scanning ? "#ffe6a8" : "#ffe9df"
 
-    // Pure timeline-sampleable antagonist anticipation before each kill & during authPending hold.
+    // Hold the eye partly open while waiting for the verdict.
     readonly property real anticipation: {
-        if (!frame.fighting || frame.recovering || routed || frame.alarm && t >= Timeline.lastProxyLost) return 0;
-        let a = !frame.turned ? Timeline.span(t, 4.45, Timeline.authPending) * .72 : 0;
-        const idx = frame.target;
-        if (idx >= 0 && frame.workers && frame.workers[idx] && frame.loss) {
-            const tw = frame.workers[idx];
-            if (!tw.dead) {
-                const lossT = frame.loss[idx];
-                const canKill = !frame.accepted || idx === frame.outer;
-                const timeLead = canKill ? Timeline.span(t, lossT - .44, lossT - .03) : 0;
-                const hpLead = Timeline.span(1 - tw.health, .40, .96) * .85;
-                a = Math.max(a, timeLead, hpLead);
-            }
-        }
-        return Math.max(0, Math.min(1, a));
+        if (!frame.fighting || frame.recovering || frame.accepted || t >= Timeline.lastProxyLost)
+            return 0;
+        const hold = frame.resultVisible ? 0 : Timeline.span(t, 4.45, Timeline.authPending) * .72;
+        const target = frame.workers[frame.target];
+        if (!target || target.dead) return hold;
+        const windup = Timeline.span(t, target.lostAt - .44, target.lostAt - .03);
+        const damage = Timeline.span(1 - target.health, .40, .96) * .85;
+        return Math.max(hold, windup, damage);
     }
 
-    // Pure sampleable kill-strike lunge from frame.t and frame.loss.
-    readonly property var strikeState: {
-        let best = 0, dx = 0, dy = 0;
-        if (frame.fighting && !frame.recovering && frame.loss) {
-            for (let i = 0; i < 3; i++) {
-                if (frame.accepted && i !== frame.outer) continue;
-                const age = t - frame.loss[i];
-                if (age >= 0 && age < .38) {
-                    const s = Timeline.span(age, 0, .045) * (1 - Timeline.span(age, .045, .38));
-                    if (s > best) {
-                        best = s;
-                        dx = i === 1 ? 1 : -1;
-                        dy = i === 2 ? 1 : -.35;
-                    }
-                }
-            }
+    // Follow the worker that just fell, even after the reticle moves on.
+    readonly property int struckBranch: {
+        if (!frame.fighting || frame.recovering) return -1;
+        for (let i = 0; i < frame.workers.length; ++i) {
+            const age = frame.workers[i].lossAge;
+            if (age > 0 && age < .38) return i;
         }
-        return { power: best, dx: dx, dy: dy };
+        return -1;
     }
-    readonly property real strike: strikeState.power
-
-    // Deliberate failed closure: clamps down across the core once the last proxy falls.
-    readonly property real closure: !frame.accepted && frame.alarm && !frame.recovering
-        ? Timeline.span(t, Timeline.lastProxyLost, Timeline.patchStarted + .45)
-        : 0
-    // During ICEbreaker recovery, the containment clamps visibly crack open and retract.
+    readonly property real strike: struckBranch < 0 ? 0
+        : Timeline.pulse(frame.workers[struckBranch].lossAge, .045, .38)
+    readonly property real strikeX: struckBranch === 1 ? 1 : -1
+    readonly property real strikeY: struckBranch === 2 ? 1 : -.35
     readonly property real seal: frame.recovering
         ? (1 - Timeline.span(t, Timeline.sessionReady, Timeline.bridgeReady)) * (1 - retreat)
-        : closure
+        : frame.closure
 
     readonly property real jitter: cinematic && strain > 0 ? Math.sin(t * 70) * 4 * strain : 0
     readonly property real coilPulse: animate && (anticipation > .15 || seal > .5)
@@ -83,17 +62,17 @@ Item {
         : 1
 
     property real aimX: scanning ? 2 * frame.phase - 1
-        : strike > .05 ? strikeState.dx
+        : strike > .05 ? strikeX
         : seal > .5 ? lookX * .35
         : frame.sight < 0 ? lookX : frame.sight === 1 ? 1 : -1
     property real aimY: scanning ? 0
-        : strike > .05 ? strikeState.dy
+        : strike > .05 ? strikeY
         : seal > .5 ? .25 + lookY * .25
         : frame.sight < 0 ? lookY : frame.sight === 2 ? 1 : -.46
     Behavior on aimX { enabled: eye.animate; NumberAnimation { duration: 135; easing.type: Easing.OutCubic } }
     Behavior on aimY { enabled: eye.animate; NumberAnimation { duration: 135; easing.type: Easing.OutCubic } }
 
-    x: jitter + strikeState.dx * strike * 9
+    x: jitter + strikeX * strike * 9
     y: -127 + (84 - frame.trace * 12) * opening - 5 * anticipation + 6 * strike + 7 * seal
     visible: opacity > .001
     opacity: Timeline.span(t, .7, 1.22) * (1 - burst) * (1 - retreat)
@@ -103,7 +82,6 @@ Item {
         yScale: (.11 + .89 * eye.opening * eye.blink) * (1 - .14 * eye.seal + .06 * eye.anticipation)
     }
 
-    // A second segmented shell separates the eye from the top plate.
     SwitchboardPath {
         visible: eye.opening > .01
         opacity: eye.opening * (1-eye.burst)
@@ -126,7 +104,7 @@ Item {
         opacity: Math.max(eye.anticipation * (.55 + .35 * eye.coilPulse), eye.strike) * (1 - eye.burst)
     }
 
-    // Tier-scaled predator crown spikes & flank mandibles (tiers 2..4), moving cleanly with flare & closure.
+    // Higher tiers add spikes to the crown.
     Shape {
         id: crownShape
         visible: eye.frame.tier >= 2 && eye.opening > .2 && eye.burst < .95
@@ -174,7 +152,6 @@ Item {
         }
     }
 
-    // Failed closure: heavy mechanical containment clamp jaws locking down over the core crown.
     Repeater {
         model: eye.seal > .01 ? 2 : 0
         Item {
@@ -197,7 +174,6 @@ Item {
         }
     }
 
-    // Predator iris & targeting reticle (clamped/framed by the internal shutter blades below).
     Item {
         x: eye.aimX * (28 - 10 * eye.seal)
         y: eye.aimY * (6 - 3 * eye.seal)
@@ -211,7 +187,6 @@ Item {
             path: "M-22 0L0 -22L22 0L0 22Z"
             stroke: eye.ink; thickness: 2; fill: "#100814"
         }
-        // Razor pupil narrows tightly during anticipation and widens in alarm under breach strain.
         Item {
             transform: Scale {
                 xScale: Math.max(.52, 1 - .38 * eye.anticipation + .28 * eye.strain)
@@ -227,7 +202,6 @@ Item {
             }
             Rectangle { x: 9; y: -9; width: 5; height: 5; color: Theme.paper }
         }
-        // Targeting reticle brackets converging around the iris on anticipation / scan / strike.
         SwitchboardPath {
             visible: eye.anticipation > .05 || eye.strike > .05 || eye.scanning
             readonly property real pad: 12 * (1 - eye.anticipation) - 3 * eye.strike
@@ -239,7 +213,7 @@ Item {
         }
     }
 
-    // Internal mechanical shutter lids: tucked strictly inside the hex cavity; narrow on anticipation, clamp into a cold visor slit on failure.
+    // The shutters stay inside the hexagon, even when the eye closes.
     Item {
         visible: (eye.anticipation > .05 || eye.seal > .02) && eye.burst < .95
         opacity: (1 - eye.burst) * Math.min(1, Math.max(eye.anticipation * 1.1, eye.seal * 1.6))
@@ -261,7 +235,7 @@ Item {
         }
     }
 
-    // Four articulated armor vanes: flare back on anticipation, snap on strike, clamp shut on failure, blow out on breach.
+    // The four vanes separate when the relay breaks.
     Repeater {
         model: [
             "M-105 -3L-41 -44H-6L-16 -32H-35L-81 -3Z",

@@ -87,45 +87,41 @@ const masks = [
     ]
 ];
 
-function layers(half) {
-    const paths = { "#":"", S:"", M:"", C:"", H:"" };
-    half.forEach((row, y) => {
-        const pixels = row + row.split("").reverse().join("");
-        for (let x=0; x<pixels.length;) {
-            const color=pixels[x];
-            const start=x++;
-            while (x<pixels.length && pixels[x]===color) ++x;
-            if (color!==".") {
-                const n=x-start;
-                paths[color]+="M"+start+" "+y+"h"+n+"v1h-"+n+"Z";
-            }
+// Merge adjacent pixels of the same colour into one rectangle per row.
+function forEachRun(rows, append) {
+    rows.forEach((row, y) => {
+        for (let x = 0; x < row.length;) {
+            const color = row[x];
+            const start = x++;
+            while (x < row.length && row[x] === color) ++x;
+            if (color === ".") continue;
+            const width = x - start;
+            append(color, "M" + start + " " + y + "h" + width + "v1h-" + width + "Z");
         }
     });
+}
+
+function layers(half) {
+    const rows = half.map(row => row + row.split("").reverse().join(""));
+    const paths = { "#": "", S: "", M: "", C: "", H: "" };
+    forEachRun(rows, (color, path) => paths[color] += path);
     return Object.values(paths);
 }
 
-// Compiled once, shared by the cards, header takeovers and victory crew.
-var portraits = masks.map(layers);
-
-// Asymmetric 24 x 24 pixel overlays (persistent repair marks, sutures, scars).
+// Repair marks are asymmetric, so they use the full grid.
 function compileGrid(rows) {
-    let d = "";
-    rows.forEach((row, y) => {
-        for (let x = 0; x < row.length;) {
-            const c = row[x];
-            const start = x++;
-            while (x < row.length && row[x] === c) ++x;
-            if (c !== ".") {
-                const n = x - start;
-                d += "M" + start + " " + y + "h" + n + "v1h-" + n + "Z";
-            }
-        }
-    });
-    return d || "M0 0";
+    let path = "";
+    forEachRun(rows, (_, run) => path += run);
+    return path || "M0 0";
 }
 
-// Persistent repair marks per branch:
-// [0] patch (repairs >= 1 or replacement), [1] seam (repairs >= 2), [2] veteran (repairs >= 3).
+var portraits = masks.map(layers);
+var recoil = [
+    {x: -1.4, y: .4, angle: -7, tilt: -4},  // Wraith
+    {x: 1.1, y: 1, angle: 5, tilt: 3},      // Ghost
+    {x: -.9, y: -.9, angle: -10, tilt: -6}  // Leech
+];
+
 var scars = [
     // Wraith — spliced left ear, right cheek weld, stabilizer brow trim.
     {

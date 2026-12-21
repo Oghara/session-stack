@@ -3,32 +3,36 @@
 ## Ownership
 
 `quickshell/common/SessionSurface.qml` handles input and layout.
-Each output binds to one presentation frame on `SwitchboardFlow.qml`. Layout,
+All outputs share the presentation frame and wall clock in `SwitchboardFlow.qml`.
+A single timer updates both clock views at the next minute boundary. On resume,
+the flow reads the time immediately and schedules the next update. Layout,
 pointer motion and local effects stay on the individual screen.
 
-- `Timeline.js` defines scene milestones in seconds. The usual holds are at
-  2.8 for input, 4.9 for a pending result and 8.8 for a rejection. Recovery
-  completes at 13.2. Only the flow advances or releases a hold.
-- `EncounterEvents.js` plans targets and cues for each attempt.
-  `SwitchboardModel.js` derives the crew, ICE and core state at any scene time.
-  Both outcomes share the same visible events until 5.2 seconds.
-  The first decoy's author and six-bit signature return in the ambush.
-  `target` identifies the next loss, `threats` identifies exposed branches,
-  and `sight` controls the Elite eye without changing the order of losses.
-- `CrimsonDeck.js` derives the shared route, bots and terminal state.
-  `Narrative.js` supplies the crew dialogue and event log. `CrimsonTheme.js`
-  supplies shared colors and fonts. These modules have no access to credentials.
-- `CrimsonFrame.qml` keeps the Militech insignia and inventory code intact
-  while Ghost amends the policy notice. `CrimsonBreachField.qml` projects
-  each worker’s claim onto the grid above the independently powered deck.
-  `CrimsonMarginalia.qml` reads the pinned circuit and encounter state for
-  comments, the broken heart and repair patch. ICEbreaker restores the
-  console backing before Wraith returns. These layers never own focus or input.
-- `PortraitLayout.js` and `CrimsonPortraitRoutes.qml` place the crew below
-  the core and stack the three interactive monitors on tall displays.
-  `CrimsonInspector.qml` projects the same selection and membership into a
-  larger register, assignment list or 16 × 6 matrix. `CrimsonIntercept.qml`
-  shows the decoy and ambient incidents using only sampled scene state.
+### Editing the animation
+
+- Change timing in `Timeline.js`. All times are in seconds. The flow holds
+  at 2.8 for input, 4.9 for a pending result and 8.8 for a rejection.
+  Recovery ends at 13.2.
+- Choose targets and cues in `EncounterEvents.js`. Both outcomes share the
+  same events until the result appears at 5.2. The first decoy's author and
+  six-bit signature return in the ambush.
+- Compute the visible state in `SwitchboardModel.js`. The next casualty
+  is `target`. The eye can track any of the exposed workers in `threats`
+  by changing `sight`. Each worker's `lossAge` drives the card, plate and
+  eye reactions. It stays at -1 until that worker actually falls.
+- Change the simulated route, bots and worker tasks in `CrimsonDeck.js`.
+  Edit the terminal dialogue and event log in `Narrative.js`. The animation
+  receives the selected method and outcome. It never sees the password.
+- Draw the scene in the `Crimson*.qml` components. `CrimsonBoard.qml`
+  selects the route layout and shares the current selection with the cards,
+  core and monitors. `CrimsonInspector.qml` shows the expanded terminal in
+  portrait mode. `CrimsonTheme.js` defines the common colors and fonts.
+
+Use the [preview commands](#checks) to inspect a cue at a fixed time.
+For effects that need to survive a seek, use the scene time or the age of
+the event. A timer started when an item loads will drift across outputs.
+
+### Lock and greeter
 
 `quickshell/session-stack-lock/` owns PAM workers, lid/sleep handling and
 `WlSessionLock`. The managed launcher verifies compositor security and runs

@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as Timeline
-import "CrimsonDeck.js" as Art
 
 // Decorations never handle input or delay the session handoff.
 Item {
@@ -11,45 +10,74 @@ Item {
     required property bool animate
     anchors.fill: parent
     readonly property real t: frame.t
-    readonly property bool glitch: animate && (frame.incident==="glitch" || frame.encore && frame.payoff==="spoof")
-    readonly property bool takeover: animate && frame.encore && (frame.finale==="header" || frame.payoff==="hijack")
-    readonly property real takeoverOpacity: takeover
-        ? Art.span(t,Timeline.relayBreached,7.51)*(1-Art.span(t,8.51,8.79)) : 0
+    readonly property bool glitch: animate && (frame.incident === "glitch" || frame.encore && frame.payoff === "spoof")
+    readonly property bool takeover: animate && frame.encore && (frame.finale === "header" || frame.payoff === "hijack")
+    readonly property real takeoverOpacity: takeover ? Timeline.span(t, Timeline.relayBreached, 7.51) * (1 - Timeline.span(t, 8.51, 8.79)) : 0
     visible: glitch || takeover
 
     Item {
-        visible:fx.glitch
-        x:82; y:48
-        Rectangle { width:76; height:62; color:Theme.terminal.base; border.color:Theme.ink }
+        visible: fx.glitch
+        x: 82
+        y: 48
+        Rectangle {
+            width: 76
+            height: 62
+            color: Theme.terminal.base
+            border.color: Theme.ink
+        }
         CrimsonSprite {
-            x:7; y:0; width:62; branch:0; ink:Art.branchInk(0)
+            x: 7
+            y: 0
+            width: 62
+            branch: 0
+            ink: Theme.branches[0]
         }
         Repeater {
-            model:3
+            model: 3
             Rectangle {
                 required property int index
-                x:10+index*61+15*Math.sin(28*fx.frame.phase+index)
-                y:7+index*16; width:103; height:index===1?4:2
-                color:index===1?"#140e15":Theme.ink
+                x: 10 + index * 61 + 15 * Math.sin(28 * fx.frame.phase + index)
+                y: 7 + index * 16
+                width: 103
+                height: index === 1 ? 4 : 2
+                color: index === 1 ? "#140e15" : Theme.ink
             }
         }
     }
 
     Item {
-        visible:fx.takeover
-        x:fx.width/2 + (fx.width<1560 ? 57 : 0); y:79
-        opacity:fx.takeoverOpacity
-        scale:(.88+.12*opacity)*(fx.width<1560 ? .77 : 1)
+        visible: fx.takeover
+        x: fx.width / 2 + (fx.width < 1560 ? 57 : 0)
+        y: 79
+        opacity: fx.takeoverOpacity
+        scale: (.88 + .12 * opacity) * (fx.width < 1560 ? .77 : 1)
         SwitchboardPath {
-            path:"M-205 -22H-193V-31H205V20H193V31H-205Z"
-            fill:Theme.terminal.base; stroke:Theme.ink; thickness:2
+            path: "M-205 -22H-193V-31H205V20H193V31H-205Z"
+            fill: Theme.terminal.base
+            stroke: Theme.ink
+            thickness: 2
         }
         CrimsonSprite {
-            x:-182; y:-27+3*Math.sin(fx.t*12); width:56; branch:1; ink:Art.branchInk(1)
+            x: -182
+            y: -27 + 3 * Math.sin(fx.t * 12)
+            width: 56
+            branch: 1
+            ink: Theme.branches[1]
         }
         DeckText {
-            x:-98; y:-26; text:"GHOST OS"; font.family:Theme.pixel; font.pixelSize:28; color:Theme.ink
+            x: -98
+            y: -26
+            text: "GHOST OS"
+            font.family: Theme.pixel
+            font.pixelSize: 28
+            color: Theme.ink
         }
-        DeckText { x:-94; y:7; text:fx.frame.payoff==="hijack" ? "TRACE REDIRECTED" : "AUTHORIZED GHOSTS ONLY"; font.pixelSize:16; font.letterSpacing:2 }
+        DeckText {
+            x: -94
+            y: 7
+            text: fx.frame.payoff === "hijack" ? "TRACE REDIRECTED" : "AUTHORIZED GHOSTS ONLY"
+            font.pixelSize: 16
+            font.letterSpacing: 2
+        }
     }
 }

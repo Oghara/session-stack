@@ -9,38 +9,58 @@ Item {
     required property bool animate
     property bool cinematic: animate
     property bool pending: false
-    function inspectKey(key) { return monitors.inspectKey(key); }
-    function stopInspection() { if (monitors.keyboard) reset(); }
+    function inspectKey(key) {
+        return monitors.inspectKey(key);
+    }
+    function stopInspection() {
+        if (monitors.keyboard)
+            reset();
+    }
     readonly property bool portrait: !!layout.portrait
-    signal deploy()
-    signal inspected()
+    signal deploy
+    signal inspected
     property int pinned: -1
-    readonly property int watched: monitors.keyboard ? pinned : monitors.hovered>=0 ? monitors.hovered :
-        core.hoveredBranch>=0 ? core.hoveredBranch : hoveredCard>=0 ? hoveredCard : pinned
+    readonly property int watched: {
+        if (monitors.keyboard)
+            return pinned;
+        if (monitors.hovered >= 0)
+            return monitors.hovered;
+        if (core.hoveredBranch >= 0)
+            return core.hoveredBranch;
+        return hoveredCard >= 0 ? hoveredCard : pinned;
+    }
     readonly property int hoveredCard: {
-        for(let i=0;i<cards.count;i++){
-            const item=cards.itemAt(i) as CrimsonDaemon
-            if(item && item.hovered) return i
+        for (let i = 0; i < cards.count; i++) {
+            const item = cards.itemAt(i) as CrimsonDaemon;
+            if (item && item.hovered)
+                return i;
         }
-        return -1
+        return -1;
     }
-    readonly property real mouseX: pointer.hovered ? pointer.point.position.x-layout.margin : -9999
-    readonly property real mouseY: pointer.hovered ? (pointer.point.position.y-layout.boardY)/layout.boardScale : -9999
-    function pin(index){
-        monitors.pinnedHop=-1
-        if(monitors.pinnedBot<0 && pinned===index) pinned=-1
-        else pinned=index
-        if(monitors.pinnedBot>=0 && Math.floor(monitors.pinnedBot/32)!==index) monitors.pinnedBot=-1
-        inspected()
+    readonly property real mouseX: pointer.hovered ? pointer.point.position.x - layout.margin : -9999
+    readonly property real mouseY: pointer.hovered ? (pointer.point.position.y - layout.boardY) / layout.boardScale : -9999
+    function pin(index) {
+        monitors.pinnedHop = -1;
+        if (monitors.pinnedBot < 0 && pinned === index)
+            pinned = -1;
+        else
+            pinned = index;
+        if (monitors.pinnedBot >= 0 && Math.floor(monitors.pinnedBot / 32) !== index)
+            monitors.pinnedBot = -1;
+        inspected();
     }
-    function reset(){
-        monitors.reset()
-        pinned=-1
+    function reset() {
+        monitors.reset();
+        pinned = -1;
     }
-    onVisibleChanged: if(!visible) reset()
-    HoverHandler { id:pointer; blocking:false }
+    onVisibleChanged: if (!visible)
+        reset()
+    HoverHandler {
+        id: pointer
+        blocking: false
+    }
     Item {
-        x:board.layout.margin
+        x: board.layout.margin
         Loader {
             sourceComponent: board.portrait ? vertical : horizontal
         }
@@ -48,158 +68,238 @@ Item {
             id: vertical
             CrimsonPortraitRoutes {
                 cinematic: board.cinematic
-                layout: board.layout; frame: board.frame
-                animate: board.animate; watched: board.watched; inspecting: monitors.hop >= 0
+                layout: board.layout
+                frame: board.frame
+                animate: board.animate
+                watched: board.watched
+                inspecting: monitors.hop >= 0
             }
         }
         Component {
             id: horizontal
             CrimsonRoutes {
                 cinematic: board.cinematic
-                layout:board.layout; frame:board.frame
-                animate:board.animate; watched:board.watched; inspecting:monitors.hop>=0
+                layout: board.layout
+                frame: board.frame
+                animate: board.animate
+                watched: board.watched
+                inspecting: monitors.hop >= 0
             }
         }
         Item {
             id: field
-            y:board.layout.boardY
-            transform: Scale { yScale:board.layout.boardScale }
+            y: board.layout.boardY
+            transform: Scale {
+                yScale: board.layout.boardScale
+            }
             Repeater {
-                model:board.portrait ? 0 : 6
+                model: board.portrait ? 0 : 6
                 SwitchboardPath {
                     required property int index
-                    x:index%2 ? 1524+board.layout.margin : 76-board.layout.margin
-                    y:166+175*Math.floor(index/2)
-                    path:"M-6 0H6M0 -6V6"; stroke:Theme.muted; thickness:1.5
+                    x: index % 2 ? 1524 + board.layout.margin : 76 - board.layout.margin
+                    y: 166 + 175 * Math.floor(index / 2)
+                    path: "M-6 0H6M0 -6V6"
+                    stroke: Theme.muted
+                    thickness: 1.5
                 }
             }
             Repeater {
-                id:cards
-                model:3
+                id: cards
+                model: 3
                 CrimsonDaemon {
                     id: card
                     required property int index
-                    objectName:"daemon"+index
-                    branch:index; frame:board.frame; watched:board.watched
-                    animate:board.animate; cinematic:board.cinematic
+                    objectName: "daemon" + index
+                    branch: index
+                    frame: board.frame
+                    watched: board.watched
+                    animate: board.animate
+                    cinematic: board.cinematic
                     scale: board.portrait ? 1.27 : 1
-                    x:board.layout.cards[index]-(index===1?2:4)
-                    y:board.layout.rows[index>>1]-21
-                    pointerX:board.mouseX-x-width/2
-                    pointerY:board.mouseY-y-height/2
+                    x: board.layout.cards[index] - (index === 1 ? 2 : 4)
+                    y: board.layout.rows[index >> 1] - 21
+                    pointerX: board.mouseX - x - width / 2
+                    pointerY: board.mouseY - y - height / 2
                     onPicked: branch => board.pin(branch)
                 }
             }
             CrimsonBreaker {
-                objectName:"breaker"
-                frame:board.frame; animate:board.animate; cinematic:board.cinematic
+                objectName: "breaker"
+                frame: board.frame
+                animate: board.animate
+                cinematic: board.cinematic
                 scale: board.portrait ? 1.27 : 1
-                x:board.layout.cards[3]; y:board.layout.rows[1]
-                onDeploy:board.deploy()
+                x: board.layout.cards[3]
+                y: board.layout.rows[1]
+                onDeploy: board.deploy()
             }
             CrimsonCore {
-                id:core
-                objectName:"sessionCore"
-                x:800; y:332
-                frame:board.frame; watched:board.watched
-                animate:board.animate; cinematic:board.cinematic
-                pointerX:board.mouseX-x; pointerY:board.mouseY-y
+                id: core
+                objectName: "sessionCore"
+                x: 800
+                y: 332
+                frame: board.frame
+                watched: board.watched
+                animate: board.animate
+                cinematic: board.cinematic
+                pointerX: board.mouseX - x
+                pointerY: board.mouseY - y
                 onPicked: branch => board.pin(branch)
             }
             Loader {
                 active: board.frame.encore && !!board.frame.payoff
-                x: 800; y: 291
-                sourceComponent: CrimsonExtraction { objectName:"extraction"; frame: board.frame; animate: board.cinematic }
+                x: 800
+                y: 291
+                sourceComponent: CrimsonExtraction {
+                    objectName: "extraction"
+                    frame: board.frame
+                    animate: board.cinematic
+                }
             }
-            CrimsonSkull { objectName:"victorySkull"; frame:board.frame; animate:board.cinematic }
+            CrimsonSkull {
+                objectName: "victorySkull"
+                frame: board.frame
+                animate: board.cinematic
+            }
         }
         Loader {
-            active: board.cinematic && (board.frame.cover >= 0
-                || ["courier","echo","counterfeit"].includes(board.frame.incident))
+            active: board.cinematic && (board.frame.cover >= 0 || ["courier", "echo", "counterfeit"].includes(board.frame.incident))
             sourceComponent: CrimsonIntercept {
                 objectName: "intercept"
-                frame: board.frame; layout: board.layout
+                frame: board.frame
+                layout: board.layout
             }
         }
         CrimsonMonitors {
-            id:monitors
-            objectName:"monitors"
+            id: monitors
+            objectName: "monitors"
             stackHeight: board.portrait ? board.layout.deck.height : 0
-            x:board.layout.deck.x; y:board.layout.deck.y
-            transform:Scale { xScale:board.layout.deck.sx; yScale:board.layout.deck.sy }
-            frame:board.frame; watched:board.watched; animate:board.animate; cinematic:board.cinematic
-            onPicked:branch => board.pin(branch)
-            onKeyboardPicked: branch => board.pinned=branch
-            onRoutePicked:board.pinned=-1
-            onInspected:board.inspected()
+            x: board.layout.deck.x
+            y: board.layout.deck.y
+            transform: Scale {
+                xScale: board.layout.deck.sx
+                yScale: board.layout.deck.sy
+            }
+            frame: board.frame
+            watched: board.watched
+            animate: board.animate
+            cinematic: board.cinematic
+            onPicked: branch => board.pin(branch)
+            onKeyboardPicked: branch => board.pinned = branch
+            onRoutePicked: board.pinned = -1
+            onInspected: board.inspected()
         }
     }
     CrimsonMarginalia {
-        frame: board.frame; layout: board.layout
-        pinned: board.pinned; animate: board.animate
+        frame: board.frame
+        layout: board.layout
+        pinned: board.pinned
+        animate: board.animate
     }
     Item {
-        id:alarm
-        visible:board.frame.alarm || board.frame.tracing
-        x:board.width/2 + (board.portrait ? 52 : 0); y:76
+        id: alarm
+        visible: board.frame.alarm || board.frame.tracing
+        x: board.width / 2 + (board.portrait ? 52 : 0)
+        y: 76
         scale: board.portrait ? .83 : 1
         // Activity at the unresolved hold is intentionally outcome-neutral.
         Rectangle {
             visible: board.pending
-            y: 25; x: -158; width: 316; height: 3; color: Theme.edge
+            y: 25
+            x: -158
+            width: 316
+            height: 3
+            color: Theme.edge
             Rectangle {
                 id: hold
-                x: 133; width: 50; height: 3; color: Theme.warning
+                x: 133
+                width: 50
+                height: 3
+                color: Theme.warning
                 SequentialAnimation on x {
                     running: board.animate && board.pending
                     loops: Animation.Infinite
-                    NumberAnimation { from: 0; to: 266; duration: 960; easing.type: Easing.InOutSine }
-                    NumberAnimation { to: 0; duration: 960; easing.type: Easing.InOutSine }
+                    NumberAnimation {
+                        from: 0
+                        to: 266
+                        duration: 960
+                        easing.type: Easing.InOutSine
+                    }
+                    NumberAnimation {
+                        to: 0
+                        duration: 960
+                        easing.type: Easing.InOutSine
+                    }
                     onStopped: hold.x = 133
                 }
             }
         }
-        readonly property color ink:Theme.danger
+        readonly property color ink: Theme.danger
         SwitchboardPath {
-            path:"M-183 -11L-173 -21H183V11L173 21H-183Z"
-            stroke:alarm.ink; fill:board.frame.alarm ? alarm.ink : "#241b17"; thickness:1.6
+            path: "M-183 -11L-173 -21H183V11L173 21H-183Z"
+            stroke: alarm.ink
+            fill: board.frame.alarm ? alarm.ink : "#241b17"
+            thickness: 1.6
         }
         SwitchboardPath {
-            x:-151
-            path:board.frame.alarm ? "M0 -15L16 13H-16ZM0 -6V4M0 7V10" :
-                "M-10 0a10 10 0 1 1 20 0a10 10 0 1 1 -20 0M0 -16V-6M0 6V16M-16 0H-6M6 0H16"
-            stroke:board.frame.alarm ? Theme.background : alarm.ink; thickness:2.4
+            x: -151
+            path: board.frame.alarm ? "M0 -15L16 13H-16ZM0 -6V4M0 7V10" : "M-10 0a10 10 0 1 1 20 0a10 10 0 1 1 -20 0M0 -16V-6M0 6V16M-16 0H-6M6 0H16"
+            stroke: board.frame.alarm ? Theme.background : alarm.ink
+            thickness: 2.4
         }
         DeckText {
-            anchors.centerIn: parent; anchors.horizontalCenterOffset:18
-            color:board.frame.alarm ? Theme.background : alarm.ink; text:board.frame.alarm?"SECURITY ALARM":
-                board.pending ? "TRACE STALLED" : ["TRACE DETECTED","AMBUSH","CONTAINMENT","ELITE ICE"][board.frame.tier-1]
-            font.family:Theme.display; font.pixelSize:23; font.letterSpacing:2.8
+            anchors.centerIn: parent
+            anchors.horizontalCenterOffset: 18
+            color: board.frame.alarm ? Theme.background : alarm.ink
+            text: {
+                if (board.frame.alarm) return "SECURITY ALARM";
+                if (board.pending) return "TRACE STALLED";
+                return ["TRACE DETECTED", "AMBUSH", "CONTAINMENT", "ELITE ICE"][board.frame.tier - 1];
+            }
+            font.family: Theme.display
+            font.pixelSize: 23
+            font.letterSpacing: 2.8
         }
         Repeater {
-            model:2
+            model: 2
             Item {
-                id:side
+                id: side
                 required property int index
-                visible:board.frame.alarm && !board.portrait
+                visible: board.frame.alarm && !board.portrait
                 opacity: .78
-                transform: Scale { xScale:side.index ? -1 : 1 }
+                transform: Scale {
+                    xScale: side.index ? -1 : 1
+                }
                 SequentialAnimation on opacity {
-                    running:side.visible && board.animate
-                    loops:Animation.Infinite
-                    NumberAnimation { from:.94; to:.38; duration:790-90*board.frame.level }
-                    NumberAnimation { to:.94; duration:790-90*board.frame.level }
+                    running: side.visible && board.animate
+                    loops: Animation.Infinite
+                    NumberAnimation {
+                        from: .94
+                        to: .38
+                        duration: 790 - 90 * board.frame.tier
+                    }
+                    NumberAnimation {
+                        to: .94
+                        duration: 790 - 90 * board.frame.tier
+                    }
                 }
                 Repeater {
-                    model:5+board.frame.level*2
+                    model: 5 + board.frame.tier * 2
                     SwitchboardPath {
                         required property int index
-                        x:-220-index*12; y:-10; path:"M0 0l-10 21"; stroke:alarm.ink; thickness:5
+                        x: -220 - index * 12
+                        y: -10
+                        path: "M0 0l-10 21"
+                        stroke: alarm.ink
+                        thickness: 5
                     }
                 }
                 SwitchboardPath {
-                    x:47-board.width/2; y:board.height/2-246
-                    path:"M0 0v55l8 8v218l-8 8v55"; stroke:alarm.ink; thickness:2.6
+                    x: 47 - board.width / 2
+                    y: board.height / 2 - 246
+                    path: "M0 0v55l8 8v218l-8 8v55"
+                    stroke: alarm.ink
+                    thickness: 2.6
                 }
             }
         }

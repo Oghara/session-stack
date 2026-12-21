@@ -55,10 +55,10 @@ Item {
     property string userLabel: ""
     signal recoverRequested()
     readonly property var copy: Art.channelState(frame,method,login,animate,serviceFailed)
-    readonly property bool ready: frame.state === 2
+    readonly property bool ready: frame.atPrompt
     readonly property bool sealed: frame.denied
     readonly property color tone: copy.paint
-    readonly property real remaining: frame.state === 1 ? Timeline.credentialReady-frame.t : frame.recovering ? Timeline.recoveryComplete-frame.t : 1
+    readonly property real remaining: frame.booting ? Timeline.credentialReady-frame.t : frame.recovering ? Timeline.recoveryComplete-frame.t : 1
     readonly property real erase: animate ? Timeline.span(-remaining,-.42,-.22) : 0
     readonly property real show: animate ? Timeline.span(-remaining,-.22,0) : 0
     readonly property string status: method === 1 ? faceStatus : method === 2 ? fingerprintStatus : passwordStatus

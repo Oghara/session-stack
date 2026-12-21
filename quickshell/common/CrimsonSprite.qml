@@ -3,7 +3,6 @@ import QtQuick
 import QtQuick.Shapes
 import "DaemonArt.js" as Art
 
-// One portrait definition for the card, the header stunts and the victory crew.
 Item {
     id: sprite
     required property int branch
@@ -20,7 +19,6 @@ Item {
     property bool vanish: false
     property real pointerX: -9999
     property real pointerY: -9999
-    // Optional encounter-driven cues; external callers (encore/skull/extraction) omit these.
     property real damage: 0
     property real hit: 0
     property real rebuild: 1
@@ -44,10 +42,11 @@ Item {
     readonly property var layers: Art.portraits[safeBranch]
     readonly property var scarSet: Art.scars[safeBranch]
     readonly property bool tracking: pointerX > -5000 && !alert && !targeted
-    readonly property real gazeX: tracking ? pointerX / Math.hypot(pointerX, pointerY, 95)
+    readonly property real pointerDistance: tracking ? Math.hypot(pointerX, pointerY, 95) : 1
+    readonly property real gazeX: tracking ? pointerX / pointerDistance
         : targeted ? (safeBranch === 1 ? -0.65 : 0.65)
         : Math.sin(clock * (alert ? 4 : 1.5))
-    readonly property real gazeY: tracking ? pointerY / Math.hypot(pointerX, pointerY, 95)
+    readonly property real gazeY: tracking ? pointerY / pointerDistance
         : targeted ? -0.25
         : .24 * Math.cos(clock * 1.4)
     property real clock: 0
@@ -55,30 +54,27 @@ Item {
     property real energy: 0
     property real flicker: 0
 
-    readonly property real dmg: dead ? 1 : Math.max(0, Math.min(1, damage))
+    readonly property real damageLevel: dead ? 1 : Math.max(0, Math.min(1, damage))
     readonly property real impact: Math.max(0, Math.min(1, hit))
     readonly property real mounting: Math.max(0, Math.min(1, 1 - rebuild))
     readonly property int markLevel: dead ? 0 : Math.min(3, repairs + (replaced ? 1 : 0))
-    // Effective load works even when animate is false (static/sampled snapshots).
+    // Paused previews use the requested load without waiting for the wing animation.
     readonly property real effectiveEnergy: live ? energy : Math.max(0, Math.min(1, load))
 
-    // Wraith's phase split activates on ambient cycle, casting, damage, hit, or rebuild.
     readonly property real ambientPhase: live && safeBranch === 0
         ? Math.max(flicker, Math.sin(Math.PI * Math.min(1, (clock % 5.2) / .58)))
         : 0
     readonly property real phase: safeBranch === 0
-        ? Math.max(ambientPhase, casting && !dead ? .42 : 0, dmg * .78, impact, mounting * .85)
+        ? Math.max(ambientPhase, casting && !dead ? .42 : 0, damageLevel * .78, impact, mounting * .85)
         : 0
-    // A twice-repaired image occasionally loses a single scan band while live.
     readonly property real dropout: live && repairs >= 2 && !alert && !targeted
         ? Math.sin(Math.PI * Math.min(1, ((clock + 3.3 * safeBranch + 5.2) % 11) / .23)) : 0
     readonly property real breath: live ? Math.sin(clock * 2.7 + safeBranch) : 0
 
-    // Sampleable character-specific hit flinch (no high-frequency tremor when !animate).
-    readonly property real flinchX: impact * (safeBranch === 0 ? -1.4 : safeBranch === 1 ? 1.1 : -0.9)
-    readonly property real flinchY: impact * (safeBranch === 1 ? 1.0 : safeBranch === 2 ? -0.9 : 0.4)
-    readonly property real flinchRot: impact * (safeBranch === 0 ? -7 : safeBranch === 1 ? 5 : -10)
-        + (dead ? (safeBranch === 0 ? -4 : safeBranch === 1 ? 3 : -6) : 0)
+    readonly property var recoil: Art.recoil[safeBranch]
+    readonly property real flinchX: impact * recoil.x
+    readonly property real flinchY: impact * recoil.y
+    readonly property real flinchRot: impact * recoil.angle + (dead ? recoil.tilt : 0)
 
     onActiveChanged: if (active && live && safeBranch === 0) flicker = 1
     FrameAnimation {
@@ -111,7 +107,7 @@ Item {
         opacity: sprite.vanish ? 0 : (1 - .32 * sprite.mounting)
         Behavior on opacity { enabled: sprite.live; NumberAnimation { duration: 90 } }
 
-        // Wraith: phase-shift hologram ghosts (cyan/white when phasing/casting, crimson desync under fire/hit).
+        // Wraith leaves two offset images when phasing.
         Repeater {
             model: sprite.safeBranch === 0 ? 2 : 0
             PixelPath {
@@ -121,14 +117,13 @@ Item {
                 x: (index ? 1 : -1) * spread
                 y: sprite.dead ? (index ? .5 : -.5) : 0
                 path: sprite.layers[3]
-                fill: (sprite.dmg > .2 || sprite.impact > .1 || sprite.dead)
+                fill: (sprite.damageLevel > .2 || sprite.impact > .1 || sprite.dead)
                     ? (index ? sprite.dangerInk : sprite.light)
                     : (index ? sprite.middle : sprite.light)
                 opacity: sprite.dead ? .30 : .55 * sprite.phase
             }
         }
 
-        // Leech: packets stream into the jaw while working, flooding or covering crew.
         Repeater {
             model: sprite.safeBranch === 2 && sprite.live ? 3 : 0
             Rectangle {
@@ -141,7 +136,7 @@ Item {
             }
         }
 
-        // Leech: articulated wings with damage crimp, asymmetric broken death droop, and copper strut splice.
+        // Mirror the wing geometry but let each side react differently to damage.
         Repeater {
             model: sprite.safeBranch === 2 ? 2 : 0
             Item {
@@ -153,14 +148,16 @@ Item {
                     readonly property real beatAngle: sprite.live
                         ? Math.sin(sprite.beat) * (9 + 15 * sprite.effectiveEnergy + (sprite.casting ? 5 : 0))
                         : (sprite.casting ? 12 : 0)
-                    readonly property real damageCrimp: !sprite.dead && sprite.dmg > 0
-                        ? (wing.index ? -26 * sprite.dmg : 12 * sprite.dmg)
+                    readonly property real damageCrimp: !sprite.dead && sprite.damageLevel > 0
+                        ? (wing.index ? -26 * sprite.damageLevel : 12 * sprite.damageLevel)
                         : 0
-                    rotation: sprite.dead
-                        ? (wing.index ? -38 : -17)
-                        : sprite.retired ? -22
-                        : sprite.mounting > 0 ? -44 * sprite.mounting
-                        : -21 * sprite.fatigue + beatAngle + damageCrimp - sprite.impact * (wing.index ? 18 : -10)
+                    rotation: {
+                        if (sprite.dead) return wing.index ? -38 : -17;
+                        if (sprite.retired) return -22;
+                        if (sprite.mounting > 0) return -44 * sprite.mounting;
+                        const kick = sprite.impact * (wing.index ? 18 : -10);
+                        return beatAngle + damageCrimp - 21 * sprite.fatigue - kick;
+                    }
                     PixelPath {
                         path: "M0 -3H-1V-4H-3V-5H-5V3H-4V2H-2V3H-1V4H1V-3Z"
                         fill: sprite.middle
@@ -184,10 +181,10 @@ Item {
                         fill: sprite.copperBright
                     }
                     PixelPath {
-                        visible: wing.index === 1 && !sprite.dead && (sprite.dmg > .2 || sprite.impact > .1)
+                        visible: wing.index === 1 && !sprite.dead && (sprite.damageLevel > .2 || sprite.impact > .1)
                         path: "M-5 -4h1v2h-1ZM-3 1h1v2h-1Z"
                         fill: sprite.dangerInk
-                        opacity: Math.max(sprite.dmg, sprite.impact)
+                        opacity: Math.max(sprite.damageLevel, sprite.impact)
                     }
                 }
             }
@@ -209,7 +206,6 @@ Item {
             }
         }
 
-        // Persistent character-specific repair scars & veteran marks (when alive).
         Item {
             visible: sprite.markLevel > 0 && !sprite.dead
             PixelPath {
@@ -239,7 +235,7 @@ Item {
             fill: sprite.shade
         }
 
-        // Wraith: expressive fox eyes, dead visor cross-slits, and horizontal signal-shear tears.
+        // Wraith
         Item {
             visible: sprite.safeBranch === 0
             PixelPath {
@@ -254,22 +250,22 @@ Item {
                 fill: sprite.black
             }
             Item {
-                visible: sprite.phase > .01 || sprite.dmg > .15
-                opacity: Math.max(sprite.phase, sprite.dmg * .85)
+                visible: sprite.phase > .01 || sprite.damageLevel > .15
+                opacity: Math.max(sprite.phase, sprite.damageLevel * .85)
                 PixelPath {
-                    x: sprite.live ? Math.sin(sprite.clock * 37) : (sprite.dmg > .15 ? -1.1 * sprite.dmg : .8)
+                    x: sprite.live ? Math.sin(sprite.clock * 37) : (sprite.damageLevel > .15 ? -1.1 * sprite.damageLevel : .8)
                     path: "M0 10h8v1H0ZM14 14h10v1H14ZM4 18h6v1H4Z"
-                    fill: sprite.dmg > .2 || sprite.dead ? sprite.dangerInk : sprite.ink
+                    fill: sprite.damageLevel > .2 || sprite.dead ? sprite.dangerInk : sprite.ink
                 }
                 PixelPath {
-                    x: sprite.dmg > .15 ? 1.2 * sprite.dmg : 0
+                    x: sprite.damageLevel > .15 ? 1.2 * sprite.damageLevel : 0
                     path: "M12 9h11v.6H12ZM1 15h13v.7H1Z"
                     fill: sprite.black
                 }
             }
         }
 
-        // Ghost: optical iris with targeting reticle, focus dilation, shattered dead lens, and rebuild shutter.
+        // Ghost
         Item {
             id: iris
             visible: sprite.safeBranch === 1
@@ -329,22 +325,22 @@ Item {
                 opacity: sprite.targeted ? 1 : .85
             }
             SwitchboardPath {
-                visible: sprite.dead || sprite.dmg > .45
+                visible: sprite.dead || sprite.damageLevel > .45
                 path: sprite.dead
                     ? "M12 11.5L7.5 9M12 11.5L16.5 9.2M12 11.5L15.8 14.5M12 11.5L8.2 14.4M12 11.5L12.5 8"
                     : "M12 11.5L8.5 9.5M12 11.5L15.4 13.8"
                 stroke: sprite.dead ? "#ffc4b8" : sprite.dangerInk
                 thickness: .65
-                opacity: sprite.dead ? .92 : (sprite.dmg - .45) * 1.5
+                opacity: sprite.dead ? .92 : (sprite.damageLevel - .45) * 1.5
             }
         }
 
-        // Leech: eyes, hinged jaw, fangs, defiant damage flare, and burnt-out dead sockets.
+        // Leech
         Item {
             visible: sprite.safeBranch === 2
             readonly property real pulse: sprite.live ? .5 + .5 * Math.sin(sprite.beat) : (sprite.casting ? .8 : 0)
             readonly property real jawDrop: sprite.dead ? 1.5
-                : sprite.dmg > .2 ? .8 + 1.3 * sprite.dmg
+                : sprite.damageLevel > .2 ? .8 + 1.3 * sprite.damageLevel
                 : pulse * (.45 + 1.3 * sprite.effectiveEnergy + (sprite.casting ? .65 : 0))
             PixelPath {
                 path: "M7.5 10.75H9.5V12H11V13H8V12H7.5ZM16.5 10.75H14.5V12H13V13H16V12H16.5Z"
@@ -370,7 +366,7 @@ Item {
                 visible: !sprite.dead
                 path: "M11 16h2v1h-2Z"
                 fill: sprite.targeted ? sprite.dangerInk : sprite.casting ? "#ffd0ff" : "#ff83c5"
-                opacity: .4 + .6 * Math.max(parent.pulse, sprite.dmg)
+                opacity: .4 + .6 * Math.max(parent.pulse, sprite.damageLevel)
             }
         }
 

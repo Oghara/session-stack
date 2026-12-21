@@ -513,14 +513,12 @@ case "${1:-lock}" in
         exit 0
         ;;
     --prepare-sleep)
-        # A failed or interrupted preparation must not leave authentication paused.
-        preparation_complete=0
         pause_requested=0
         cleanup_preparation() {
             local status=$?
             local reset_status
             trap - EXIT
-            if (( ! preparation_complete && pause_requested )); then
+            if (( pause_requested )); then
                 reset_status=$(lock_ipc_call retryBiometrics) || reset_status=
                 if [[ $reset_status != retrying ]]; then
                     echo "Could not clear the sleep pause; run session-stack resume from the same checkout." >&2
@@ -528,7 +526,11 @@ case "${1:-lock}" in
             fi
             exit "$status"
         }
-        trap cleanup_preparation EXIT
+        # A coordinator or logind guard owns recovery until it observes wake.
+        # Only a standalone prepare-sleep should undo its own failed pause.
+        if [[ ${2:-} != --defer-resume ]]; then
+            trap cleanup_preparation EXIT
+        fi
         trap 'exit 130' INT
         trap 'exit 143' TERM
         # Keep the persistent lock off the sleep coordinator's captured pipes.
@@ -543,7 +545,7 @@ case "${1:-lock}" in
         deadline=$((${BASH_MONOSECONDS:-$SECONDS} + prepare_sleep_budget_seconds))
         while (( ${BASH_MONOSECONDS:-$SECONDS} < deadline )); do
             if confirm_lock_state prepareForSleep paused; then
-                preparation_complete=1
+                trap - EXIT
                 exit 0
             fi
 

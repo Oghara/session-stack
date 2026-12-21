@@ -18,9 +18,10 @@ lock by its configuration path.
 The launcher checks that Hyprland is locked and QuickShell has paused
 biometrics, or that its own Hyprlock has secured the session. It checks again
 just before calling `systemctl`. A failed check cancels the request. If a
-check or the request fails, the coordinator asks the lock to resume
-authentication. After a successful request, QuickShell waits for logind's
-wake event because `systemctl` can return while sleep is still queued.
+check or the request fails, the coordinator resumes authentication unless
+logind reports that sleep is already in progress. In that case, and after a
+successful request, QuickShell waits for logind's wake event. `systemctl`
+can return while sleep is still queued.
 
 After waking, check that each screen is locked and try your password and
 any enabled biometric methods. If sleep was cancelled and authentication

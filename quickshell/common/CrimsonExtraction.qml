@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as Timeline
-import "CrimsonDeck.js" as Art
 
 // The winning program signs the top plate. Only the current ending allocates
 // fragments, and all positions can be reproduced by seeking the scene.
@@ -14,7 +13,7 @@ Item {
     readonly property real age: frame.t - Timeline.relayBreached
     readonly property real phase: animate ? Timeline.span(age, 0, Timeline.sessionReady - Timeline.relayBreached) : 1
     readonly property int hero: ["spoof", "hijack", "swarm"].indexOf(kind)
-    readonly property color ink: hero < 0 ? Theme.ink : Art.branchInk(hero)
+    readonly property color ink: hero < 0 ? Theme.ink : Theme.branches[hero]
     visible: frame.encore
 
     CrimsonSprite {
@@ -29,7 +28,7 @@ Item {
         model: effect.kind === "rescue" ? 3 : 0
         CrimsonSprite {
             required property int index
-            branch: index; ink: Art.branchInk(index); width: 56
+            branch: index; ink: Theme.branches[index]; width: 56
             repairs: effect.frame.repairs
             readonly property real join: Timeline.span(effect.phase,.04*index,.6+.08*index)
             x: (index-1)*(128-67*join) - width/2
@@ -48,7 +47,7 @@ Item {
             readonly property real angle: index * 2.4 + arrive * 2
             x: (1-arrive)*175*Math.cos(angle) + arrive*((index%16-7.5)*9 + (index%16<8 ? -41 : 41))
             y: (1-arrive)*91*Math.sin(angle) + arrive*(Math.floor(index/16)-3)*9
-            color: index === 72 ? Theme.warning : Art.branchInk(Math.floor(index/32))
+            color: index === 72 ? Theme.warning : Theme.branches[Math.floor(index / 32)]
             width: index === 72 ? 7 : 5; height: width
             opacity: Timeline.span(effect.phase,0,.12)
         }

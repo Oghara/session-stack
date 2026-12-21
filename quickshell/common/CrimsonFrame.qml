@@ -5,7 +5,6 @@ import "Timeline.js" as Timeline
 
 Item {
     id: frame
-    objectName: "sessionChrome"
     anchors.fill: parent
     required property var scene
     property real takeoverOpacity: 0
@@ -20,34 +19,11 @@ Item {
     readonly property color beige: Theme.paper
     readonly property color muted: Theme.muted
     readonly property color edge: Theme.edge
-    property date now: new Date()
-    function localMinute(date) {
-        return Math.floor(date.getTime() / 60000) - date.getTimezoneOffset();
-    }
-    function syncClock(reschedule = false) {
-        const current = new Date();
-        const changed = localMinute(current) !== localMinute(now);
-        if (changed) now = current;
-        if (visible && (reschedule || changed || !clockTimer.running)) {
-            // Buffer 50 ms past :00 so timer jitter never wakes just before the minute flips.
-            clockTimer.interval = 60000 - current.getTime() % 60000 + 50;
-            clockTimer.restart();
-        }
-    }
-    onVisibleChanged: visible ? syncClock(true) : clockTimer.stop()
-    Component.onCompleted: if (visible) syncClock(true)
+    required property date now
     FontLoader { source: "chakrapetch.woff2" }
     FontLoader { source: "sessionstackmono.woff2" }
     FontLoader { source: "silkscreen.woff2" }
     FontLoader { source: "permanentmarker.woff2" }
-    // Align to the next minute so a dormant screen wakes once per minute;
-    // SessionSurface calls syncClock(true) on resume to clear monotonic drift.
-    Timer {
-        id: clockTimer
-        objectName: "clockTimer"
-        repeat: false
-        onTriggered: frame.syncClock(true)
-    }
     SwitchboardPath {
         path: "M70 121H" + (frame.width-70) + "M70 " + (frame.height-35) + "H" + (frame.width-70)
         stroke: frame.edge; thickness: 1.5

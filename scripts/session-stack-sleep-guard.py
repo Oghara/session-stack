@@ -53,8 +53,9 @@ class SleepGuard:
             except OSError as error:
                 print(f"Cannot clear resume marker: {error}", file=sys.stderr)
             try:
-                subprocess.run([SCRIPTS / "open-session-lock.sh", "--prepare-sleep"],
-                               check=True, timeout=12)
+                subprocess.run(
+                    [SCRIPTS / "open-session-lock.sh", "--prepare-sleep", "--defer-resume"],
+                    check=True, timeout=12)
             except (OSError, subprocess.SubprocessError) as error:
                 print(f"Lock preparation failed. logind can still sleep. {error}", file=sys.stderr)
             finally:

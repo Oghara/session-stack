@@ -26,6 +26,14 @@ function burnLedger(generation, previous) {
 // The same author must survive long enough to attempt the first cover.
 function coverFor(victim) { return victim === 1 ? 0 : 1 }
 
+function finaleFor(roll) {
+    if (roll < 13) return 'laugh'
+    if (roll < 15) return 'bite'
+    if (roll < 17) return 'header'
+    if (roll < 19) return 'crew'
+    return 'farewell'
+}
+
 // Plan once per attempt. A seek reads the same events as real-time playback.
 // No outcome is placed in the visible frame before the result cue.
 function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
@@ -93,8 +101,7 @@ function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
         event(T.rebind, 'rebind', 3)
     ]
     const roll = (seed + generation - 1) % 20
-    const finale = roll < 13 ? 'laugh' : roll < 15 ? 'bite' :
-        roll < 17 ? 'header' : roll < 19 ? 'crew' : 'farewell'
+    const finale = finaleFor(roll)
     let payoff = ''
     if (roll < 3)
         payoff = tier === 1 ? 'clean' : tier === 2 ? 'rescue' : 'shatter'
@@ -106,8 +113,11 @@ function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
 }
 
 function at(plan, t, accepted, recovering) {
-    if (t < T.credentialReady)
-        return {type:'boot', time:0, hops:T.bootHops.filter(x => t >= x).length, target:-1, actor:-1}
+    if (t < T.credentialReady) {
+        let hops = 0
+        while (hops < T.bootHops.length && t >= T.bootHops[hops]) ++hops
+        return {type: 'boot', time: 0, hops, target: -1, actor: -1}
+    }
     const events = recovering ? plan.recovery : accepted ? plan.success : plan.failure
     for (let i = events.length - 1; i >= 0; --i) {
         if (events[i].time <= t) return events[i]

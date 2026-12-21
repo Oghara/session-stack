@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
-import "CrimsonDeck.js" as Art
+import "Timeline.js" as Timeline
 
 Item {
     id: spine
@@ -16,7 +16,7 @@ Item {
     readonly property var route: frame.route
     readonly property color ink: frame.tracing ? Theme.danger : Theme.ink
     readonly property real port: layout.accessY - y
-    opacity: Art.span(frame.t, .33, .85)
+    opacity: Timeline.span(frame.t, .33, .85)
 
     // One feed on either side of the stack, with the credential path between.
     Repeater {
@@ -33,7 +33,7 @@ Item {
             readonly property bool hit: !spare && (spine.frame.threats.includes(index) || spine.frame.probe === index)
             readonly property bool chosen: spine.watched === index || hit
             readonly property color pen: spare ? (spine.route.patch ? Theme.ink : Theme.host)
-                : lost || hit ? Theme.danger : Art.branchInk(index)
+                : lost || hit ? Theme.danger : Theme.branches[index]
             opacity: spine.watched < 0 || chosen || spare ? 1 : .38
             CrimsonLink {
                 route: "M" + (800 + socket.side * 116) + " " + socket.topY
@@ -44,7 +44,7 @@ Item {
                 hot: socket.chosen || socket.spare && spine.route.patch > 0
                 strength: socket.spare ? .25 + .75 * spine.route.patch : socket.lost ? .25 : 1
                 dashed: socket.lost || socket.spare && !spine.route.patch
-                animate: spine.animate && !spine.frame.held && !socket.lost && (!socket.spare || spine.route.patch > 0)
+                animate: spine.animate && !spine.frame.sessionOpen && !socket.lost && (!socket.spare || spine.route.patch > 0)
                 reverse: !socket.hit; hostile: socket.hit
                 stream: socket.spare ? spine.route.patch > 0 : spine.frame.assist === socket.index
             }
@@ -71,7 +71,7 @@ Item {
     CrimsonLink {
         route: "M800 456V" + spine.port
         ink: spine.ink; hot: spine.frame.breaching || spine.frame.recovering
-        animate: spine.animate && !spine.frame.held && !spine.frame.denied
+        animate: spine.animate && !spine.frame.sessionOpen && !spine.frame.denied
         reverse: spine.frame.tracing; hostile: spine.frame.tracing
     }
     Repeater {
@@ -92,7 +92,7 @@ Item {
         SwitchboardPath { path:"M-185 -16H185V16H-185Z"; stroke:spine.ink; fill:Theme.terminal.base }
         DeckText {
             anchors.centerIn: parent; color: spine.ink; font.pixelSize: 20
-            text: "DECK   //   " + (spine.frame.held ? "RELEASED" : spine.route.patch ? "AUX BRIDGE" :
+            text: "DECK   //   " + (spine.frame.sessionOpen ? "RELEASED" : spine.route.patch ? "AUX BRIDGE" :
                 spine.route.sealed ? "LOCAL ONLY" : spine.frame.hops + " HOPS   " + spine.route.ms + " ms")
         }
     }

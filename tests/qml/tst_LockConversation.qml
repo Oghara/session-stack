@@ -251,6 +251,23 @@ TestCase {
         compare(reader.starts, 2);
         verify(!auth.accepted);
     }
+    function test_sleepConfirmationWaitsWithoutRestartingCleanup() {
+        secureFakeLock();
+        password.delayAbort = true;
+        auth.lidMonitor.running = true;
+        auth.submit("fixture");
+        verify(!auth.pauseForSleep());
+        const cleared = auth.clearGeneration;
+        auth.handleSleepEvent("sleep");
+        verify(!auth.pauseForSleep());
+        password.active = false;
+        verify(!auth.pauseForSleep());
+        auth.lidMonitor.running = false;
+        verify(auth.pauseForSleep());
+        compare(auth.clearGeneration, cleared);
+        verify(auth.systemSleepPending);
+    }
+
     function test_sleepClearsWithoutSurfacesAndDrainsAbortedContext() {
         secureFakeLock();
         const before = auth.clearGeneration;

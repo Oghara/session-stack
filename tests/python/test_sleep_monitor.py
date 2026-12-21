@@ -101,7 +101,7 @@ class SleepMonitorTests(unittest.TestCase):
             shutil.copy2(MONITOR.with_name(guard.name), guard)
             for name in ('open-session-lock.sh', 'session-sleep.sh'):
                 script = root / name
-                script.write_text('#!/bin/bash\necho "$1"\n[[ $1 == resume-session ]]\n')
+                script.write_text('#!/bin/bash\necho "$*"\n[[ $1 == resume-session ]]\n')
                 script.chmod(0o755)
             marker = root / 'resume.success'
             marker.touch()
@@ -118,7 +118,7 @@ class SleepMonitorTests(unittest.TestCase):
                 self.assertFalse(selector.select(0.05))
                 self.connection.emit_signal(None, PATH, INTERFACE, 'PrepareForSleep',
                                             GLib.Variant('(b)', (True,)))
-                self.assertEqual(self.read_line(child), '--prepare-sleep')
+                self.assertEqual(self.read_line(child), '--prepare-sleep --defer-resume')
                 self.assertTrue(selector.select(3))
                 self.assertFalse(marker.exists())
             self.connection.emit_signal(None, PATH, INTERFACE, 'PrepareForSleep',

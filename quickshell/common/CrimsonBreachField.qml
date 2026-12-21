@@ -19,7 +19,7 @@ Item {
         y: field.layout.rail
         height: field.height-y + field.bleedY
         color: Theme.deckGround
-        opacity: field.frame.state === 1 ? Timeline.span(field.frame.t,0,.4) : 1
+        opacity: field.frame.booting ? Timeline.span(field.frame.t,0,.4) : 1
     }
 
     // Static registration grid. Its geometry only changes with the viewport.

@@ -3,8 +3,7 @@ import QtQuick
 import "CrimsonTheme.js" as Theme
 import QtQuick.Shapes
 
-// One isometric layer of the session core, drawn around its own origin.
-// Layer 0 = Display/Ingress, Layer 1 = Policy/Scanner, Layer 2 = Broker/Relay.
+// The display, policy scanner and relay occupy layers 0, 1 and 2, respectively.
 Item {
     id: plate
     property color ink: Theme.host
@@ -13,7 +12,6 @@ Item {
     property real repair: 1
     property int arc: -1
     property real logo: 0
-    // Optional physical differentiation, occlusion, impact & persistent marks.
     property int layerIndex: 0
     property real impact: 0
     property int scars: 0
@@ -49,15 +47,12 @@ Item {
         return d || "M0 0";
     }
 
-    // Left-skirt cooling/relay geometry distinct per hardware layer.
     readonly property string leftChannelPath: {
         if (layerIndex === 0)
-            // Ingress: 3 precision credential trace lines.
             return "M0 54V82M-117 11L-7 60M-117 16.5L-7 65.5M-117 22L-7 71";
         if (layerIndex === 1)
-            // Policy: twin heavier optical relay channels with vertical repeater couplers.
             return "M0 54V82M-116 11L-8 59M-116 21L-8 69M-96 20v10M-71 31v10M-46 42v10M-21 53v10";
-        // Broker: 7 deep cooling louver slots along a recessed manifold rail.
+        // The relay has seven vents along its left edge.
         let d = "M0 54V82M-117 10L-8 58M-117 23L-8 71";
         for (let k = 0; k < 7; k++) {
             const vx = -108 + k * 14.5;
@@ -67,17 +62,15 @@ Item {
         return d;
     }
 
-    // Left-skirt accent contact bars distinct per layer.
     readonly property string leftAccentPath: layerIndex === 0
         ? "M-105 16.5l16 7"
         : layerIndex === 1
         ? "M-108 15l12 5.4M-83 26l12 5.4M-58 37l12 5.4"
         : "M-112 12v10M-97.5 18.4v10M-83 24.8v10M14 68.5L108 26.5"
 
-    // Main isometric slab + layer-specific aperture, contacts and cooling/relay channels.
     Shape {
         preferredRendererType: Shape.CurveRenderer
-        // Bottom credential-port flange on Layer 2.
+        // Credential port
         ShapePath {
             strokeColor: plate.layerIndex === 2 ? plate.ink : "transparent"
             strokeWidth: plate.layerIndex === 2 ? 1.8 : 0
@@ -85,7 +78,7 @@ Item {
             joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
             PathSvg { path: plate.layerIndex === 2 ? "M-13 76L0 82L13 76V84L0 90L-13 84Z" : "M0 0" }
         }
-        // Side contact collars (ingress left dock on 0, optical right manifold on 1, power + AUX docks on 2).
+        // Side connectors
         ShapePath {
             strokeColor: plate.ink; strokeWidth: 1.5; fillColor: plate.recess
             joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
@@ -97,7 +90,7 @@ Item {
                     : "M-122 2h-8v21h8Z"
             }
         }
-        // Layer 2 dedicated right-side AUX / ICEbreaker backdoor dock.
+        // ICEbreaker plugs into the right side of the relay.
         ShapePath {
             strokeColor: plate.layerIndex === 2 ? (plate.auxActive ? Theme.ink : plate.rule) : "transparent"
             strokeWidth: plate.layerIndex === 2 ? (plate.auxActive ? 2 : 1.4) : 0
@@ -115,7 +108,6 @@ Item {
             joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
             PathSvg { path: "M-122 0L0 54L122 0L0 -53Z" }
         }
-        // Recessed aperture well (distinct per layer: display bay on 0, optical ring on 1, armored relay bed on 2).
         ShapePath {
             strokeColor: plate.rule; strokeWidth: 1.2; fillColor: plate.recess
             joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
@@ -127,7 +119,6 @@ Item {
                     : "M-88 0L0 -38L88 0L0 39Z"
             }
         }
-        // Dashed inner trace / scanner track + exposed shoulder contacts & aperture ticks.
         ShapePath {
             strokeColor: plate.rule; strokeWidth: 1; fillColor: "transparent"
             strokeStyle: ShapePath.DashLine; dashPattern: plate.layerIndex === 1 ? [6, 3] : [4, 4]
@@ -140,21 +131,21 @@ Item {
                     : "M-101 0L0 -44L101 0L0 45Z"
             }
         }
-        // Exposed deck hardware details (contacts, reticles, cooling ribs) visible even while stacked.
+        // Keep the edge details visible when the stack closes.
         ShapePath {
             strokeColor: plate.ink; strokeWidth: 1.3; fillColor: "transparent"
             capStyle: ShapePath.FlatCap; joinStyle: ShapePath.MiterJoin
             PathSvg {
                 path: plate.layerIndex === 0
-                    // Corner aperture clamps + front-left ingress contact pads + side dock pins.
+                    // Display
                     ? "M-88 0l9 -4M-88 0l9 4M88 0l-9 -4M88 0l-9 4M0 44l-9 -4M0 44l9 -4"
                       + "M-94 12l8 3.6M-78 19l8 3.6M-62 26l8 3.6M-128 7h5M-128 12h5M-128 17h5"
                     : plate.layerIndex === 1
-                    // Exposed shoulder optical contacts + front reticle ticks + right optic manifold pins.
+                    // Scanner
                     ? "M-108 -1l9 4M-97 4l9 4M108 -1l-9 4M97 4l-9 4"
                       + "M-44 26l-5 2.2M-22 36l-5 2.2M22 36l5 2.2M44 26l5 2.2M0 45v5"
                       + "M123 7h5M123 15h5"
-                    // Layer 2: heat-sink corner ribs on wings + front busbar contacts + left power pins.
+                    // Relay
                     : "M-109 -2l10 -4.3M-101 2l10 -4.3M109 -2l-10 -4.3M101 2l-10 -4.3"
                       + "M-52 24l11 4.9M-30 34l11 4.9M52 24l-11 4.9M30 34l-11 4.9"
                       + "M-129 8h6M-129 16h6"
@@ -181,14 +172,13 @@ Item {
             capStyle: ShapePath.FlatCap
             PathSvg { path: plate.ticks(false) }
         }
-        // Layer 1 dual-bank telemetry split groove along front-right skirt.
         ShapePath {
             strokeColor: plate.layerIndex === 1 ? plate.panel : "transparent"
             strokeWidth: plate.layerIndex === 1 ? 2.2 : 0; fillColor: "transparent"
             capStyle: ShapePath.FlatCap
             PathSvg { path: plate.layerIndex === 1 ? "M13 60L109 17.5" : "M0 0" }
         }
-        // Subtle recessed sub-grid on Layer 0 when M logo hides during combat/encore.
+        // The grid shows through when the logo fades.
         ShapePath {
             strokeColor: plate.layerIndex === 0 && plate.logo < .5 ? "#261522" : "transparent"
             strokeWidth: 1; fillColor: "transparent"; capStyle: ShapePath.FlatCap
@@ -200,7 +190,6 @@ Item {
         }
     }
 
-    // Cast occlusion shadow from the upper plate onto this plate's top deck (layers 1 & 2).
     Shape {
         visible: plate.layerIndex > 0 && plate.castShadow > .01
         opacity: plate.castShadow
@@ -225,7 +214,7 @@ Item {
         }
     }
 
-    // Persistent copper patch jumper scars on core plates after surviving ICEbreaker recoveries.
+    // Each repair adds a copper jumper.
     Shape {
         visible: plate.scars > 0 && !plate.dead
         preferredRendererType: Shape.CurveRenderer
@@ -233,22 +222,19 @@ Item {
             strokeColor: plate.copper; strokeWidth: 1.7; fillColor: "transparent"
             capStyle: ShapePath.FlatCap; joinStyle: ShapePath.MiterJoin
             PathSvg {
-                path: (plate.scars >= 1
-                        ? (plate.layerIndex === 0 ? "M-112 6l8 3.6M-108 11l8 3.6"
-                         : plate.layerIndex === 1 ? "M96 4l8 -3.6M100 9l8 -3.6"
-                         : "M-94 14l9 4M-90 19l9 4")
-                        : "")
-                    + (plate.scars >= 2
-                        ? (plate.layerIndex === 0 ? "M86 9l9 -4"
-                         : plate.layerIndex === 1 ? "M-92 14l9 4"
-                         : "M84 11l9 -4")
-                        : "")
-                    + (plate.scars >= 3 ? "M-14 50l6 2.6M14 50l-6 2.6" : "")
+                path: {
+                    if (!plate.scars) return "";
+                    const first = ["M-112 6l8 3.6M-108 11l8 3.6", "M96 4l8 -3.6M100 9l8 -3.6", "M-94 14l9 4M-90 19l9 4"];
+                    const second = ["M86 9l9 -4", "M-92 14l9 4", "M84 11l9 -4"];
+                    let jumpers = first[plate.layerIndex];
+                    if (plate.scars >= 2) jumpers += second[plate.layerIndex];
+                    if (plate.scars >= 3) jumpers += "M-14 50l6 2.6M14 50l-6 2.6";
+                    return jumpers;
+                }
             }
         }
     }
 
-    // Dead / quarantined hairline fracture on front skirt bezel.
     SwitchboardPath {
         visible: plate.dead
         path: plate.layerIndex === 0
@@ -282,7 +268,6 @@ Item {
         }
     }
 
-    // Active electrical intrusion arc at the left flank (gated by arc >= 0 from core.cinematic).
     SwitchboardPath {
         visible: plate.arc >= 0 && plate.arc < 3
         x: -122; y: 4
@@ -292,7 +277,6 @@ Item {
         stroke: "#ffc4bc"; thickness: 1.8
     }
 
-    // Sampleable impact shock-diamond and bright bevel flash.
     Shape {
         visible: plate.impact > .01
         opacity: plate.impact
@@ -317,14 +301,13 @@ Item {
         }
     }
 
-    // Containment seal clamp highlights along front edges on failed closure.
     SwitchboardPath {
         visible: plate.closure > .05 && plate.layerIndex === 0
         path: "M-86 16L-58 29M86 16L58 29M-18 46L0 54L18 46"
         stroke: Theme.danger; thickness: 2.4; opacity: plate.closure * .9
     }
 
-    // Architectural reconstruction: blueprint wireframe, clamping corner brackets, scan sweep & isometric shards.
+    // Rebuild the outline before the solid plate returns.
     Item {
         visible: plate.repair < .995
         readonly property real prog: Math.max(0, Math.min(1, plate.repair))

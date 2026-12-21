@@ -38,7 +38,7 @@ TestCase {
             const retry = scene(2.8, seed, false, false, 2);
             compare(patch.route.hops, retry.route.hops);
             compare(patch.hops, 3);
-            compare(retry.level, 2);
+            compare(retry.tier, 2);
             for (let i=0; i<3; i++)
                 compare(patch.workers[i].pid, retry.workers[i].pid);
             const push = scene(6.9, seed, true);
@@ -47,7 +47,7 @@ TestCase {
             compare(push.hops, 3);
             compare(push.tasks[2].label, "FLOODING");
             const released = scene(8.8, seed, true);
-            verify(released.held && released.links.every(q => q.retired));
+            verify(released.sessionOpen && released.links.every(q => q.retired));
         }
     }
 

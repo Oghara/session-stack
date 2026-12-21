@@ -36,7 +36,7 @@ FocusScope {
     readonly property real panelScale: stage.scale * layout.accessScale
     readonly property real sceneTime: flow.sceneTime
     readonly property string terminalPhase: flow.terminalPhase
-    onTerminalPhaseChanged: if (chrome) chrome.syncClock()
+    onVisibleChanged: if (visible && flow) flow.syncClock(true)
     readonly property bool cinematic: !reducedMotion && !flow.sleepPending
     readonly property bool animate: cinematic && ownsKeyboard && !flow.paused && !flow.handoffSent
     onOwnsKeyboardChanged: {
@@ -51,9 +51,16 @@ FocusScope {
     readonly property color accent: Theme.ink
 
     function interact() {
-        if (chrome) chrome.syncClock();
+        flow.syncClock();
         focusRequested();
         flow.interact();
+    }
+    function inspectKey(event) {
+        if (!ownsKeyboard || !inputReady || menuOpen || awaitingResponse) return false;
+        if (!artwork.inspectKey(event.key)) return false;
+        event.accepted = true;
+        interact();
+        return true;
     }
     function wake() { interact(); access.focusPassword(); }
     function focusInput() {
@@ -100,10 +107,7 @@ FocusScope {
         function onEnteredDormancy() { access.clear(); }
         function onSleepPendingChanged() {
             if (surface.flow.sleepPending) access.clear();
-            else {
-                if (chrome) chrome.syncClock(true);
-                Qt.callLater(surface.restoreInput);
-            }
+            else Qt.callLater(surface.restoreInput);
         }
     }
     Component.onCompleted: {
@@ -133,12 +137,7 @@ FocusScope {
             event.accepted = true;
             return;
         }
-        if (ownsKeyboard && inputReady && !menuOpen && !awaitingResponse
-                && artwork.inspectKey(event.key)) {
-            interact();
-            event.accepted = true;
-            return;
-        }
+        if (inspectKey(event)) return;
         if (event.key === Qt.Key_F5 && flow.preview) {
             flow.resolve(true); event.accepted = true; return;
         }
@@ -188,7 +187,7 @@ FocusScope {
                 visible: surface.sceneTime > 0
             }
             CrimsonFrame {
-                id: chrome
+                now: surface.flow.now
                 scene: surface.visual
                 takeoverOpacity: encore.takeoverOpacity
                 spoofed: encore.glitch
@@ -231,13 +230,7 @@ FocusScope {
                     faceWorking: surface.faceWorking
                     fingerprintWorking: surface.fingerprintWorking
                     onInteracted: surface.interact()
-                    onNavigationKey: event => {
-                        if (surface.ownsKeyboard && surface.inputReady && !surface.menuOpen
-                                && !surface.awaitingResponse && artwork.inspectKey(event.key)) {
-                            event.accepted = true;
-                            surface.interact();
-                        }
-                    }
+                    onNavigationKey: event => surface.inspectKey(event)
                     inputReady: surface.inputReady; busy: surface.busy
                     methods: surface.availableMethods
                     passwordStatus: surface.passwordStatus
@@ -259,7 +252,7 @@ FocusScope {
             }
             CrimsonEncore { id: encore; frame:surface.visual; animate:surface.cinematic }
             CrimsonClock {
-                now: chrome.now
+                now: surface.flow.now
                 time: surface.sceneTime
                 MouseArea { anchors.fill: parent; onClicked: surface.wake() }
             }

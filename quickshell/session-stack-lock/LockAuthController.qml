@@ -261,24 +261,21 @@ Item {
     }
 
     function pauseForSleep() {
-        systemSleepPending = true;
-        // Revoke even an accepted attempt during victory or overlay capture.
-        // Clear the shared draft even if the last output was just unplugged.
-        accepted = false;
-        authenticationMethod = "";
-        quarantined = false;
-        result = LockAuthController.NoResult;
-        clearGeneration += 1;
-        invalidatePasswordAttempt();
-        passwordStatus = passwordEnabled ? "Password ready" : "Password inactive";
-        if (passwordChannel.active)
-            passwordChannel.abort();
-        // Require a fresh lid reading after sleep.
-        lidStateKnown = false;
-        lidClosed = true;
-        stopBiometricWorkers();
-        return !passwordChannel.active && !faceChannel.active
-            && !fingerprintChannel.active && !lidMonitor.running;
+        // The launcher polls while PAM and the lid monitor wind down.
+        // Revoke the grant and clear the shared draft once per sleep.
+        if (!systemSleepPending) {
+            systemSleepPending = true;
+            accepted = false;
+            authenticationMethod = "";
+            quarantined = false;
+            result = LockAuthController.NoResult;
+            clearGeneration += 1;
+            passwordStatus = passwordEnabled ? "Password ready" : "Password inactive";
+            lidStateKnown = false;
+            lidClosed = true;
+            stopAuthenticationWorkers();
+        }
+        return !workersActive && !lidMonitor.running;
     }
 
     function enterQuarantine() {

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
-import "CrimsonDeck.js" as Art
 
 // Signature defenses sit on the branch sockets, independent of board layout.
 Item {
@@ -10,65 +9,85 @@ Item {
     required property var frame
     required property bool animate
     property int direction: branch === 1 ? -1 : 1
-    readonly property color ink: branch < 3 ? Art.branchInk(branch) : Theme.ink
-    readonly property bool casting: branch === 3 ? frame.route.patch > .2 : frame.assist === branch ||
-        (branch === 0 && frame.incident === "glitch") ||
-        (branch === 1 && (frame.probe === 1 || frame.jamming && frame.jammer === 1)) ||
-        (branch === 2 && (frame.incident === "swarm" || frame.breaching && frame.iceIntegrity > 0))
+    readonly property color ink: branch < 3 ? Theme.branches[branch] : Theme.ink
+    readonly property bool casting: {
+        if (branch === 3) return frame.route.patch > .2;
+        if (frame.assist === branch) return true;
+        if (branch === 0) return frame.incident === "glitch";
+        if (branch === 1) return frame.probe === 1 || (frame.jamming && frame.jammer === 1);
+        return frame.incident === "swarm" || (frame.breaching && frame.iceIntegrity > 0);
+    }
     // Cue phase survives seeking and does not depend on delegate creation time.
     readonly property real phase: ((frame.t + frame.clock) / .62) % 1
-    visible: animate && casting && (branch === 3 || !frame.workers[branch].dead) && !frame.held
-    transform: Scale { xScale:fx.direction }
+    visible: animate && casting && (branch === 3 || !frame.workers[branch].dead) && !frame.sessionOpen
+    transform: Scale {
+        xScale: fx.direction
+    }
 
     // The local loop arcs across the breaker contact during the temporary bridge.
     SwitchboardPath {
         visible: fx.branch === 3
-        path: fx.phase < .5 ? "M-34 -2L-15 -8L-19 2L8 -4L4 5L27 0L42 2" :
-                             "M-34 -2L-20 1L-14 8L0 -5L18 3L24 -4L42 2"
-        stroke: "#d8f6ff"; thickness: 2
+        path: fx.phase < .5 ? "M-34 -2L-15 -8L-19 2L8 -4L4 5L27 0L42 2" : "M-34 -2L-20 1L-14 8L0 -5L18 3L24 -4L42 2"
+        stroke: "#d8f6ff"
+        thickness: 2
         opacity: fx.frame.route.patch * (.65 + .35 * Math.sin(fx.phase * 6.28))
     }
     // Wraith splits the connection into two intermittent copies.
     Repeater {
-        model:fx.visible && fx.branch === 0 ? 2 : 0
+        model: fx.visible && fx.branch === 0 ? 2 : 0
         Item {
             required property int index
             readonly property real offset: (fx.phase + index / 2) % 1
-            x: offset * 31; y: (index ? -1 : 1) * (10 + 7 * offset)
+            x: offset * 31
+            y: (index ? -1 : 1) * (10 + 7 * offset)
             opacity: Math.sin(Math.PI * offset)
             SwitchboardPath {
-                path:"M-22 0H-6M-6 -6H6V6H-6ZM6 0H18"
-                stroke:fx.ink; thickness:2; fill:Theme.terminal.base
+                path: "M-22 0H-6M-6 -6H6V6H-6ZM6 0H18"
+                stroke: fx.ink
+                thickness: 2
+                fill: Theme.terminal.base
             }
-            Rectangle { x:-2; y:-2; width:4; height:4; color:Theme.terminal.text }
+            Rectangle {
+                x: -2
+                y: -2
+                width: 4
+                height: 4
+                color: Theme.terminal.text
+            }
         }
     }
 
     // Ghost catches an incoming trace in a pair of hexagonal fields.
     Repeater {
-        model:fx.visible && fx.branch === 1 ? 2 : 0
+        model: fx.visible && fx.branch === 1 ? 2 : 0
         SwitchboardPath {
             required property int index
             readonly property real wave: (fx.phase + index / 2) % 1
-            path:"M-23 0L-12 -19H12L23 0L12 19H-12Z"
-            stroke:fx.ink; thickness:2; fill:Qt.alpha(fx.ink,.09)
-            scale:.91 + .47 * wave; opacity:1 - wave
+            path: "M-23 0L-12 -19H12L23 0L12 19H-12Z"
+            stroke: fx.ink
+            thickness: 2
+            fill: Qt.alpha(fx.ink, .09)
+            scale: .91 + .47 * wave
+            opacity: 1 - wave
         }
     }
     SwitchboardPath {
-        visible:fx.branch === 1
-        path:"M18 -17L29 0L18 17M25 -18L37 0L25 18"
-        stroke:Theme.terminal.text; thickness:2
+        visible: fx.branch === 1
+        path: "M18 -17L29 0L18 17M25 -18L37 0L25 18"
+        stroke: Theme.terminal.text
+        thickness: 2
     }
 
     // Leech releases bots in staggered waves.
     Repeater {
-        model:fx.visible && fx.branch === 2 ? 12 : 0
+        model: fx.visible && fx.branch === 2 ? 12 : 0
         Rectangle {
             required property int index
             readonly property real progress: (fx.phase + index / 12) % 1
-            width: index % 3 ? 5 : 8; height: 4
-            x: -44 + progress * 84; y: (index % 2 ? 1 : -1) * (6 + index % 5 * 3)
+            width: index % 3 ? 5 : 8
+            height: 4
+            x: -44 + progress * 84
+            y: (index % 2 ? 1 : -1) * (6 + index % 5 * 3)
             opacity: Math.sin(Math.PI * progress)
             color: index % 3 ? fx.ink : "#f7eaff"
         }

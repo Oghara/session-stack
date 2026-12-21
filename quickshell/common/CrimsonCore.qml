@@ -4,8 +4,7 @@ import "CrimsonTheme.js" as Theme
 import QtQuick.Shapes
 import "Timeline.js" as Timeline
 
-// The origin is the centre of the plate stack. Wires and the laugh sprite
-// stay with the caller. The item takes no focus or keys.
+// The stack is drawn around its centre. Hit testing uses the same origin.
 Item {
     id: core
     required property var frame
@@ -22,11 +21,9 @@ Item {
     readonly property color err: Theme.danger
     readonly property color ink: Theme.ink
     readonly property color rule: Theme.edge
-    readonly property var branchInk: Theme.branches
-    readonly property var nodeIds: ["display", "policy", "broker"]
 
     readonly property real t: frame.t
-    readonly property bool waking: frame.state === 1
+    readonly property bool waking: frame.booting
     readonly property bool zooming: cinematic && waking && t < .74
     readonly property bool interactive: visible && t > 0 && !zooming
     opacity: waking ? Timeline.span(t, 0, .32) : 1
@@ -38,34 +35,26 @@ Item {
         return Qt.rgba(a.r * (1 - r) + b.r * r, a.g * (1 - r) + b.g * r, a.b * (1 - r) + b.b * r, 1);
     }
 
-    // Pure sampleable kill-impact age & recoil helpers from frame.t and frame.loss.
-    function killAge(i) {
-        if (!frame || !frame.loss) return -1;
-        if (frame.accepted && i !== frame.outer) return -1;
-        return t - frame.loss[i];
+    function impactAt(index) {
+        return frame.workers[index].plateImpact;
     }
-    function impactAt(i) {
-        const a = killAge(i);
-        if (a < 0 || a >= .55) return 0;
-        return Timeline.span(a, 0, .055) * (1 - Timeline.span(a, .055, .55));
+    function recoilXAt(index) {
+        const age = frame.workers[index].lossAge;
+        if (age < 0 || age >= .65) return 0;
+        const direction = index === 1 ? 1 : -1;
+        const kick = impactAt(index) * 11;
+        const ring = cinematic ? Math.exp(-age * 6.5) * Math.sin(age * 34) * 5 : 0;
+        return direction * (kick + ring);
     }
-    function recoilXAt(i) {
-        const a = killAge(i);
-        if (a < 0 || a >= .65) return 0;
-        const dir = i % 2 ? 1 : -1;
-        const kick = impactAt(i) * 11 * dir;
-        const ring = cinematic ? Math.exp(-a * 6.5) * Math.sin(a * 34) * 5 * dir : 0;
-        return kick + ring;
-    }
-    function recoilYAt(i) {
-        const own = impactAt(i) * (i === 0 ? -5.5 : i === 2 ? 6.5 : 3.5);
-        // Adjacent plates feel a sympathetic jolt through the interconnects.
-        const above = i > 0 ? impactAt(i - 1) * 2.6 : 0;
-        const below = i < 2 ? impactAt(i + 1) * -2.2 : 0;
+    function recoilYAt(index) {
+        // A hit also moves the plates on either side of the impact.
+        const own = impactAt(index) * [-5.5, 3.5, 6.5][index];
+        const above = index > 0 ? impactAt(index - 1) * 2.6 : 0;
+        const below = index < 2 ? impactAt(index + 1) * -2.2 : 0;
         return own + above + below;
     }
 
-    // Resting layer heights, without hover separation, so hover never flickers.
+    // Use the resting position for hit tests so lifting a plate cannot end the hover.
     function restY(i) { return 49 * i - 41 + (i - 1) * shift; }
     function inside(px, py, i) {
         const dx = Math.abs(px), dy = py - restY(i), u = 1 - dx / 122;
@@ -76,23 +65,17 @@ Item {
         return -1;
     }
 
-    // Ambient clock; the deck uses wall seconds for the same sway.
     property real clock: 0
     FrameAnimation {
         running: core.animate && core.visible
         onTriggered: core.clock += frameTime
     }
-    // A hit parts the plates. At extraction they draw together and latch.
-    // On failed closure, containment presses the stack slightly tighter.
     readonly property real latch: frame.encore ? Timeline.span(t, Timeline.relayBreached, Timeline.sessionReady) : 0
-    readonly property real closure: !frame.accepted && frame.alarm && !frame.recovering
-        ? Timeline.span(t, Timeline.lastProxyLost, Timeline.patchStarted + .45)
-        : 0
+    readonly property real closure: frame.closure
     readonly property real shift: (frame.trace || 0) * 10
         + (animate ? Math.sin(clock * 1.7) * 3 : 0)
         - 16 * latch - 4 * closure
 
-    // Pointer perspective, smoothed and bounded to a few board units.
     property real lookX: interactive && animate && pointerX > -5000 ? Math.max(-1, Math.min(1, pointerX / 420)) : 0
     property real lookY: interactive && animate && pointerX > -5000 ? Math.max(-1, Math.min(1, pointerY / 300)) : 0
     Behavior on lookX { enabled: core.animate; SmoothedAnimation { velocity: 2.4 } }
@@ -101,7 +84,6 @@ Item {
     readonly property real expand: Timeline.span(t, -.28, .64)
     readonly property real motion: Timeline.span(t, -.50, .74)
 
-    // Reusable strongly-typed layer plate bound to frame state and sampleable impact recoil.
     component CoreLayer: CrimsonPlate {
         id: layer
         required property int index
@@ -109,7 +91,6 @@ Item {
 
         layerIndex: index
         readonly property var worker: core.frame.workers[index]
-        readonly property var node: core.frame.nodes[core.nodeIds[index]]
         readonly property bool isDead: !!worker.dead
         readonly property real hp: worker.health
         dead: isDead
@@ -123,7 +104,6 @@ Item {
         auxActive: index === 2 && (core.frame.recovering || (core.frame.route && core.frame.route.patch > 0))
         closure: core.closure
 
-        // Selection, hover and ICE hits ease rather than jump.
         property real dim: core.watched >= 0 ? Number(core.watched !== index)
                             : core.frame.target >= 0 && !threatened && core.frame.assist !== index ? .36 : 0
         property real lift: core.hoveredBranch === index ? 1 : 0
@@ -142,7 +122,7 @@ Item {
         y: core.restY(index) + eject + core.recoilYAt(index) + 11 * gap - 3 * lift + 2.5 * depth * core.lookY
         scale: 1 + .028 * impact
 
-        // Cast occlusion shadow driven by the live relative position of the plate directly above.
+        // The shadow follows the plate above as the two move apart.
         shadowShiftX: upperLayer ? upperLayer.x - x : 0
         shadowShiftY: upperLayer ? upperLayer.y - y : -49
         castShadow: upperLayer
@@ -150,9 +130,11 @@ Item {
             : 0
 
         ink: {
-            const claim = node ? node.claim : 0;
-            const c = core.tint(core.frame.fighting ? core.err : core.host, core.branchInk[index], claim);
-            return core.tint(core.tint(core.tint(c, core.bg, .58 * dim + .14 * core.closure), "#ffffff", .14 * lift), core.err, .52 * impact);
+            const base = core.frame.fighting ? core.err : core.host;
+            const claimed = core.tint(base, Theme.branches[index], worker.claim);
+            const shaded = core.tint(claimed, core.bg, .58 * dim + .14 * core.closure);
+            const lit = core.tint(shaded, "#ffffff", .14 * lift);
+            return core.tint(lit, core.err, .52 * impact);
         }
         property real logoOn: index === 0 && !core.frame.encore && core.frame.incident !== "sweep"
                              && (!core.frame.fighting || core.frame.recovering) ? 1 : 0
@@ -160,7 +142,6 @@ Item {
         logo: logoOn
     }
 
-    // Physical vertical bus interconnects bridging two stacked plates.
     component InterconnectBridge: Item {
         id: bridge
         required property CrimsonPlate upper
@@ -264,7 +245,6 @@ Item {
         }
     }
 
-    // Wake seed: four corner brackets and the plate logo rising to the core.
     Item {
         id: seed
         visible: core.zooming && opacity > 0.001
@@ -274,7 +254,7 @@ Item {
         Shape {
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
-                strokeColor: core.frame.held ? core.ink : core.host; strokeWidth: 2; fillColor: "transparent"
+                strokeColor: core.frame.sessionOpen ? core.ink : core.host; strokeWidth: 2; fillColor: "transparent"
                 capStyle: ShapePath.FlatCap; joinStyle: ShapePath.MiterJoin
                 PathSvg {
                     path: {
@@ -315,7 +295,7 @@ Item {
             Translate { y: core.zooming ? 107 * (1 - core.motion) : 0 }
         ]
 
-        // Low-opacity contour bands supply a local glow without a full-window shader.
+        // Overlapping contours give a glow without a full-window shader.
         Repeater {
             model: 4
             SwitchboardPath {
@@ -345,7 +325,7 @@ Item {
 
         Shape {
             z: 1
-            x: layer2.x * .4; y: layer2.y + 38
+            x: relayPlate.x * .4; y: relayPlate.y + 38
             opacity: .52 + .18 * core.closure
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
@@ -359,38 +339,37 @@ Item {
             }
         }
 
-        // Three physically differentiated core plates + live vertical interconnect bridges between them.
+        // Draw from the bottom up, with each bridge between its two plates.
         CoreLayer {
-            id: layer2
+            id: relayPlate
             index: 2
             z: 2
-            upperLayer: layer1
+            upperLayer: scannerPlate
         }
         InterconnectBridge {
             z: 3
-            upper: layer1
-            lower: layer2
+            upper: scannerPlate
+            lower: relayPlate
             bridgeIndex: 1
         }
         CoreLayer {
-            id: layer1
+            id: scannerPlate
             index: 1
             z: 4
-            upperLayer: layer0
+            upperLayer: displayPlate
         }
         InterconnectBridge {
             z: 5
-            upper: layer0
-            lower: layer1
+            upper: displayPlate
+            lower: scannerPlate
             bridgeIndex: 0
         }
         CoreLayer {
-            id: layer0
+            id: displayPlate
             index: 0
             z: 6
         }
 
-        // The side catches follow the shrinking stack and lock into the edge rails.
         Repeater {
             model: core.frame.encore ? 2 : 0
             Item {
@@ -423,7 +402,7 @@ Item {
             lookY: core.lookY
         }
 
-        // A host scan crosses the stack and turns blue at Ghost's intercept (sampleable from frame.phase).
+        // The scan changes colour when Ghost intercepts it.
         Item {
             id: sweep
             z: 9
@@ -442,12 +421,11 @@ Item {
             SwitchboardPath { path: "M0 0H290M-7 -4L0 0L-7 4M297 -4L290 0L297 4"; stroke: sweep.pen; thickness: 2 }
         }
 
-        // Outer framing brackets tighten slightly and show containment lock notches on failed closure.
         Shape {
             z: 7
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
-                strokeColor: core.frame.held ? core.ink : core.host
+                strokeColor: core.frame.sessionOpen ? core.ink : core.host
                 strokeWidth: core.closure > .2 ? 2.4 : 2; fillColor: "transparent"
                 capStyle: ShapePath.FlatCap; joinStyle: ShapePath.MiterJoin
                 PathSvg {
@@ -478,15 +456,15 @@ Item {
         Text {
             z: 7
             renderType: Text.CurveRendering
-            text: core.frame.held ? "SESSION OPEN" : core.frame.tracing || core.frame.alarm ? "CORE FIREWALL" : "SESSION CORE"
-            color: core.frame.held ? core.ink : core.host
+            text: core.frame.sessionOpen ? "SESSION OPEN" : core.frame.tracing || core.frame.alarm ? "CORE FIREWALL" : "SESSION CORE"
+            color: core.frame.sessionOpen ? core.ink : core.host
             font.family: Theme.mono; font.pixelSize: 17; font.letterSpacing: 2.7
             x: -(implicitWidth - font.letterSpacing) / 2
             y: -154 - baselineOffset
         }
     }
 
-    // Accepts presses only on a plate; everything else passes through.
+    // Let clicks outside the plates reach the board.
     Item {
         x: -130; y: -120; width: 260; height: 300
         enabled: core.interactive
