@@ -1,26 +1,34 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
+import "CrimsonDeck.js" as Deck
 import "Timeline.js" as Timeline
 
 Item {
     id: frame
-    anchors.fill: parent
+
     required property var scene
+    required property date now
+
     property real takeoverOpacity: 0
     property bool spoofed: false
+
     readonly property bool warning: scene.tracing || scene.alarm
     readonly property bool compact: width < 1560
+
     // How far the crew has taken over the scanner.
     readonly property real policy: scene.nodes.policy.claim
+
     // The date and barcode fade in once the clock has landed in the header.
-    readonly property real registration: Timeline.span(scene.t, Timeline.clockDocked,
-        Timeline.clockDocked + .19)
+    readonly property real registration: Timeline.span(
+        scene.t, Timeline.clockDocked, Timeline.clockDocked + 0.19)
     readonly property color brand: warning ? Theme.danger : Theme.host
     readonly property color beige: Theme.paper
     readonly property color muted: Theme.muted
     readonly property color edge: Theme.edge
-    required property date now
+
+    anchors.fill: parent
+
     FontLoader {
         source: "chakrapetch.woff2"
     }
@@ -33,16 +41,19 @@ Item {
     FontLoader {
         source: "permanentmarker.woff2"
     }
+
     SwitchboardPath {
         path: "M70 121H" + (frame.width - 70) + "M70 " + (frame.height - 35) + "H" + (frame.width - 70)
         stroke: frame.edge
         thickness: 1.5
     }
+
     SwitchboardPath {
         path: "M70 119H286M" + (frame.width - 300) + " 119h230"
         stroke: frame.brand
         thickness: 4
     }
+
     SwitchboardPath {
         visible: !frame.compact
         x: 333
@@ -51,6 +62,7 @@ Item {
         thickness: 5
         path: "M0 8l6 -8M13 8l6 -8M26 8l6 -8M39 8l6 -8M52 8l6 -8M65 8l6 -8M78 8l6 -8M91 8l6 -8M104 8l6 -8M117 8l6 -8"
     }
+
     Repeater {
         model: 4
         SwitchboardPath {
@@ -62,17 +74,20 @@ Item {
             thickness: 1.5
         }
     }
+
     // Militech logo. The glitch effect draws over it.
     Item {
         x: 79
         y: 46
         objectName: "headerInsignia"
+
         Rectangle {
             visible: !frame.spoofed
             width: 82
             height: 66
             color: frame.brand
         }
+
         SwitchboardPath {
             visible: !frame.spoofed
             x: 8
@@ -81,6 +96,7 @@ Item {
             fill: Theme.background
             stroke: "transparent"
         }
+
         DeckText {
             x: 93
             y: -7
@@ -91,6 +107,7 @@ Item {
             text: "MILITECH"
             color: frame.brand
         }
+
         DeckText {
             x: 96
             y: 48
@@ -106,9 +123,10 @@ Item {
         opacity: 1 - frame.takeoverOpacity
         x: frame.width / 2 + (frame.compact ? 57 : 0)
         y: 78
-        scale: frame.compact ? .87 : 1
+        scale: frame.compact ? 0.87 : 1
+
         DeckText {
-            visible: !frame.compact || frame.policy < .5
+            visible: !frame.compact || frame.policy < 0.5
             y: -29
             anchors.horizontalCenter: parent.horizontalCenter
             text: "ACCESS CONTROL  /  MT–03"
@@ -117,12 +135,14 @@ Item {
             font.pixelSize: 19
             font.letterSpacing: 2.1
         }
+
         Rectangle {
             x: -140
             y: 0
             width: 280
             height: 27
             color: "transparent"
+
             DeckText {
                 anchors.centerIn: parent
                 text: "AUTHORIZED PERSONNEL ONLY"
@@ -131,6 +151,7 @@ Item {
                 font.letterSpacing: 2
             }
         }
+
         // Ghost strikes out the notice, then leaves a note.
         Item {
             objectName: "policyAmendment"
@@ -141,32 +162,40 @@ Item {
             clip: frame.policy < 1
             width: frame.policy * extent
             height: 90
+
             SwitchboardPath {
                 path: "M2 57Q147 46 296 50L230 54L270 55Q138 53 5 61Z"
-                fill: Theme.daemonColors[1]
+                fill: Theme.daemonColors[Deck.GHOST]
                 stroke: "transparent"
             }
+
             DeckText {
-                visible: !frame.compact || frame.policy >= .5
+                visible: !frame.compact || frame.policy >= 0.5
                 x: frame.compact ? (284 - width) / 2 : 308
                 y: frame.compact ? 4 : 19
                 rotation: frame.compact ? -3 : -7
                 font.family: Theme.marker
                 font.pixelSize: frame.compact ? 26 : 31
-                color: Theme.daemonColors[1]
-                text: frame.scene.encore ? "we were here."
-                    : frame.scene.repairs || frame.scene.recovering ? "us again."
-                    : "+3 guests"
+                color: Theme.daemonColors[Deck.GHOST]
+                text: {
+                    if (frame.scene.encore)
+                        return "we were here.";
+                    if (frame.scene.repairs || frame.scene.recovering)
+                        return "us again.";
+                    return "+3 guests";
+                }
+
                 SwitchboardPath {
                     visible: !frame.compact
                     y: parent.height - 2
                     path: "M4 0L146 1L96 6L151 5"
-                    stroke: Theme.daemonColors[1]
+                    stroke: Theme.daemonColors[Deck.GHOST]
                     thickness: 2.5
                 }
             }
         }
     }
+
     Text {
         objectName: "headerClock"
         renderType: Text.CurveRendering
@@ -182,6 +211,7 @@ Item {
         font.pixelSize: 42
         font.letterSpacing: 1
     }
+
     Text {
         renderType: Text.CurveRendering
         anchors.right: parent.right
@@ -193,6 +223,7 @@ Item {
         font.family: Theme.mono
         font.pixelSize: 14
     }
+
     // Barcode and part number.
     Item {
         id: serial
@@ -201,17 +232,21 @@ Item {
         opacity: frame.registration
         x: frame.width - 383
         y: 55
+
         readonly property string bars: {
             let path = "";
-            for (let x = 0; x < 134; ++x)
+            for (let x = 0; x < 134; x++) {
                 if (x % 7 === 0 || x % 11 === 1 || x % 5 < 2)
-                    path += "M" + (x + .5) + " 0v30";
+                    path += "M" + (x + 0.5) + " 0v30";
+            }
             return path;
         }
+
         SwitchboardPath {
             stroke: frame.brand
             path: serial.bars
         }
+
         DeckText {
             objectName: "inventoryNumber"
             y: 35

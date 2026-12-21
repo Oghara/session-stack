@@ -5,6 +5,7 @@ import "Timeline.js" as Timeline
 
 QtObject {
     id: flow
+
     property bool accepted: false
     property bool rejected: false
     property bool failed: false
@@ -15,67 +16,63 @@ QtObject {
     property bool preview: false
     property bool reducedMotion: false
     property bool sleepPending: false
+
     property real sceneTime: 0
     property real endpoint: 0
     property bool recovering: false
     property string outcome: "failure"
     property int generation: 1
+
     // generation also goes up for extra prompts and aborted attempts. repairs
     // only counts finished recoveries and makes the next encounter harder.
     property int repairs: 0
     property int lastBurned: 0
     property var burnedGenerations: []
+
     // Shared, so every monitor shows the same route.
     property int visualSeed: Math.floor(Math.random() * 60)
     property real ambientTime: 0
     property real lastRepairTime: -1
-    property Timer ambientTimer: Timer {
-        interval: 250
-        running: flow.inputReady && !flow.paused && !flow.reducedMotion && !flow.sleepPending
-        repeat: true
-        onTriggered: flow.ambientTime += .25
-    }
-    // ambientTime doesn't run with reduced motion, so the repair line needs
-    // its own timer to go away.
-    property Timer repairNotice: Timer {
-        interval: Timeline.repairDebrief * 1000
-        running: flow.reducedMotion && flow.lastRepairTime >= 0 && !flow.paused && flow.inputReady
-        onTriggered: flow.lastRepairTime = -1
-    }
+
     // Say something at the first prompt after a resume, however long the sleep was.
     property bool resumeNotice: false
-    property Timer resumeDebrief: Timer {
-        interval: Timeline.repairDebrief * 1000
-        running: flow.resumeNotice && flow.inputReady && !flow.paused
-        onTriggered: flow.resumeNotice = false
-    }
     property bool paused: false
     property bool handoffSent: false
     property bool demoAccepted: false
-    readonly property var encounter: Model.plan(visualSeed, generation, repairs, lastBurned,
-        burnedGenerations)
-    readonly property var frame: Model.frame(sceneTime, outcome, recovering, generation, encounter)
-    readonly property var visual: Deck.decorate(frame, frame.generation, frame.seed, ambientTime,
-        lastRepairTime, resumeNotice)
-    readonly property bool inputReady: sceneTime === Timeline.credentialReady && !recovering && !accepted
-        && !demoAccepted && !sleepPending
-    readonly property string terminalPhase: sceneTime === 0
-        ? "dormant"
-        : sceneTime < Timeline.credentialReady
-        ? "waking"
-        : "active"
-    signal quarantineRequested()
-    signal recovered()
-    signal completed()
-    signal enteredDormancy()
 
     // All outputs show the same wall minute. Qt timers pause during suspend,
     // so even a short sleep requires a fresh deadline on resume.
     property date now: new Date()
     readonly property double displayedMinute: Math.floor(now.getTime() / 60000)
-    property Timer clockTimer: Timer {
-        onTriggered: flow.syncClock(true)
+
+    readonly property var encounter: Model.plan(
+        visualSeed, generation, repairs, lastBurned, burnedGenerations)
+    readonly property var frame: Model.frame(
+        sceneTime, outcome, recovering, generation, encounter)
+    readonly property var visual: Deck.decorate(
+        frame, frame.generation, frame.seed, ambientTime, lastRepairTime, resumeNotice)
+
+    readonly property bool inputReady: sceneTime === Timeline.credentialReady
+        && !recovering
+        && !accepted
+        && !demoAccepted
+        && !sleepPending
+
+    readonly property string terminalPhase: {
+        if (sceneTime === 0)
+            return "dormant";
+        if (sceneTime < Timeline.credentialReady)
+            return "waking";
+        return "active";
     }
+
+    signal quarantineRequested()
+    signal recovered()
+    signal completed()
+    signal enteredDormancy()
+
+    Component.onCompleted: syncClock(true)
+    onTerminalPhaseChanged: syncClock()
 
     function syncClock(force = false) {
         if (sleepPending || !clockTimer)
@@ -85,11 +82,9 @@ QtObject {
             return;
         now = new Date(ms);
         // Fire just after the boundary to allow for early timer delivery.
-        clockTimer.interval = 60000 - ms % 60000 + 50;
+        clockTimer.interval = 60000 - (ms % 60000) + 50;
         clockTimer.restart();
     }
-    Component.onCompleted: syncClock(true)
-    onTerminalPhaseChanged: syncClock()
 
     function validReplayTime(spec) {
         if (!Number.isFinite(spec.time) || spec.time < 0)
@@ -98,19 +93,23 @@ QtObject {
             return false;
         if (spec.recovery) {
             return spec.outcome === "failure"
-                && spec.time >= Timeline.sessionReady && spec.time <= Timeline.recoveryComplete;
+                && spec.time >= Timeline.sessionReady
+                && spec.time <= Timeline.recoveryComplete;
         }
-        return ["failure", "success"].includes(spec.outcome) && spec.time <= Timeline.sessionReady;
+        return ["failure", "success"].includes(spec.outcome)
+            && spec.time <= Timeline.sessionReady;
     }
 
     // Validate the entire replay before changing any visible state.
     function seek(spec) {
         if (!preview || !spec || !validReplayTime(spec))
             return false;
+
         const seed = spec.seed ?? visualSeed;
         const count = spec.repairs ?? repairs;
         const attempt = spec.generation ?? count + 1;
         const clock = spec.ambient ?? 0;
+
         if (!Number.isInteger(seed) || seed < 0 || seed >= 60)
             return false;
         if (!Number.isInteger(attempt) || attempt > 10000)
@@ -121,9 +120,10 @@ QtObject {
             return false;
 
         const historySize = Math.min(count, 3);
-        const burned = spec.burned ?? Array.from({length: historySize}, (_, i) => attempt - i - 1);
+        const burned = spec.burned ?? Array.from({ length: historySize }, (_, i) => attempt - i - 1);
         if (!Array.isArray(burned) || burned.length > historySize)
             return false;
+
         let previous = attempt;
         for (const id of burned) {
             if (!Number.isInteger(id) || id <= 0 || id >= previous)
@@ -144,7 +144,8 @@ QtObject {
         demoAccepted = false;
         outcome = spec.outcome;
         recovering = !!spec.recovery;
-        sceneTime = endpoint = spec.time;
+        sceneTime = spec.time;
+        endpoint = spec.time;
         return true;
     }
 
@@ -261,30 +262,37 @@ QtObject {
         handoffSent = true;
         completed();
     }
+
     onReducedMotionChanged: {
         if (reducedMotion && sceneTime < endpoint)
             finishImmediately();
     }
+
     onAwaitingResponseChanged: {
         if (awaitingResponse)
             awaitResponse();
     }
+
     onBusyChanged: {
         if (busy)
             beginAttempt();
     }
+
     onAcceptedChanged: {
         if (accepted)
             resolve(true);
     }
+
     onRejectedChanged: {
         if (rejected && !accepted)
             resolve(false);
     }
+
     onFailedChanged: {
         if (failed && !accepted)
             resolve(false);
     }
+
     onSleepPendingChanged: {
         if (!sleepPending) {
             syncClock(true);
@@ -304,6 +312,37 @@ QtObject {
         endpoint = sceneTime === 0 ? 0 : Timeline.credentialReady;
         sceneTime = endpoint;
     }
+
+    onEndpointChanged: {
+        if (presentationDeadline && presentationDeadline.running)
+            presentationDeadline.restart();
+    }
+
+    property Timer ambientTimer: Timer {
+        interval: 250
+        running: flow.inputReady && !flow.paused && !flow.reducedMotion && !flow.sleepPending
+        repeat: true
+        onTriggered: flow.ambientTime += 0.25
+    }
+
+    // ambientTime doesn't run with reduced motion, so the repair line needs
+    // its own timer to go away.
+    property Timer repairNotice: Timer {
+        interval: Timeline.repairDebrief * 1000
+        running: flow.reducedMotion && flow.lastRepairTime >= 0 && !flow.paused && flow.inputReady
+        onTriggered: flow.lastRepairTime = -1
+    }
+
+    property Timer resumeDebrief: Timer {
+        interval: Timeline.repairDebrief * 1000
+        running: flow.resumeNotice && flow.inputReady && !flow.paused
+        onTriggered: flow.resumeNotice = false
+    }
+
+    property Timer clockTimer: Timer {
+        onTriggered: flow.syncClock(true)
+    }
+
     // The animation can stall on an output that isn't mapped. Jump to the end
     // of the current section if that happens, but never skip the wait for a
     // result.
@@ -313,17 +352,17 @@ QtObject {
             && flow.sceneTime < flow.endpoint && flow.endpoint !== Timeline.authPending
         onTriggered: flow.advance(Timeline.recoveryComplete)
     }
-    onEndpointChanged: {
-        if (presentationDeadline && presentationDeadline.running)
-            presentationDeadline.restart();
-    }
+
     property Timer idleTimer: Timer {
         interval: flow.idleTimeout
-        running: flow.inputReady && !flow.busy && !flow.idleBlocked && !flow.awaitingResponse && !flow.paused
+        running: flow.inputReady && !flow.busy && !flow.idleBlocked
+            && !flow.awaitingResponse && !flow.paused
         onTriggered: flow.sleep()
     }
+
     property FrameAnimation animation: FrameAnimation {
-        running: !flow.paused && !flow.sleepPending && !flow.reducedMotion && flow.sceneTime < flow.endpoint
+        running: !flow.paused && !flow.sleepPending && !flow.reducedMotion
+            && flow.sceneTime < flow.endpoint
         onTriggered: flow.advance(Math.min(frameTime, 0.1))
     }
 }

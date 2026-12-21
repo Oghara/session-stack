@@ -4,22 +4,31 @@ import "CrimsonTheme.js" as Theme
 
 Item {
     id: board
+
     required property var frame
     required property var layout
     required property bool animate
+
     property bool cinematic: animate
     property bool pending: false
-    function inspectKey(key) {
-        return monitors.inspectKey(key);
-    }
-    function stopInspection() {
-        if (monitors.keyboard)
-            reset();
-    }
-    readonly property bool portrait: !!layout.portrait
-    signal deploy
-    signal inspected
     property int pinned: -1
+
+    readonly property bool portrait: !!layout.portrait
+    readonly property bool pointerActive: pointer.hovered
+    readonly property real mouseX: pointer.hovered ? pointer.point.position.x - layout.margin : 0
+    readonly property real mouseY: pointer.hovered
+        ? (pointer.point.position.y - layout.boardY) / layout.boardScale
+        : 0
+
+    readonly property int hoveredCard: {
+        for (let i = 0; i < cards.count; i++) {
+            const item = cards.itemAt(i) as CrimsonDaemon;
+            if (item && item.hovered)
+                return i;
+        }
+        return -1;
+    }
+
     readonly property int watched: {
         if (monitors.keyboard)
             return pinned;
@@ -29,42 +38,53 @@ Item {
             return core.hoveredDaemon;
         return hoveredCard >= 0 ? hoveredCard : pinned;
     }
-    readonly property int hoveredCard: {
-        for (let i = 0; i < cards.count; i++) {
-            const item = cards.itemAt(i) as CrimsonDaemon;
-            if (item && item.hovered)
-                return i;
-        }
-        return -1;
+
+    signal deploy()
+    signal inspected()
+
+    onVisibleChanged: {
+        if (!visible)
+            reset();
     }
-    readonly property real mouseX: pointer.hovered ? pointer.point.position.x - layout.margin : -9999
-    readonly property real mouseY: pointer.hovered
-        ? (pointer.point.position.y - layout.boardY) / layout.boardScale
-        : -9999
+
+    function inspectKey(key) {
+        return monitors.inspectKey(key);
+    }
+
+    function stopInspection() {
+        if (monitors.keyboard)
+            reset();
+    }
+
     function pin(index) {
         monitors.pinnedHop = -1;
         if (monitors.pinnedBot < 0 && pinned === index)
             pinned = -1;
         else
             pinned = index;
+
         if (monitors.pinnedBot >= 0 && Math.floor(monitors.pinnedBot / 32) !== index)
             monitors.pinnedBot = -1;
         inspected();
     }
+
     function reset() {
         monitors.reset();
         pinned = -1;
     }
-    onVisibleChanged: if (!visible) reset()
+
     HoverHandler {
         id: pointer
         blocking: false
     }
+
     Item {
         x: board.layout.margin
+
         Loader {
             sourceComponent: board.portrait ? vertical : horizontal
         }
+
         Component {
             id: vertical
             CrimsonPortraitRoutes {
@@ -76,6 +96,7 @@ Item {
                 inspecting: monitors.hop >= 0
             }
         }
+
         Component {
             id: horizontal
             CrimsonRoutes {
@@ -87,12 +108,14 @@ Item {
                 inspecting: monitors.hop >= 0
             }
         }
+
         Item {
             id: field
             y: board.layout.boardY
             transform: Scale {
                 yScale: board.layout.boardScale
             }
+
             Repeater {
                 model: board.portrait ? 0 : 6
                 SwitchboardPath {
@@ -104,6 +127,7 @@ Item {
                     thickness: 1.5
                 }
             }
+
             Repeater {
                 id: cards
                 model: 3
@@ -118,12 +142,14 @@ Item {
                     cinematic: board.cinematic
                     scale: board.portrait ? 1.27 : 1
                     x: board.layout.cards[index] - (index === 1 ? 2 : 4)
-                    y: board.layout.rows[index >> 1] - 21
+                    y: board.layout.rows[Math.floor(index / 2)] - 21
+                    pointerActive: board.pointerActive
                     pointerX: board.mouseX - x - width / 2
                     pointerY: board.mouseY - y - height / 2
                     onPicked: daemonIndex => board.pin(daemonIndex)
                 }
             }
+
             CrimsonBreaker {
                 objectName: "breaker"
                 frame: board.frame
@@ -134,6 +160,7 @@ Item {
                 y: board.layout.rows[1]
                 onDeploy: board.deploy()
             }
+
             CrimsonCore {
                 id: core
                 objectName: "sessionCore"
@@ -143,10 +170,12 @@ Item {
                 watched: board.watched
                 animate: board.animate
                 cinematic: board.cinematic
+                pointerActive: board.pointerActive
                 pointerX: board.mouseX - x
                 pointerY: board.mouseY - y
                 onPicked: daemonIndex => board.pin(daemonIndex)
             }
+
             Loader {
                 active: board.frame.encore && !!board.frame.payoff
                 x: 800
@@ -157,12 +186,14 @@ Item {
                     animate: board.cinematic
                 }
             }
+
             CrimsonSkull {
                 objectName: "victorySkull"
                 frame: board.frame
                 animate: board.cinematic
             }
         }
+
         Loader {
             active: board.cinematic && (board.frame.cover >= 0
                 || ["courier", "echo", "counterfeit"].includes(board.frame.incident))
@@ -172,6 +203,7 @@ Item {
                 layout: board.layout
             }
         }
+
         CrimsonMonitors {
             id: monitors
             objectName: "monitors"
@@ -192,18 +224,23 @@ Item {
             onInspected: board.inspected()
         }
     }
+
     CrimsonMarginalia {
         frame: board.frame
         layout: board.layout
         pinned: board.pinned
         animate: board.animate
     }
+
     Item {
         id: alarm
         visible: board.frame.alarm || board.frame.tracing
         x: board.width / 2 + (board.portrait ? 52 : 0)
         y: 76
-        scale: board.portrait ? .83 : 1
+        scale: board.portrait ? 0.83 : 1
+
+        readonly property color ink: Theme.danger
+
         // Busy bar while PAM decides. It must not hint at the result.
         Rectangle {
             visible: board.pending
@@ -212,12 +249,14 @@ Item {
             width: 316
             height: 3
             color: Theme.edge
+
             Rectangle {
                 id: hold
                 x: 133
                 width: 50
                 height: 3
                 color: Theme.warning
+
                 SequentialAnimation on x {
                     running: board.animate && board.pending
                     loops: Animation.Infinite
@@ -236,13 +275,14 @@ Item {
                 }
             }
         }
-        readonly property color ink: Theme.danger
+
         SwitchboardPath {
             path: "M-183 -11L-173 -21H183V11L173 21H-183Z"
             stroke: alarm.ink
             fill: board.frame.alarm ? alarm.ink : "#241b17"
             thickness: 1.6
         }
+
         SwitchboardPath {
             x: -151
             path: board.frame.alarm
@@ -251,10 +291,14 @@ Item {
             stroke: board.frame.alarm ? Theme.background : alarm.ink
             thickness: 2.4
         }
+
         DeckText {
             anchors.centerIn: parent
             anchors.horizontalCenterOffset: 18
             color: board.frame.alarm ? Theme.background : alarm.ink
+            font.family: Theme.display
+            font.pixelSize: 23
+            font.letterSpacing: 2.8
             text: {
                 if (board.frame.alarm)
                     return "SECURITY ALARM";
@@ -262,33 +306,33 @@ Item {
                     return "TRACE STALLED";
                 return ["TRACE DETECTED", "AMBUSH", "CONTAINMENT", "ELITE ICE"][board.frame.tier - 1];
             }
-            font.family: Theme.display
-            font.pixelSize: 23
-            font.letterSpacing: 2.8
         }
+
         Repeater {
             model: 2
             Item {
                 id: side
                 required property int index
                 visible: board.frame.alarm && !board.portrait
-                opacity: .78
+                opacity: 0.78
                 transform: Scale {
                     xScale: side.index ? -1 : 1
                 }
+
                 SequentialAnimation on opacity {
                     running: side.visible && board.animate
                     loops: Animation.Infinite
                     NumberAnimation {
-                        from: .94
-                        to: .38
+                        from: 0.94
+                        to: 0.38
                         duration: 790 - 90 * board.frame.tier
                     }
                     NumberAnimation {
-                        to: .94
+                        to: 0.94
                         duration: 790 - 90 * board.frame.tier
                     }
                 }
+
                 Repeater {
                     model: 5 + board.frame.tier * 2
                     SwitchboardPath {
@@ -300,6 +344,7 @@ Item {
                         thickness: 5
                     }
                 }
+
                 SwitchboardPath {
                     x: 47 - board.width / 2
                     y: board.height / 2 - 246

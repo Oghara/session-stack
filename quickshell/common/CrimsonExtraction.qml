@@ -7,8 +7,10 @@ import "Timeline.js" as Timeline
 // time, so seeking works.
 Item {
     id: effect
+
     required property var frame
     required property bool animate
+
     readonly property string kind: frame.payoff
     readonly property real age: frame.t - Timeline.relayBreached
     readonly property real phase: animate
@@ -16,6 +18,7 @@ Item {
         : 1
     readonly property int hero: ["spoof", "hijack", "swarm"].indexOf(kind)
     readonly property color ink: hero < 0 ? Theme.ink : Theme.daemonColors[hero]
+
     visible: frame.encore
 
     CrimsonSprite {
@@ -25,47 +28,56 @@ Item {
         width: 76
         x: -38
         y: -37 - 13 * Math.sin(Math.PI * effect.phase)
-        scale: .65 + .35 * Timeline.span(effect.phase, 0, .35)
+        scale: 0.65 + 0.35 * Timeline.span(effect.phase, 0, 0.35)
     }
+
     // The rescued daemons line up, repairs and all.
     Repeater {
         model: effect.kind === "rescue" ? 3 : 0
         CrimsonSprite {
             required property int index
+            readonly property real join: Timeline.span(effect.phase, 0.04 * index, 0.6 + 0.08 * index)
             daemonIndex: index
             ink: Theme.daemonColors[index]
             width: 56
             repairs: effect.frame.repairs
-            readonly property real join: Timeline.span(effect.phase, .04 * index, .6 + .08 * index)
             x: (index - 1) * (128 - 67 * join) - width / 2
             y: -27 - (index === 1 ? 18 : 0) - 25 * Math.sin(join * Math.PI)
             opacity: join
         }
     }
+
     // The bots settle into the same 16 by 6 grid as the portrait bot matrix.
     // Index 72 is B73, the straggler.
     Repeater {
         model: effect.kind === "swarm" ? 96 : 0
         Rectangle {
             required property int index
-            readonly property real arrive: Timeline.span(effect.phase,
-                index === 72 ? .61 : index % 8 * .042, index === 72 ? .98 : .72 + index % 8 * .025)
+            readonly property bool isStraggler: index === 72
+            readonly property real arrive: Timeline.span(
+                effect.phase,
+                isStraggler ? 0.61 : (index % 8) * 0.042,
+                isStraggler ? 0.98 : 0.72 + (index % 8) * 0.025
+            )
             readonly property real angle: index * 2.4 + arrive * 2
+
             x: (1 - arrive) * 175 * Math.cos(angle)
-                + arrive * ((index % 16 - 7.5) * 9 + (index % 16 < 8 ? -41 : 41))
+                + arrive * (((index % 16) - 7.5) * 9 + (index % 16 < 8 ? -41 : 41))
             y: (1 - arrive) * 91 * Math.sin(angle) + arrive * (Math.floor(index / 16) - 3) * 9
-            color: index === 72 ? Theme.warning : Theme.daemonColors[Math.floor(index / 32)]
-            width: index === 72 ? 7 : 5
+            color: isStraggler ? Theme.warning : Theme.daemonColors[Math.floor(index / 32)]
+            width: isStraggler ? 7 : 5
             height: width
-            opacity: Timeline.span(effect.phase, 0, .12)
+            opacity: Timeline.span(effect.phase, 0, 0.12)
         }
     }
+
     Repeater {
         model: effect.kind === "shatter" ? 2 : 0
         SwitchboardPath {
             id: fragment
             required property int index
-            readonly property real split: Timeline.span(effect.phase, 0, .72)
+            readonly property real split: Timeline.span(effect.phase, 0, 0.72)
+
             transform: Scale {
                 xScale: fragment.index ? -1 : 1
             }
@@ -78,35 +90,40 @@ Item {
             thickness: 3
         }
     }
+
     SwitchboardPath {
         visible: effect.kind === "clean"
         path: "M-32 -19L0 -37L32 -19V19L0 37L-32 19ZM-16 0L-4 12L17 -11"
         stroke: effect.ink
         fill: Theme.terminal.base
         thickness: 4
-        scale: .65 + .35 * Timeline.span(effect.phase, 0, .35)
+        scale: 0.65 + 0.35 * Timeline.span(effect.phase, 0, 0.35)
     }
+
     SwitchboardPath {
         visible: effect.kind === "spoof"
         x: 17 + 65 * (1 - effect.phase)
         y: -32 - effect.phase * 21
         rotation: 28 * effect.phase
-        scale: .6
+        scale: 0.6
         path: "M0 0H66V50H52V20L36 50H30L14 20V50H0ZM21 9L33 29L45 9Z"
         fill: Theme.host
         stroke: Theme.background
         thickness: 3
     }
+
     Repeater {
         model: effect.animate && effect.phase < 1 && effect.kind !== "swarm"
-            ? (effect.kind === "shatter" ? 20 : 6) : 0
+            ? (effect.kind === "shatter" ? 20 : 6)
+            : 0
         Rectangle {
             required property int index
-            readonly property real wave: Timeline.span(effect.age, index % 6 * .07, 1.32)
+            readonly property real wave: Timeline.span(effect.age, (index % 6) * 0.07, 1.32)
             readonly property real angle: index * 2.4
             readonly property real reach: 38 + 125 * wave
+
             x: Math.cos(angle) * reach
-            y: Math.sin(angle) * reach * .64
+            y: Math.sin(angle) * reach * 0.64
             rotation: angle * 57.3 + wave * 80
             color: effect.kind === "shatter" ? Theme.danger : effect.ink
             opacity: Math.sin(wave * Math.PI)
@@ -114,10 +131,24 @@ Item {
             height: 4
         }
     }
+
     DeckText {
         anchors.horizontalCenter: parent.horizontalCenter
         y: 39
         height: 30
+        font.pixelSize: 20
+        font.family: Theme.pixel
+        color: effect.ink
+        opacity: Timeline.span(effect.phase, 0.14, 0.52)
+        text: ({
+            clean: "CLEAN EXIT",
+            rescue: "CREW SAFE",
+            shatter: "ICE BROKEN",
+            spoof: "ID CLONED",
+            hijack: "GHOST OS",
+            swarm: "RELAY DOWN"
+        })[effect.kind] || ""
+
         Rectangle {
             z: -1
             color: Theme.terminal.base
@@ -126,11 +157,5 @@ Item {
             anchors.leftMargin: -10
             anchors.rightMargin: -10
         }
-        font.pixelSize: 20
-        font.family: Theme.pixel
-        color: effect.ink
-        opacity: Timeline.span(effect.phase, .14, .52)
-        text: ({clean: "CLEAN EXIT", rescue: "CREW SAFE", shatter: "ICE BROKEN",
-                spoof: "ID CLONED", hijack: "GHOST OS", swarm: "RELAY DOWN"})[effect.kind] || ""
     }
 }

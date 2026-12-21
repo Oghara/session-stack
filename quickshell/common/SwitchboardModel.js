@@ -1,11 +1,11 @@
 .pragma library
-.import "Timeline.js" as T
+.import "Timeline.js" as Timeline
 .import "EncounterEvents.js" as Events
 
 const daemonSpecs = [
-    {id: "wraith", node: "display", start: T.launch[0], capture: T.capture[0]},
-    {id: "ghost", node: "policy", start: T.launch[1], capture: T.capture[1]},
-    {id: "leech", node: "broker", start: T.launch[2], capture: T.capture[2]}
+    { id: "wraith", node: "display", start: Timeline.launch[0], capture: Timeline.capture[0] },
+    { id: "ghost", node: "policy", start: Timeline.launch[1], capture: Timeline.capture[1] },
+    { id: "leech", node: "broker", start: Timeline.launch[2], capture: Timeline.capture[2] }
 ];
 
 function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
@@ -15,76 +15,108 @@ function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
 function breakerDeparture(scene) {
     const t = scene.recovering ? scene.t : 0;
     return {
-        active: t >= T.breakerLeaving,
-        disconnecting: t >= T.bridgeReturn,
-        returning: T.span(t, T.bridgeReturn, T.breakerHome),
-        collapse: T.span(t, T.breakerHome, T.breakerCollapsed),
-        erase: T.span(t, T.breakerErase[0], T.breakerErase[1]),
-        afterglow: T.span(t, T.breakerErase[1], T.recoveryComplete)
+        active: t >= Timeline.breakerLeaving,
+        disconnecting: t >= Timeline.bridgeReturn,
+        returning: Timeline.span(t, Timeline.bridgeReturn, Timeline.breakerHome),
+        collapse: Timeline.span(t, Timeline.breakerHome, Timeline.breakerCollapsed),
+        erase: Timeline.span(t, Timeline.breakerErase[0], Timeline.breakerErase[1]),
+        afterglow: Timeline.span(t, Timeline.breakerErase[1], Timeline.recoveryComplete)
     };
 }
 
 function daemonState(spec, index, scene, encounter) {
-    const {t, accepted, recovering, generation} = scene;
+    const { t, accepted, recovering, generation } = scene;
     const attackAt = encounter.attack[index];
     const lostAt = encounter.loss[index];
     const firstHit = index === encounter.outer;
+
     // A successful counterattack saves everyone except the first target.
     const killed = t >= lostAt && (!accepted || firstHit);
     const lossAge = killed ? t - lostAt : -1;
-    const seedAt = accepted ? T.exitRestored : T.reload[index];
+    const seedAt = accepted ? Timeline.exitRestored : Timeline.reload[index];
     const replacement = killed && (accepted || recovering) && t >= seedAt;
     const dead = killed && !replacement;
-    const rebuildEnd = seedAt + (accepted ? .4 : .7);
-    const rebuild = replacement ? T.span(t, seedAt, rebuildEnd) : 0;
-    const destruction = killed ? T.span(t, lostAt, lostAt + .3) * (1 - rebuild) : 0;
-    const bootEnd = spec.start + T.bootDuration;
-    const loading = replacement ? t < seedAt + T.imageDuration : t >= spec.start && t < bootEnd;
+    const rebuildEnd = seedAt + (accepted ? 0.4 : 0.7);
+    const rebuild = replacement ? Timeline.span(t, seedAt, rebuildEnd) : 0;
+    const destruction = killed ? Timeline.span(t, lostAt, lostAt + 0.3) * (1 - rebuild) : 0;
+    const bootEnd = spec.start + Timeline.bootDuration;
+    const loading = replacement
+        ? t < seedAt + Timeline.imageDuration
+        : (t >= spec.start && t < bootEnd);
     const running = !dead && !loading && t >= bootEnd;
-    const attacked = t >= attackAt && !replacement && (!accepted || t < T.jammerRestored);
+    const attacked = t >= attackAt && !replacement && (!accepted || t < Timeline.jammerRestored);
 
     let health;
-    let claim = T.span(t, spec.capture[0], spec.capture[1]);
+    let claim = Timeline.span(t, spec.capture[0], spec.capture[1]);
     if (firstHit) {
-        health = 1 - T.span(t, attackAt, lostAt);
+        health = 1 - Timeline.span(t, attackAt, lostAt);
         claim *= health;
         if (accepted)
-            claim = Math.max(claim, T.span(t, T.jammerRestored, T.exitRestored));
+            claim = Math.max(claim, Timeline.span(t, Timeline.jammerRestored, Timeline.exitRestored));
     } else {
         // Later targets can take damage before the result, but only collapse on failure.
         const second = index === encounter.damageOrder[1];
-        const collapse = second ? T.collapseStarted : T.finalAttack;
-        const pressure = attackAt < T.authPending ? T.span(t, attackAt, T.authPending) : 0;
-        const drain = second ? .55 : encounter.tier === 4 ? .35 : 0;
-        const strain = accepted ? 1 - T.span(t, T.counterattack, T.jammerRestored) : 1;
+        const collapse = second ? Timeline.collapseStarted : Timeline.finalAttack;
+        const pressure = attackAt < Timeline.authPending
+            ? Timeline.span(t, attackAt, Timeline.authPending)
+            : 0;
+        let drain = 0;
+        if (second)
+            drain = 0.55;
+        else if (encounter.tier === 4)
+            drain = 0.35;
+
+        const strain = accepted
+            ? 1 - Timeline.span(t, Timeline.counterattack, Timeline.jammerRestored)
+            : 1;
         const damage = pressure * drain * strain;
-        const surviving = accepted ? 1 : 1 - T.span(t, collapse, lostAt);
+        const surviving = accepted ? 1 : 1 - Timeline.span(t, collapse, lostAt);
         health = (1 - damage) * surviving;
-        claim *= (1 - damage * .73) * surviving;
+        claim *= (1 - damage * 0.73) * surviving;
     }
+
     if (replacement) {
-        health = T.span(t, seedAt + T.imageDuration, rebuildEnd);
+        health = Timeline.span(t, seedAt + Timeline.imageDuration, rebuildEnd);
         if (recovering)
             claim = health;
     }
     if (!running)
         health = 0;
 
-    const pid = ((generation + Number(replacement)) * 256 + index + 1)
-        .toString(16).toUpperCase().padStart(3, "0");
+    const pidGeneration = generation + (replacement ? 1 : 0);
+    const pid = (pidGeneration * 256 + index + 1)
+        .toString(16)
+        .toUpperCase()
+        .padStart(3, "0");
+
     return {
-        id: spec.id, node: spec.node, start: spec.start, pid,
-        health, claim, dead, destruction, rebuild, replacement, loading, running, attacked, seedAt,
-        lostAt, lossAge, plateImpact: T.pulse(lossAge, .055, .55),
-        opacity: T.span(t, spec.start, spec.start + .28),
-        reveal: replacement ? T.span(t, seedAt, seedAt + T.imageDuration)
-                            : T.span(t, spec.start, spec.start + .35)
+        id: spec.id,
+        node: spec.node,
+        start: spec.start,
+        pid: pid,
+        health: health,
+        claim: claim,
+        dead: dead,
+        destruction: destruction,
+        rebuild: rebuild,
+        replacement: replacement,
+        loading: loading,
+        running: running,
+        attacked: attacked,
+        seedAt: seedAt,
+        lostAt: lostAt,
+        lossAge: lossAge,
+        plateImpact: Timeline.pulse(lossAge, 0.055, 0.55),
+        opacity: Timeline.span(t, spec.start, spec.start + 0.28),
+        reveal: replacement
+            ? Timeline.span(t, seedAt, seedAt + Timeline.imageDuration)
+            : Timeline.span(t, spec.start, spec.start + 0.35)
     };
 }
 
 function defensiveAssist(scene) {
     if (scene.recovering) {
-        if (scene.t >= T.daemonsReady)
+        if (scene.t >= Timeline.daemonsReady)
             return -1;
         if (scene.tier >= 3 && scene.daemons[0].running)
             return 0;
@@ -92,15 +124,18 @@ function defensiveAssist(scene) {
             return 1;
         return scene.daemons[2].running ? 2 : -1;
     }
+
     if (scene.accepted) {
         if (scene.encore)
             return -1;
         return scene.breaching ? 2 : scene.jammer;
     }
+
     if (scene.tier === 1)
         return scene.cover;
     if (scene.target < 0)
         return -1;
+
     const preferred = scene.tier === 3 ? [0, 1, 2] : [1, 0, 2];
     for (const index of preferred) {
         if (index !== scene.target && scene.daemons[index].running)
@@ -111,38 +146,43 @@ function defensiveAssist(scene) {
 
 function iceIntegrity(t, accepted, recovering) {
     if (accepted)
-        return 1 - T.span(t, T.relayAssault, T.relayBreached);
+        return 1 - Timeline.span(t, Timeline.relayAssault, Timeline.relayBreached);
     if (!recovering)
         return 1;
-    const damage = .8 * T.span(t, T.bridgeReady, T.reload[0]);
-    return 1 - damage * (1 - T.span(t, T.daemonsReady, T.iceRestored));
+    const damage = 0.8 * Timeline.span(t, Timeline.bridgeReady, Timeline.reload[0]);
+    return 1 - damage * (1 - Timeline.span(t, Timeline.daemonsReady, Timeline.iceRestored));
 }
 
 function traceProgress(t, accepted, recovering) {
     if (recovering)
         return 0;
-    const progress = (T.span(t, T.traceStarted, T.firstProxyLost)
-        + T.span(t, T.secondAttack, T.secondProxyLost)
-        + T.span(t, T.lastTraceStarted, T.lastProxyLost)) / 3;
+
+    const progress = (
+        Timeline.span(t, Timeline.traceStarted, Timeline.firstProxyLost)
+        + Timeline.span(t, Timeline.secondAttack, Timeline.secondProxyLost)
+        + Timeline.span(t, Timeline.lastTraceStarted, Timeline.lastProxyLost)
+    ) / 3;
+
     if (!accepted)
         return progress;
-    return Math.min(progress, .5) * (1 - T.span(t, T.exitRestored, T.relayBreached));
+    return Math.min(progress, 0.5) * (1 - Timeline.span(t, Timeline.exitRestored, Timeline.relayBreached));
 }
 
 function burnedCount(t, accepted) {
-    if (t < T.firstProxyLost)
+    if (t < Timeline.firstProxyLost)
         return 0;
-    if (accepted || t < T.secondProxyLost)
+    if (accepted || t < Timeline.secondProxyLost)
         return 1;
-    return t < T.lastProxyLost ? 2 : 3;
+    return t < Timeline.lastProxyLost ? 2 : 3;
 }
 
 // Everyone under attack right now. The target is the one that falls next.
 function threatsAt(target, daemons) {
     if (target < 0)
         return [];
+
     const threats = [target];
-    for (let i = 0; i < daemons.length; ++i) {
+    for (let i = 0; i < daemons.length; i++) {
         if (i !== target && daemons[i].running && daemons[i].attacked)
             threats.push(i);
     }
@@ -151,49 +191,76 @@ function threatsAt(target, daemons) {
 
 function frame(t, outcome, recovery, generation, encounter) {
     const attempt = encounter || plan(0, generation, generation - 1, generation - 1);
+
     // Keep both outcomes identical until the reveal, even if PAM answered early.
-    const resultVisible = t >= T.authResult;
+    const resultVisible = t >= Timeline.authResult;
     const accepted = resultVisible && outcome === "success";
-    const recovering = recovery && !accepted && t >= T.sessionReady;
+    const recovering = recovery && !accepted && t >= Timeline.sessionReady;
     const event = Events.at(attempt, t, accepted, recovering);
-    const fighting = t >= T.traceStarted;
+    const fighting = t >= Timeline.traceStarted;
     const sessionOpen = event.type === "granted";
-    const encore = accepted && t >= T.relayBreached;
+    const encore = accepted && t >= Timeline.relayBreached;
     const alarm = resultVisible && !accepted && !recovering;
-    const {seed, repairs, lastBurned, variant, signature, outer, jammer, tier, tactic, damageOrder} = attempt;
+    const {
+        seed, repairs, lastBurned, variant, signature,
+        outer, jammer, tier, tactic, damageOrder
+    } = attempt;
     const covering = event.type === "trace" && tier <= 2;
+
     const scene = {
-        t, generation, seed, repairs, lastBurned, variant, signature, outer, jammer, tier,
-        tactic, damageOrder,
+        t: t,
+        generation: generation,
+        seed: seed,
+        repairs: repairs,
+        lastBurned: lastBurned,
+        variant: variant,
+        signature: signature,
+        outer: outer,
+        jammer: jammer,
+        tier: tier,
+        tactic: tactic,
+        damageOrder: damageOrder,
         burnedGenerations: attempt.burned,
         history: attempt.ledger[burnedCount(t, accepted)],
         cover: covering ? (tier === 1 ? jammer : outer) : -1,
-        event, target: event.target, accepted, recovering, resultVisible, fighting, sessionOpen,
-        encore, alarm,
-        booting: t < T.credentialReady,
-        atPrompt: t === T.credentialReady,
+        event: event,
+        target: event.target,
+        accepted: accepted,
+        recovering: recovering,
+        resultVisible: resultVisible,
+        fighting: fighting,
+        sessionOpen: sessionOpen,
+        encore: encore,
+        alarm: alarm,
+        booting: t < Timeline.credentialReady,
+        atPrompt: t === Timeline.credentialReady,
         denied: event.type === "denied",
         jamming: event.type === "jam",
-        scrubbing: accepted && t >= T.exitRestored && !encore,
+        scrubbing: accepted && t >= Timeline.exitRestored && !encore,
         patching: event.type === "patch",
-        breaching: accepted && t >= T.relayAssault && !sessionOpen,
+        breaching: accepted && t >= Timeline.relayAssault && !sessionOpen,
         tracing: fighting && !resultVisible,
         trace: traceProgress(t, accepted, recovering),
         iceIntegrity: iceIntegrity(t, accepted, recovering),
-        closure: alarm ? T.span(t, T.lastProxyLost, T.patchStarted + .45) : 0,
+        closure: alarm ? Timeline.span(t, Timeline.lastProxyLost, Timeline.patchStarted + 0.45) : 0,
         finale: attempt.finale,
         payoff: accepted ? attempt.payoff : ""
     };
-    scene.daemons = daemonSpecs.map((spec, i) => daemonState(spec, i, scene, attempt));
+
+    scene.daemons = daemonSpecs.map((spec, index) => daemonState(spec, index, scene, attempt));
     scene.threats = threatsAt(scene.target, scene.daemons);
     scene.sight = scene.target;
     if (tier === 4 && scene.threats.length > 1) {
-        const beat = Math.floor((t - event.time) / T.sightBeat);
+        const beat = Math.floor((t - event.time) / Timeline.sightBeat);
         scene.sight = scene.threats[beat % scene.threats.length];
     }
-    scene.nodes = {access: {claim: accepted ? T.span(t, T.portAdvance, T.sessionReady) : 0}};
+
+    scene.nodes = {
+        access: { claim: accepted ? Timeline.span(t, Timeline.portAdvance, Timeline.sessionReady) : 0 }
+    };
     for (const daemon of scene.daemons)
-        scene.nodes[daemon.node] = {claim: daemon.claim};
+        scene.nodes[daemon.node] = { claim: daemon.claim };
+
     scene.assist = defensiveAssist(scene);
     scene.departure = breakerDeparture(scene);
     return scene;

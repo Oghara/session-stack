@@ -27,9 +27,12 @@ ShellRoot {
     readonly property bool biometricsEnabled: authenticatingMode && (faceEnabled || fingerprintEnabled)
     readonly property var availableMethods: {
         const methods = [];
-        if (enabledMethods.includes("password")) methods.push(0);
-        if (faceEnabled) methods.push(1);
-        if (fingerprintEnabled) methods.push(2);
+        if (enabledMethods.includes("password"))
+            methods.push(Common.CredentialState.Password);
+        if (faceEnabled)
+            methods.push(Common.CredentialState.Face);
+        if (fingerprintEnabled)
+            methods.push(Common.CredentialState.Fingerprint);
         return methods;
     }
     readonly property string passwordStatus: auth.passwordStatus
@@ -40,23 +43,42 @@ ShellRoot {
     property int workerCleanupChecks: 0
     property bool cleanupComplete: false
 
-    Common.CredentialState { id: credentialState }
-    Common.DisplayState { id: displays; screens: Quickshell.screens }
+    Common.CredentialState {
+        id: credentialState
+    }
+
+    Common.DisplayState {
+        id: displays
+        screens: Quickshell.screens
+    }
+
     Connections {
         target: auth
-        function onClearGenerationChanged() { credentialState.clear(); }
-        function onAcceptedChanged() { if (auth.accepted) credentialState.clear(); }
+
+        function onClearGenerationChanged() {
+            credentialState.clear();
+        }
+
+        function onAcceptedChanged() {
+            if (auth.accepted)
+                credentialState.clear();
+        }
+
         function onSystemSleepPendingChanged() {
-            if (!auth.systemSleepPending || unlockHandoff.releaseStarted) return;
+            if (!auth.systemSleepPending || unlockHandoff.releaseStarted)
+                return;
             prepareDeadline.stop();
-            for (const overlay of openings.instances) overlay.dismiss();
+            for (const overlay of openings.instances)
+                overlay.dismiss();
         }
     }
 
     function tryOpening() {
-        if (!realLock || !sceneFlow.handoffSent || unlockHandoff.releaseStarted) return;
+        if (!realLock || !sceneFlow.handoffSent || unlockHandoff.releaseStarted)
+            return;
         for (const overlay of openings.instances) {
-            if (!overlay.prepared && !overlay.cancelled) return;
+            if (!overlay.prepared && !overlay.cancelled)
+                return;
         }
         unlockHandoff.complete();
     }
@@ -67,12 +89,15 @@ ShellRoot {
         interval: 250
         onTriggered: unlockHandoff.complete()
     }
+
     Timer {
         id: revealLifetime
         interval: 950
         onTriggered: {
-            for (const overlay of openings.instances) overlay.dismiss();
-            if (root.cleanupComplete) Qt.quit();
+            for (const overlay of openings.instances)
+                overlay.dismiss();
+            if (root.cleanupComplete)
+                Qt.quit();
         }
     }
 
@@ -83,7 +108,8 @@ ShellRoot {
         workerCleanupChecks = 0;
         unlockCleanupTimer.restart();
         for (const overlay of openings.instances) {
-            if (overlay.prepared && !overlay.cancelled) revealLifetime.restart();
+            if (overlay.prepared && !overlay.cancelled)
+                revealLifetime.restart();
             overlay.open();
         }
     }
@@ -151,8 +177,9 @@ ShellRoot {
         onCompleted: {
             // Acceptance queues the handoff later in the same signal delivery.
             if (root.realLock) {
-                if (reducedMotion) Qt.callLater(unlockHandoff.complete);
-                else {
+                if (reducedMotion) {
+                    Qt.callLater(unlockHandoff.complete);
+                } else {
                     prepareDeadline.start();
                     Qt.callLater(root.tryOpening);
                 }
@@ -231,7 +258,8 @@ ShellRoot {
         }
 
         function prepareForSleep(): string {
-            if (!root.realLock) return "";
+            if (!root.realLock)
+                return "";
             if (!sessionLock.secure || unlockHandoff.releaseStarted)
                 return "stopping";
             const paused = auth.pauseForSleep();
@@ -240,7 +268,8 @@ ShellRoot {
 
         function retryBiometrics(): string {
             // Previews reply with nothing, so the launcher still checks for Hyprlock.
-            if (!root.realLock) return "";
+            if (!root.realLock)
+                return "";
             if (!sessionLock.secure || unlockHandoff.releaseStarted)
                 return "stopping";
             return auth.resumeFromSleep() ? "retrying" : "stopping";
@@ -249,15 +278,17 @@ ShellRoot {
         function previewScene(time: real, outcome: string, recovery: bool): string {
             if (root.requestedMode !== "preview" || !previewLoader.item)
                 return "refused";
-            return sceneFlow.seek({time, outcome, recovery}) ? "ready" : "invalid";
+            return sceneFlow.seek({ time: time, outcome: outcome, recovery: recovery })
+                ? "ready"
+                : "invalid";
         }
 
         function previewReplay(descriptor: string): string {
-            if (root.requestedMode !== "preview" || !previewLoader.item) return "refused";
+            if (root.requestedMode !== "preview" || !previewLoader.item)
+                return "refused";
             try {
                 const spec = JSON.parse(descriptor);
-                if (!sceneFlow.seek(spec)) return "invalid";
-                return "ready";
+                return sceneFlow.seek(spec) ? "ready" : "invalid";
             } catch (error) {
                 return "invalid";
             }
@@ -265,7 +296,8 @@ ShellRoot {
 
         function capturePreview(path: string): string {
             const preview = previewLoader.item as Item;
-            if (root.requestedMode !== "preview" || !preview) return "refused";
+            if (root.requestedMode !== "preview" || !preview)
+                return "refused";
             return preview.grabToImage(result => result.saveToFile(path)) ? "capturing" : "unavailable";
         }
 
@@ -315,9 +347,12 @@ ShellRoot {
                     target: sceneFlow
                     function onCompleted() {
                         if (!root.realLock || !root.unlockCommitted || sceneFlow.reducedMotion
-                                || unlockHandoff.releaseStarted) return;
+                                || unlockHandoff.releaseStarted) {
+                            return;
+                        }
                         for (const overlay of openings.instances) {
-                            if (overlay.modelData === lockSurface.screen) overlay.capture(lockArtwork);
+                            if (overlay.modelData === lockSurface.screen)
+                                overlay.capture(lockArtwork);
                         }
                     }
                 }
@@ -349,7 +384,12 @@ ShellRoot {
         }
     }
 
-    Timer { id: previewDeadline; interval: 2400; onTriggered: Qt.quit() }
+    Timer {
+        id: previewDeadline
+        interval: 2400
+        onTriggered: Qt.quit()
+    }
+
     DesktopAccessSequence {
         id: desktopAccess
         screen: previewWindow.screen
@@ -357,7 +397,10 @@ ShellRoot {
             previewWindow.visible = false;
             open();
         }
-        onFinished: if (!root.realLock) Qt.quit()
+        onFinished: {
+            if (!root.realLock)
+                Qt.quit();
+        }
     }
 
     FloatingWindow {

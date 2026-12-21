@@ -5,19 +5,22 @@ import "Timeline.js" as Timeline
 
 Item {
     id: routes
+
     required property var layout
     required property var frame
     required property bool animate
-    property bool cinematic: animate
     required property int watched
+    required property bool inspecting
+
+    property bool cinematic: animate
+
     readonly property real rail: layout.rail
     readonly property var deck: layout.deck
-    required property bool inspecting
     readonly property var network: frame.route
     readonly property color ink: inspecting ? Theme.terminal.text : Theme.ink
     readonly property real t: frame.t
     readonly property real breakerShift: cinematic ? 9 * network.patch : 0
-    readonly property real railOpacity: frame.booting ? Timeline.span(t, .02, .4) : 1
+    readonly property real railOpacity: frame.booting ? Timeline.span(t, 0.02, 0.4) : 1
 
     readonly property string status: {
         if (frame.sessionOpen)
@@ -40,6 +43,7 @@ Item {
         x: 800
         y: routes.rail
         readonly property real reach: 650 + routes.layout.spread
+
         Repeater {
             model: 2
             Item {
@@ -54,7 +58,7 @@ Item {
                     width: localRail.reach - 136
                     height: 2
                     color: routes.ink
-                    opacity: .72
+                    opacity: 0.72
                 }
                 SwitchboardPath {
                     x: 142
@@ -64,12 +68,14 @@ Item {
                 }
             }
         }
+
         SwitchboardPath {
             path: "M-136 -5l8 -8H136V5l-8 8H-136Z"
             fill: Theme.terminal.base
             stroke: routes.ink
             thickness: routes.inspecting ? 2.4 : 1.4
         }
+
         DeckText {
             anchors.centerIn: parent
             color: routes.ink
@@ -86,6 +92,7 @@ Item {
         Item {
             id: cable
             required property int index
+
             readonly property bool spare: index === 2
             readonly property int direction: index === 0 ? 1 : -1
             readonly property int slot: spare ? 3 : index
@@ -97,15 +104,21 @@ Item {
             readonly property real split: routes.layout.boardY
                 + routes.layout.boardScale * (routes.layout.rows[1] + 40)
             readonly property real railX: [150, 1450, 1391][index] - direction * routes.layout.spread
-            readonly property bool hot: spare ? routes.network.patch > 0
-                : routes.inspecting || routes.watched === index || (index === 0 && routes.watched === 2)
-            readonly property color pen: spare ? Theme.ink : routes.network.traced ? Theme.danger : routes.ink
+            readonly property bool hot: spare
+                ? routes.network.patch > 0
+                : (routes.inspecting || routes.watched === index || (index === 0 && routes.watched === 2))
+            readonly property color pen: {
+                if (spare)
+                    return Theme.ink;
+                return routes.network.traced ? Theme.danger : routes.ink;
+            }
             readonly property real extent: spare
                 ? Math.min(1, routes.network.patch * 1.7)
                 : routes.network.uplink
             readonly property string line: "M" + railX + " " + routes.rail + (spare ? "l12 -12" : "")
                 + "H" + (lane + direction * 11) + "l" + (-direction * 11) + " -11V" + (cardY + 16)
                 + "l" + (direction * 16) + " -16H" + cardX
+
             Rectangle {
                 x: cable.railX - 4
                 y: routes.rail - 4
@@ -116,6 +129,7 @@ Item {
                 border.width: 1.6
                 opacity: routes.railOpacity
             }
+
             Item {
                 // Clip from the top, so a dropped link shrinks back to the deck.
                 clip: true
@@ -124,27 +138,30 @@ Item {
                 height: (routes.rail - cable.cardY + 32) * cable.extent
                 y: routes.rail + 12 - height
                 visible: cable.extent > 0
+
                 CrimsonLink {
                     x: -parent.x
                     y: -parent.y
                     route: cable.line
                     ink: cable.pen
                     hot: cable.hot
-                    strength: cable.hot ? 1 : .68
+                    strength: cable.hot ? 1 : 0.68
                     animate: routes.animate
                     period: cable.spare ? 690 : 1580
                     hostile: !cable.spare && routes.network.traced
                     reverse: hostile
                 }
+
                 Item {
                     visible: cable.index === 0 && parent.y <= cable.split
                     x: -parent.x
                     y: -parent.y
+
                     CrimsonLink {
                         route: "M" + cable.lane + " " + cable.split + "H" + (routes.layout.cards[2] - 4)
                         ink: cable.pen
                         hot: cable.hot
-                        strength: .8
+                        strength: 0.8
                         animate: routes.animate
                         period: 850
                         reverse: routes.network.traced
@@ -159,6 +176,7 @@ Item {
                     }
                 }
             }
+
             Rectangle {
                 x: cable.cardX - 3
                 y: cable.cardY - 4
@@ -169,34 +187,38 @@ Item {
             }
         }
     }
+
     Item {
         y: routes.layout.boardY
         transform: Scale {
             yScale: routes.layout.boardScale
         }
+
         Repeater {
             model: 4
             Item {
                 id: wire
                 required property int index
+
                 readonly property bool spare: index === 3
                 readonly property bool focused: routes.frame.threats.includes(index)
                     || routes.frame.assist === index
                 readonly property bool hot: spare
                     ? patching
-                    : focused || routes.watched === index || routes.frame.probe === index
+                    : (focused || routes.watched === index || routes.frame.probe === index)
                 readonly property int direction: index % 2 ? -1 : 1
                 readonly property real joint: routes.layout.ports[index % 2]
-                readonly property real bend: joint + direction * (60 + routes.layout.spread * .24)
-                readonly property real cardY: routes.layout.rows[index >> 1] + 40
+                readonly property real bend: joint + direction * (60 + routes.layout.spread * 0.24)
+                readonly property real cardY: routes.layout.rows[Math.floor(index / 2)] + 40
                 readonly property real coreY: index > 1 ? 399 : 282
                 readonly property real cardX: routes.layout.cards[index] + (direction === 1 ? 275 : 0)
                     - (spare ? routes.breakerShift : 0)
                 readonly property var task: spare ? null : routes.frame.tasks[index]
                 readonly property bool patching: routes.network.patch > 0
-                readonly property real bridge: Timeline.span(routes.network.patch, .55, 1)
+                readonly property real bridge: Timeline.span(routes.network.patch, 0.55, 1)
                 readonly property bool hostile: !spare
                     && (task.danger || routes.frame.threats.includes(index) || routes.frame.probe === index)
+
                 readonly property color pen: {
                     if (spare)
                         return patching ? Theme.ink : Theme.host;
@@ -208,6 +230,7 @@ Item {
                         return Theme.terminal.dim;
                     return routes.frame.links[index].connected ? Theme.daemonColors[index] : Theme.host;
                 }
+
                 readonly property string status: {
                     if (spare) {
                         if (routes.frame.recovering)
@@ -220,21 +243,26 @@ Item {
                         return "RELEASED";
                     return routes.frame.daemons[index].dead ? "HOST CTRL" : task.label;
                 }
+
                 property real emphasis: {
                     if (hot || spare)
                         return 1;
                     if (routes.watched >= 0)
-                        return .38;
-                    return routes.frame.target >= 0 ? .62 : 1;
+                        return 0.38;
+                    return routes.frame.target >= 0 ? 0.62 : 1;
                 }
+
                 Behavior on emphasis {
                     enabled: routes.animate
                     NumberAnimation {
                         duration: 180
                     }
                 }
-                opacity: (routes.frame.booting ? Timeline.span(routes.t, .33 + index * .15, .78 + index * .15)
+
+                opacity: (routes.frame.booting
+                    ? Timeline.span(routes.t, 0.33 + index * 0.15, 0.78 + index * 0.15)
                     : 1) * emphasis
+
                 CrimsonLink {
                     visible: !wire.spare || wire.bridge > 0
                     route: "M" + wire.cardX + " " + wire.cardY + "H" + wire.bend
@@ -245,20 +273,24 @@ Item {
                     hot: wire.hot
                     reverse: wire.hostile
                     hostile: wire.hostile
-                    strength: wire.spare
-                        ? wire.bridge
-                        : wire.task.danger && !routes.frame.daemons[wire.index].running
-                        ? .24
-                        : 1
+                    strength: {
+                        if (wire.spare)
+                            return wire.bridge;
+                        if (wire.task.danger && !routes.frame.daemons[wire.index].running)
+                            return 0.24;
+                        return 1;
+                    }
                     dashed: !wire.spare && routes.frame.daemons[wire.index].dead
                     animate: routes.animate && !routes.frame.sessionOpen
                         && (wire.spare ? wire.patching : routes.frame.daemons[wire.index].running)
                     period: wire.hostile ? 730 : 1460 + wire.index * 147
                     stream: wire.spare ? wire.patching : routes.frame.assist === wire.index
                 }
+
                 Item {
                     x: wire.joint
                     y: wire.cardY
+
                     Rectangle {
                         x: -13
                         y: -13
@@ -275,23 +307,26 @@ Item {
                             color: wire.pen
                         }
                     }
+
                     CrimsonProtocol {
                         daemonIndex: wire.index
                         frame: routes.frame
                         animate: routes.cinematic
                     }
+
                     DeckText {
                         width: 224
                         x: -112 + wire.direction * 9
                         y: -55
                         horizontalAlignment: Text.AlignHCenter
                         text: wire.spare
-                            ? routes.frame.recovering ? "BACKDOOR" : "EJECTION BUS"
+                            ? (routes.frame.recovering ? "BACKDOOR" : "EJECTION BUS")
                             : wire.task.target
                         font.pixelSize: 15
                         font.letterSpacing: 1
                         color: Theme.paper
                     }
+
                     DeckText {
                         x: -110
                         width: 220
@@ -302,6 +337,7 @@ Item {
                         font.pixelSize: 14
                         font.letterSpacing: 1.3
                     }
+
                     Rectangle {
                         readonly property real pulse: wire.spare || !routes.cinematic
                             ? 0
@@ -319,6 +355,7 @@ Item {
                 }
             }
         }
+
         CrimsonLink {
             visible: routes.frame.recovering && routes.network.patch > 0
             // Bend around both socket labels before dropping to the recovery rail.
@@ -326,13 +363,15 @@ Item {
                 + "l-9 9h-33l-10 10V526l-11 11H" + (routes.layout.ports[0] + 74)
                 + "l-11 -11V" + (routes.layout.rows[1] + 69) + "l-10 -10h-33l-9 -9"
             ink: Theme.ink
-            strength: Timeline.span(routes.t, Timeline.bridgeReady, Timeline.bridgeReady + .68)
+            strength: Timeline.span(routes.t, Timeline.bridgeReady, Timeline.bridgeReady + 0.68)
                 * routes.network.patch
             animate: routes.animate
         }
+
         Item {
             id: port
-            opacity: routes.frame.booting ? Timeline.span(routes.t, .18, .55) : 1
+            opacity: routes.frame.booting ? Timeline.span(routes.t, 0.18, 0.55) : 1
+
             readonly property bool sealed: routes.frame.alarm && routes.t >= Timeline.lastProxyLost
             readonly property bool assault: routes.frame.breaching && routes.frame.iceIntegrity > 0
             readonly property color pen: {
@@ -346,6 +385,7 @@ Item {
                     && !routes.frame.recovering;
                 return contested || routes.t < Timeline.inputRestored ? Theme.host : Theme.ink;
             }
+
             CrimsonLink {
                 route: "M800 432V" + ((routes.layout.accessY - routes.layout.boardY)
                     / routes.layout.boardScale + 1)
@@ -356,6 +396,7 @@ Item {
                 reverse: !routes.frame.breaching && !routes.frame.recovering
                 period: port.assault ? 330 : 980
             }
+
             Rectangle {
                 x: 788
                 y: 496
@@ -364,12 +405,14 @@ Item {
                 color: Theme.background
                 border.color: port.pen
                 border.width: 2
+
                 Rectangle {
                     anchors.centerIn: parent
                     width: 12
                     height: 12
                     color: port.pen
                 }
+
                 Rectangle {
                     anchors.centerIn: parent
                     width: 39
@@ -380,6 +423,7 @@ Item {
                     opacity: routes.frame.iceIntegrity
                     border.color: Theme.danger
                     border.width: 2
+
                     SwitchboardPath {
                         x: 19
                         y: 19
@@ -389,6 +433,7 @@ Item {
                     }
                 }
             }
+
             DeckText {
                 x: 545
                 width: 210
@@ -399,6 +444,7 @@ Item {
                 font.pixelSize: 16
                 font.letterSpacing: 1.1
             }
+
             DeckText {
                 x: 845
                 y: 495

@@ -5,24 +5,34 @@ import "common" as Common
 
 Item {
     id: menus
-    property real panelScale: 1
+
     required property var selection
     required property string openMenu
+
+    property real panelScale: 1
+    property bool canChangeAccount: false
+
     signal menuRequested(string name)
     signal interacted()
-    property bool canChangeAccount: false
     signal changeAccountRequested()
+
+    Component.onCompleted: Qt.callLater(syncPopup)
+    onOpenMenuChanged: {
+        if (chooser && menus.Window.window)
+            syncPopup();
+    }
+
     function closeMenu() {
         menuRequested("");
     }
-    Component.onCompleted: Qt.callLater(syncPopup)
-    onOpenMenuChanged: if (chooser && menus.Window.window) syncPopup()
+
     function syncPopup() {
         if (openMenu !== "") {
             if (!chooser.opened)
                 chooser.open();
-        } else
+        } else {
             chooser.close();
+        }
     }
     Connections {
         target: menus.selection
@@ -44,10 +54,17 @@ Item {
                 height: menus.height
                 readonly property bool cancel: modelData === "user" && menus.canChangeAccount
                 enabled: menus.selection.selectionEnabled || cancel
-                text: cancel ? "CANCEL / CHANGE ACCOUNT" : modelData === "system"
-                    ? "SYSTEM / " + (menus.selection.selectedSystem ? menus.selection.selectedSystem.label
-                        : "SELECT")
-                    : "USER / " + menus.selection.selectedUserLabel
+                text: {
+                    if (cancel)
+                        return "CANCEL / CHANGE ACCOUNT";
+                    if (modelData === "system") {
+                        const label = menus.selection.selectedSystem
+                            ? menus.selection.selectedSystem.label
+                            : "SELECT";
+                        return "SYSTEM / " + label;
+                    }
+                    return "USER / " + menus.selection.selectedUserLabel;
+                }
                 font.family: "Session Stack Mono"
                 font.pixelSize: 16
                 onClicked: {

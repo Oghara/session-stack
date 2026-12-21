@@ -51,7 +51,11 @@ restore_after_failed_request() {
 request_sleep() {
     local action=$1
     exec 9>"$prefix-sleep.lock"
-    flock --nonblock 9 || { echo "A sleep request is already active." >&2; return 1; }
+    if ! flock --nonblock 9; then
+        echo "A sleep request is already active." >&2
+        return 1
+    fi
+
     rm -f -- "$marker"
     trap restore_after_failed_request EXIT
     if ! lock_call 13 --prepare-sleep --defer-resume || ! lock_call 5 --confirm-sleep; then
@@ -111,7 +115,9 @@ resume_session() {
     local manage_display=0
     exec 9>"$prefix-sleep.lock"
     flock --wait 40 9
-    if already_resumed; then return 0; fi
+    if already_resumed; then
+        return 0
+    fi
     rm -f -- "$marker" || echo "Cannot clear the previous resume marker." >&2
     trap restore_after_failed_request EXIT
 

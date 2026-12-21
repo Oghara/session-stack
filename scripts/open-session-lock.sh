@@ -29,6 +29,8 @@ compositor_query_kill_after=0.25
 # Leave time for Hyprlock to secure the session within the sleep budget.
 launcher_wait_seconds=4
 
+# --- Backend selection and PAM/Hyprlock preflight checks ---
+
 require_command() {
     if ! command -v "$1" >/dev/null 2>&1; then
         echo "Required command is missing: $1" >&2
@@ -198,6 +200,8 @@ check_hyprlock_recovery() {
     check_hyprlock_pam || return 1
 }
 
+# --- Compositor IPC and Hyprlock ownership helpers ---
+
 bounded_hyprctl() {
     timeout --kill-after="$compositor_query_kill_after" \
         "$compositor_query_timeout" hyprctl "$@"
@@ -285,6 +289,8 @@ confirm_lock_state() {
         echo "QuickShell resumed authentication for $config_dir."
     fi
 }
+
+# --- Hyprlock managed recovery launcher ---
 
 run_managed_hyprlock() {
     local hyprlock_pid
@@ -482,6 +488,8 @@ preflight() {
     check_faillock_isolation || return 1
 }
 
+# --- Command dispatch ---
+
 case "${1:-lock}" in
     --print-backend)
         select_lock_backend
@@ -578,6 +586,8 @@ case "${1:-lock}" in
         exit 2
         ;;
 esac
+
+# --- Primary QuickShell lock lifecycle ---
 
 # A lock request that cannot use QuickShell must still reach Hyprlock.
 recover_and_exit() {

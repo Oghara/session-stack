@@ -1,6 +1,7 @@
 CredentialState CredentialState.qml
 CrimsonBoard CrimsonBoard.qml
 CrimsonBreachField CrimsonBreachField.qml
+CrimsonBreachMonitor CrimsonBreachMonitor.qml
 CrimsonBreaker CrimsonBreaker.qml
 CrimsonClock CrimsonClock.qml
 CrimsonCore CrimsonCore.qml
@@ -15,15 +16,18 @@ CrimsonInspector CrimsonInspector.qml
 CrimsonIntercept CrimsonIntercept.qml
 CrimsonLink CrimsonLink.qml
 CrimsonMarginalia CrimsonMarginalia.qml
+CrimsonMonitorDetails CrimsonMonitorDetails.qml
 CrimsonMonitors CrimsonMonitors.qml
 CrimsonPlate CrimsonPlate.qml
 CrimsonPortraitRoutes CrimsonPortraitRoutes.qml
 CrimsonProtocol CrimsonProtocol.qml
+CrimsonRouteMonitor CrimsonRouteMonitor.qml
 CrimsonRoutes CrimsonRoutes.qml
 CrimsonSkull CrimsonSkull.qml
 CrimsonSprite CrimsonSprite.qml
 CrimsonStage CrimsonStage.qml
 CrimsonSticker CrimsonSticker.qml
+CrimsonSwarmMonitor CrimsonSwarmMonitor.qml
 DeckText DeckText.qml
 DisplayState DisplayState.qml
 SessionSurface SessionSurface.qml

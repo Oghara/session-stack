@@ -51,7 +51,8 @@ ShellRoot {
     }
 
     function changeAccount() {
-        if (!controller.canChangeAccount) return;
+        if (!controller.canChangeAccount)
+            return;
         openMenu = "";
         credentialState.clear();
         controller.cancel();
@@ -61,8 +62,11 @@ ShellRoot {
             return;
         }
         // Never start another conversation on a cancelled connection.
-        if (!retryState.path) { Qt.exit(1); return; }
-        retryState.setText(JSON.stringify({chooseAccount:true}));
+        if (!retryState.path) {
+            Qt.exit(1);
+            return;
+        }
+        retryState.setText(JSON.stringify({ chooseAccount: true }));
         Qt.exit(42);
     }
 
@@ -86,7 +90,8 @@ ShellRoot {
 
     function resumeRetry() {
         const saved = retryState.text();
-        if (!saved) return;
+        if (!saved)
+            return;
         retryState.setText("");
         try {
             const state = JSON.parse(saved);
@@ -96,20 +101,31 @@ ShellRoot {
                 return;
             }
             const burned = state.burned || [];
-            if (!Array.isArray(burned) || burned.length > 3 || burned.length > state.repairs
-                    || !burned.every((id,i) => Number.isSafeInteger(id) && id > 0
-                        && id < (i ? burned[i-1] : state.generation)))
+            const burnedValid = Array.isArray(burned)
+                && burned.length <= 3
+                && burned.length <= state.repairs
+                && burned.every((id, i) =>
+                    Number.isSafeInteger(id) && id > 0 && id < (i ? burned[i - 1] : state.generation));
+            if (!burnedValid)
                 throw new Error("Invalid encounter history");
+
             const system = selection.systems.findIndex(s => s.id === state.system);
             const user = selection.users.findIndex(u => u.username === state.user);
-            if (typeof state.user !== "string" || !state.user.trim()
-                    || !Number.isSafeInteger(state.generation) || state.generation < 1
-                    || !Number.isInteger(state.seed) || state.seed < 0 || state.seed >= 60
-                    || !Number.isInteger(state.repairs) || state.repairs < 0 || state.repairs >= state.generation
-                    || !selection.selectSystem(system)
-                    || !(user >= 0 ? selection.selectUser(user)
-                                   : selection.selectManualUser(state.user)))
+            const selectionValid = typeof state.user === "string"
+                && state.user.trim() !== ""
+                && Number.isSafeInteger(state.generation)
+                && state.generation >= 1
+                && Number.isInteger(state.seed)
+                && state.seed >= 0
+                && state.seed < 60
+                && Number.isInteger(state.repairs)
+                && state.repairs >= 0
+                && state.repairs < state.generation
+                && selection.selectSystem(system)
+                && (user >= 0 ? selection.selectUser(user) : selection.selectManualUser(state.user));
+            if (!selectionValid)
                 throw new Error("Invalid retry selection");
+
             sceneFlow.burnedGenerations = burned;
             sceneFlow.lastBurned = burned[0] || 0;
             sceneFlow.generation = state.generation;
@@ -194,10 +210,14 @@ ShellRoot {
         faceAuthenticationEnabled: root.faceAuthenticationEnabled
         fingerprintAuthenticationEnabled: root.fingerprintAuthenticationEnabled
 
-        onLaunchAcknowledged: if (!root.fakeMode) Qt.quit()
+        onLaunchAcknowledged: {
+            if (!root.fakeMode)
+                Qt.quit();
+        }
 
         onRecoveryRequired: reason => {
-            if (root.fakeMode) return;
+            if (root.fakeMode)
+                return;
             console.error("Greeter stopped: " + reason);
             Qt.exit(1);
         }
@@ -228,9 +248,12 @@ ShellRoot {
 
     readonly property var availableMethods: {
         const methods = [];
-        if (passwordAuthenticationEnabled) methods.push(0);
-        if (faceAuthenticationEnabled) methods.push(1);
-        if (fingerprintAuthenticationEnabled) methods.push(2);
+        if (passwordAuthenticationEnabled)
+            methods.push(Common.CredentialState.Password);
+        if (faceAuthenticationEnabled)
+            methods.push(Common.CredentialState.Face);
+        if (fingerprintAuthenticationEnabled)
+            methods.push(Common.CredentialState.Fingerprint);
         return methods;
     }
     Component {
@@ -343,8 +366,11 @@ ShellRoot {
         function capturePreview(path: string): string {
             if (!root.fakeMode || !previewLoader.item)
                 return "refused";
-            const image = previewComposite.createObject(previewWindow.contentItem, {surface: previewLoader});
-            if (!image) return "unavailable";
+            const image = previewComposite.createObject(previewWindow.contentItem, {
+                surface: previewLoader
+            });
+            if (!image)
+                return "unavailable";
             if (!image.grabToImage(result => {
                 result.saveToFile(path);
                 image.destroy();

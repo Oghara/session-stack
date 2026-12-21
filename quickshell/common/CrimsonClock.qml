@@ -5,28 +5,36 @@ import "Timeline.js" as Timeline
 
 Item {
     id: clock
+
     required property date now
     required property real time
-    anchors.fill: parent
+
     readonly property real open: Timeline.span(time, 0, Timeline.clockDocked)
+
+    anchors.fill: parent
     visible: open < 1
+
     Repeater {
         model: 2
         Item {
             id: shutter
             required property int index
+
             width: clock.width / 2
             height: clock.height
             x: index * width + (index ? 1 : -1) * (width + 30) * clock.open
             clip: true
+
             Rectangle {
                 anchors.fill: parent
                 color: Theme.background
             }
+
             Item {
                 x: shutter.width * (1 - shutter.index)
                 y: clock.height / 2 - 3
                 rotation: clock.open * 65
+
                 Repeater {
                     model: 3
                     Rectangle {
@@ -40,49 +48,59 @@ Item {
                         border.width: 1
                     }
                 }
+
                 Repeater {
                     model: 2
                     SwitchboardPath {
                         required property int index
-                        stroke: index ? Theme.host : Theme.edge
+                        readonly property bool majorTicks: index === 1
+
+                        stroke: majorTicks ? Theme.host : Theme.edge
                         thickness: 2
                         path: {
                             let ticks = "";
-                            for (let i = 0; i < 60; ++i) {
-                                if (Number(i % 5 === 0) !== index)
+                            for (let i = 0; i < 60; i++) {
+                                const isMajor = i % 5 === 0;
+                                if (isMajor !== majorTicks)
                                     continue;
-                                const a = i * Math.PI / 30, x = Math.sin(a), y = -Math.cos(a);
-                                const inner = index ? 302 : 315;
-                                ticks += "M" + (x * 320) + " " + (y * 320) + "L" + (x * inner) + " "
-                                    + (y * inner);
+                                const angle = i * Math.PI / 30;
+                                const dx = Math.sin(angle);
+                                const dy = -Math.cos(angle);
+                                const inner = majorTicks ? 302 : 315;
+                                ticks += "M" + (dx * 320) + " " + (dy * 320)
+                                    + "L" + (dx * inner) + " " + (dy * inner);
                             }
                             return ticks;
                         }
                     }
                 }
             }
+
             // A line runs up the seam before the shutters open.
             Rectangle {
                 x: shutter.index ? 0 : shutter.width - 5
                 width: 5
-                height: shutter.height * Timeline.span(clock.time, .03, .49)
+                height: shutter.height * Timeline.span(clock.time, 0.03, 0.49)
                 anchors.bottom: parent.bottom
                 color: Theme.ink
             }
+
             Rectangle {
                 x: shutter.index ? 0 : shutter.width - 2
                 width: 2
                 height: shutter.height
                 color: Theme.host
-                opacity: Timeline.span(clock.time, 0, .1)
+                opacity: Timeline.span(clock.time, 0, 0.1)
             }
         }
     }
+
     Item {
         width: 1600
         height: 900
         anchors.centerIn: parent
-        opacity: 1 - Timeline.span(clock.time, .03, .43)
+        opacity: 1 - Timeline.span(clock.time, 0.03, 0.43)
+
         SwitchboardPath {
             x: 771
             y: 217
@@ -90,6 +108,7 @@ Item {
             fill: Theme.host
             stroke: "transparent"
         }
+
         Text {
             renderType: Text.CurveRendering
             anchors.horizontalCenter: parent.horizontalCenter
@@ -100,6 +119,7 @@ Item {
             font.pixelSize: 20
             font.letterSpacing: 3
         }
+
         Text {
             renderType: Text.CurveRendering
             anchors.horizontalCenter: parent.horizontalCenter
@@ -110,6 +130,7 @@ Item {
             font.pixelSize: 21
             font.letterSpacing: 4
         }
+
         Text {
             renderType: Text.CurveRendering
             anchors.horizontalCenter: parent.horizontalCenter
@@ -121,6 +142,8 @@ Item {
             font.letterSpacing: 2
         }
     }
+
+    // Shrinks from the dormant 165px display clock into the 42px header clock (42 / 165 ≈ 0.25455).
     Text {
         objectName: "dormantClock"
         renderType: Text.CurveRendering
@@ -129,9 +152,11 @@ Item {
         font.letterSpacing: 5
         color: Theme.paper
         text: Qt.formatTime(clock.now, "HH:mm")
-        scale: 1 - .74545 * clock.open
+        scale: 1 - 0.74545 * clock.open
         x: clock.width / 2 + (clock.width / 2 - 137) * clock.open - width / 2
-        y: (clock.height / 2 - 14) * (1 - clock.open) + 74 * clock.open - 98 * Math.sin(Math.PI * clock.open)
+        y: (clock.height / 2 - 14) * (1 - clock.open)
+            + 74 * clock.open
+            - 98 * Math.sin(Math.PI * clock.open)
             - height / 2
     }
 }

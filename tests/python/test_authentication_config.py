@@ -26,11 +26,18 @@ class AuthenticationConfigTests(unittest.TestCase):
                              {"face": False, "fingerprint": False})
 
     def test_invalid_configuration_is_rejected(self):
-        for text in ('[auth]\npassword=true', '[authentication]\npassword="false"',
-                     '[authentication]\nface="enabled"', '[authentication]\nfingerprint=true',
-                     '[authentication]\nprobe_timeout_seconds=0', '[authentication]\nprobe_timeout_seconds=true',
-                     '[authentication]\nprobe_timeout_seconds=11', '[authentication]\nfingerprnt="on"',
-                     '[authentication]\npassword=false\nface="off"\nfingerprint="off"'):
+        invalid_configs = (
+            '[auth]\npassword=true',
+            '[authentication]\npassword="false"',
+            '[authentication]\nface="enabled"',
+            '[authentication]\nfingerprint=true',
+            '[authentication]\nprobe_timeout_seconds=0',
+            '[authentication]\nprobe_timeout_seconds=true',
+            '[authentication]\nprobe_timeout_seconds=11',
+            '[authentication]\nfingerprnt="on"',
+            '[authentication]\npassword=false\nface="off"\nfingerprint="off"',
+        )
+        for text in invalid_configs:
             with self.subTest(text=text), self.assertRaises(ValueError):
                 self.read_config(text)
 

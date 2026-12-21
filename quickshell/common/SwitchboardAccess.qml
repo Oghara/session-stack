@@ -6,6 +6,7 @@ import "CrimsonDeck.js" as Deck
 
 Item {
     id: access
+
     required property var frame
     required property bool inputReady
     required property bool busy
@@ -15,72 +16,89 @@ Item {
     required property string fingerprintStatus
     required property color accent
     required property CredentialState credentials
+
     property bool responseSecret: true
     property bool awaitingResponse: false
     property bool queued: false
     property bool faceWorking: false
     property bool fingerprintWorking: false
+    property bool login: false
+    property bool serviceFailed: false
+    property bool animate: true
+    property string userLabel: ""
+
     readonly property int method: credentials.method
-    readonly property bool canSubmit: inputReady && !busy && !queued
-        && method === 0 && methods.includes(0)
+    readonly property bool passwordAvailable: methods.includes(CredentialState.Password)
+    readonly property bool isPasswordMethod: method === CredentialState.Password
+    readonly property bool canSubmit: inputReady && !busy && !queued && isPasswordMethod && passwordAvailable
+    readonly property var copy: Deck.channelState(frame, method, login, animate, serviceFailed)
+    readonly property bool ready: frame.atPrompt
+    readonly property bool sealed: frame.denied
+    readonly property color tone: copy.paint
+    readonly property color plateInk: sealed || frame.alarm || frame.tracing ? Theme.danger : Theme.host
+    readonly property real takeover: Math.max(frame.nodes.display.claim, frame.route.patch)
+
+    readonly property real remaining: {
+        if (frame.booting)
+            return Timeline.credentialReady - frame.t;
+        if (frame.recovering)
+            return Timeline.recoveryComplete - frame.t;
+        return 1;
+    }
+    readonly property real erase: animate ? Timeline.span(-remaining, -0.42, -0.22) : 0
+    readonly property real show: animate ? Timeline.span(-remaining, -0.22, 0) : 0
+
     readonly property string placeholder: {
         if (queued)
             return "WAITING FOR AUTHENTICATION";
         if (awaitingResponse)
             return passwordStatus;
-        if (method === 0)
+        if (isPasswordMethod)
             return "ENTER CREDENTIAL";
-        return method === 1 ? "FACE VECTOR / READY" : "PRINT VECTOR / READY";
+        return method === CredentialState.Face ? "FACE VECTOR / READY" : "PRINT VECTOR / READY";
     }
+
+    readonly property string status: {
+        if (method === CredentialState.Face)
+            return faceStatus;
+        if (method === CredentialState.Fingerprint)
+            return fingerprintStatus;
+        return passwordStatus;
+    }
+
     signal interacted()
     signal navigationKey(var event)
+    signal submitted(string secret)
+    signal faceRequested()
+    signal fingerprintRequested()
+    signal recoverRequested()
+
+    width: 902
+    height: 150
+
     onMethodsChanged: {
         if (methods.length && !methods.includes(credentials.method))
             credentials.method = methods[0];
     }
-    signal submitted(string secret)
-    signal faceRequested()
-    signal fingerprintRequested()
+
     function focusPassword() {
-        if (methods.includes(0))
-            credentials.method = 0;
+        if (passwordAvailable)
+            credentials.method = CredentialState.Password;
         restoreFocus();
     }
+
     function restoreFocus() {
-        if (awaitingResponse && methods.includes(0))
-            credentials.method = 0;
-        if (method === 0 && methods.includes(0))
+        if (awaitingResponse && passwordAvailable)
+            credentials.method = CredentialState.Password;
+        if (isPasswordMethod && passwordAvailable)
             password.forceActiveFocus();
         else
             methodList.itemAt(methods.indexOf(method))?.forceActiveFocus();
     }
+
     function clear() {
         credentials.clear();
     }
-
-    property bool login: false
-    property bool serviceFailed: false
-    property bool animate: true
-    property string userLabel: ""
-    signal recoverRequested()
-    readonly property var copy: Deck.channelState(frame, method, login, animate, serviceFailed)
-    readonly property bool ready: frame.atPrompt
-    readonly property bool sealed: frame.denied
-    readonly property color tone: copy.paint
-    readonly property real remaining: frame.booting
-        ? Timeline.credentialReady - frame.t
-        : frame.recovering
-        ? Timeline.recoveryComplete - frame.t
-        : 1
-    readonly property real erase: animate ? Timeline.span(-remaining, -.42, -.22) : 0
-    readonly property real show: animate ? Timeline.span(-remaining, -.22, 0) : 0
-    readonly property string status: method === 1
-        ? faceStatus
-        : method === 2
-        ? fingerprintStatus
-        : passwordStatus
-    width: 902
-    height: 150
 
     component Label: Text {
         renderType: Text.CurveRendering
@@ -91,9 +109,8 @@ Item {
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
+
     // Only the backdrop animates. The input fields sit on top of it and never move.
-    readonly property color plateInk: sealed || frame.alarm || frame.tracing ? Theme.danger : Theme.host
-    readonly property real takeover: Math.max(frame.nodes.display.claim, frame.route.patch)
     SwitchboardPath {
         path: "M0 15L15 0H902V135L887 150H0Z"
         stroke: access.plateInk
@@ -110,6 +127,7 @@ Item {
         stroke: access.plateInk
         thickness: 5
     }
+
     Item {
         objectName: "runnerConsole"
         x: -7
@@ -118,6 +136,7 @@ Item {
         width: 920 * access.takeover
         visible: width > 0
         clip: access.takeover < 1
+
         SwitchboardPath {
             path: "M0 7H12V0H916V69H906V79H890V100H19V95H0Z"
             stroke: Theme.terminal.rule
@@ -136,6 +155,7 @@ Item {
             color: Theme.ink
         }
     }
+
     // Show extra PAM prompts word for word, and say whether the reply will be hidden.
     Rectangle {
         objectName: "conversationPrompt"
@@ -145,6 +165,7 @@ Item {
         width: access.width
         height: Math.min(154, prompt.contentHeight + 44)
         y: -height - 6
+
         Label {
             x: 16
             y: 5
@@ -155,6 +176,7 @@ Item {
                 : "ADDITIONAL RESPONSE   /   VISIBLE"
             color: access.responseSecret ? Theme.ink : Theme.warning
         }
+
         Flickable {
             id: promptScroll
             objectName: "promptScroll"
@@ -165,6 +187,7 @@ Item {
             contentHeight: prompt.contentHeight
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+
             Label {
                 id: prompt
                 width: promptScroll.width
@@ -178,6 +201,7 @@ Item {
             }
         }
     }
+
     Label {
         x: 28
         y: 3
@@ -191,6 +215,7 @@ Item {
         fontSizeMode: Text.Fit
         minimumPixelSize: 16
     }
+
     Label {
         visible: !(access.ready && access.login)
         x: 533
@@ -204,6 +229,7 @@ Item {
         font.pixelSize: 16
         font.letterSpacing: 1
     }
+
     Rectangle {
         id: field
         x: 28
@@ -213,11 +239,13 @@ Item {
         color: access.copy.owned ? Theme.terminal.shade : Theme.background
         border.width: 2
         border.color: access.tone
+
         SwitchboardPath {
             path: "M0 0H157L173 28L157 57H0Z"
             stroke: "transparent"
             fill: access.tone
         }
+
         Label {
             x: 0
             width: 157
@@ -227,31 +255,21 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             text: access.copy.prefix + (access.copy.owned ? " $" : " >")
         }
+
         Item {
             x: 190
             width: 500
             height: 57
-            visible: access.ready && access.method === 0 && access.methods.includes(0)
+            visible: access.ready && access.isPasswordMethod && access.passwordAvailable
+
             TextInput {
                 id: password
-                Keys.priority: Keys.BeforeItem
-                Keys.onPressed: event => {
-                    if (access.awaitingResponse
-                        && (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown)) {
-                        const step = Math.max(1, promptScroll.height - 25);
-                        const next = promptScroll.contentY + (event.key === Qt.Key_PageDown ? step : -step);
-                        promptScroll.contentY = Math.max(0,
-                            Math.min(promptScroll.contentHeight - promptScroll.height, next));
-                        event.accepted = true;
-                    } else
-                        access.navigationKey(event);
-                }
                 anchors.left: parent.left
                 anchors.right: parent.right
                 anchors.leftMargin: 8
                 anchors.rightMargin: 4
-                clip: true
                 anchors.verticalCenter: parent.verticalCenter
+                clip: true
                 color: Theme.paper
                 font.family: "DejaVu Sans Mono"
                 font.pixelSize: 22
@@ -264,43 +282,70 @@ Item {
                 readOnly: !access.canSubmit
                 inputMethodHints: Qt.ImhHiddenText | Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
                 text: access.credentials.text
+                Accessible.name: access.placeholder
+
+                Keys.priority: Keys.BeforeItem
+                Keys.onPressed: event => {
+                    if (access.awaitingResponse
+                            && (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown)) {
+                        const step = Math.max(1, promptScroll.height - 25);
+                        const delta = event.key === Qt.Key_PageDown ? step : -step;
+                        const maxScroll = promptScroll.contentHeight - promptScroll.height;
+                        promptScroll.contentY = Math.max(0, Math.min(maxScroll, promptScroll.contentY + delta));
+                        event.accepted = true;
+                    } else {
+                        access.navigationKey(event);
+                    }
+                }
+
                 onTextEdited: {
                     access.credentials.text = text;
                     access.interacted();
                 }
+
                 onAccepted: {
                     if (!readOnly)
                         access.submitted(text);
                 }
-                Accessible.name: access.placeholder
             }
+
             Label {
                 anchors.fill: parent
                 anchors.leftMargin: 12
-                text: access.queued ? "Queued   /   Esc to cancel" : access.awaitingResponse
-                    ? (access.responseSecret ? "Enter hidden response" : "Enter visible response")
-                    : "Enter password"
                 visible: password.text.length === 0
                 font.pixelSize: 22
                 color: Theme.terminal.text
+                text: {
+                    if (access.queued)
+                        return "Queued   /   Esc to cancel";
+                    if (access.awaitingResponse)
+                        return access.responseSecret ? "Enter hidden response" : "Enter visible response";
+                    return "Enter password";
+                }
             }
         }
+
         Label {
             x: 197
             height: 57
             width: access.sealed ? 335 : 625
-            visible: !access.ready || access.method !== 0 || !access.methods.includes(0)
+            visible: !access.ready || !access.isPasswordMethod || !access.passwordAvailable
             color: access.sealed || access.ready ? Theme.paper : access.tone
             font.pixelSize: 22
             fontSizeMode: Text.Fit
             minimumPixelSize: 15
-            text: access.show > 0
-                ? (access.methods.includes(0) ? "Enter password"
-                    : access.method === 1 ? "Face recognition"
-                    : "Fingerprint scan")
-                : access.copy.text.slice(0, Math.round(access.copy.text.length * (1 - access.erase)))
             opacity: access.show > 0 ? access.show : 1
+            text: {
+                if (access.show > 0) {
+                    if (access.passwordAvailable)
+                        return "Enter password";
+                    return access.method === CredentialState.Face ? "Face recognition" : "Fingerprint scan";
+                }
+                const visibleChars = Math.round(access.copy.text.length * (1 - access.erase));
+                return access.copy.text.slice(0, visibleChars);
+            }
         }
+
         Rectangle {
             visible: access.copy.running
             x: 1
@@ -310,6 +355,7 @@ Item {
             color: access.tone
             opacity: 1 - access.erase
         }
+
         Rectangle {
             anchors.right: parent.right
             width: access.sealed ? 291 : 144
@@ -317,24 +363,30 @@ Item {
             color: access.sealed ? Theme.ink : access.tone
             visible: access.ready || access.sealed || access.show > 0
             opacity: access.ready || access.sealed ? 1 : access.show
+
             Label {
                 anchors.centerIn: parent
                 color: Theme.background
-                font.family: access.sealed || access.method !== 0 ? Theme.display : "sans-serif"
-                font.pixelSize: access.sealed || access.method !== 0 ? 21 : 36
-                text: access.sealed ? "Deploy ICEbreaker  ↵" : access.method === 0 ? "→" : "SCAN"
+                font.family: access.sealed || !access.isPasswordMethod ? Theme.display : "sans-serif"
+                font.pixelSize: access.sealed || !access.isPasswordMethod ? 21 : 36
+                text: {
+                    if (access.sealed)
+                        return "Deploy ICEbreaker  ↵";
+                    return access.isPasswordMethod ? "→" : "SCAN";
+                }
             }
+
             MouseArea {
                 anchors.fill: parent
                 enabled: access.sealed || (access.ready
-                    && (access.method === 0 ? access.canSubmit : access.inputReady && !access.busy))
+                    && (access.isPasswordMethod ? access.canSubmit : access.inputReady && !access.busy))
                 cursorShape: Qt.PointingHandCursor
                 onClicked: {
                     if (access.sealed)
                         access.recoverRequested();
-                    else if (access.method === 0)
+                    else if (access.isPasswordMethod)
                         access.submitted(password.text);
-                    else if (access.method === 1)
+                    else if (access.method === CredentialState.Face)
                         access.faceRequested();
                     else
                         access.fingerprintRequested();
@@ -342,6 +394,7 @@ Item {
             }
         }
     }
+
     Label {
         x: access.ready ? 498 : 28
         y: 110
@@ -349,67 +402,87 @@ Item {
         height: 34
         horizontalAlignment: access.ready ? Text.AlignRight : Text.AlignLeft
         font.pixelSize: access.ready ? 15 : 17
-        text: !access.ready ? access.copy.note : access.awaitingResponse
-            ? (prompt.contentHeight > promptScroll.height ? "Scroll for full prompt" : "Awaiting response")
-            : access.queued ? "Esc cancels queued response" : access.status
         opacity: 1 - access.erase
+        text: {
+            if (!access.ready)
+                return access.copy.note;
+            if (access.awaitingResponse) {
+                return prompt.contentHeight > promptScroll.height
+                    ? "Scroll for full prompt"
+                    : "Awaiting response";
+            }
+            if (access.queued)
+                return "Esc cancels queued response";
+            return access.status;
+        }
     }
+
     Row {
         x: 28
         y: 108
         height: 38
         spacing: 13
         visible: access.ready
+
         Repeater {
             id: methodList
             model: access.methods
+
             Rectangle {
                 id: methodButton
                 required property int modelData
-                width: modelData === 1 ? 101 : 165
+
+                readonly property bool isCurrent: access.method === modelData
+                readonly property bool scanning:
+                    (modelData === CredentialState.Face && access.faceWorking)
+                    || (modelData === CredentialState.Fingerprint && access.fingerprintWorking)
+
+                width: modelData === CredentialState.Face ? 101 : 165
                 height: 38
                 enabled: access.inputReady && !access.busy && !access.awaitingResponse && !access.queued
                 activeFocusOnTab: enabled
+                color: "transparent"
+                border.color: activeFocus ? access.tone : "transparent"
+
                 function activate() {
                     access.credentials.method = modelData;
                     access.interacted();
-                    if (modelData === 0)
+                    if (modelData === CredentialState.Password)
                         access.focusPassword();
-                    else if (modelData === 1)
+                    else if (modelData === CredentialState.Face)
                         access.faceRequested();
                     else
                         access.fingerprintRequested();
                 }
+
                 Keys.onReturnPressed: activate()
                 Keys.onEnterPressed: activate()
                 Keys.onSpacePressed: activate()
 
-                color: "transparent"
-                border.color: activeFocus ? access.tone : "transparent"
                 Rectangle {
                     x: 4
                     y: 14
                     width: 11
                     height: 11
-                    readonly property bool scanning: (methodButton.modelData === 1 && access.faceWorking)
-                        || (methodButton.modelData === 2 && access.fingerprintWorking)
-                    color: scanning
-                        ? Theme.warning
-                        : access.method === methodButton.modelData
-                        ? access.tone
-                        : "transparent"
-                    radius: scanning ? 6 : 0
-                    Accessible.name: scanning ? "Scanning" : ""
-                    border.color: access.method === methodButton.modelData ? access.tone : Theme.muted
+                    color: {
+                        if (methodButton.scanning)
+                            return Theme.warning;
+                        return methodButton.isCurrent ? access.tone : "transparent";
+                    }
+                    radius: methodButton.scanning ? 6 : 0
+                    Accessible.name: methodButton.scanning ? "Scanning" : ""
+                    border.color: methodButton.isCurrent ? access.tone : Theme.muted
                 }
+
                 Label {
                     x: 25
                     height: parent.height
                     font.pixelSize: 16
-                    font.letterSpacing: .9
+                    font.letterSpacing: 0.9
                     text: ["PASSWORD", "FACE", "FINGERPRINT"][methodButton.modelData]
-                    color: access.method === methodButton.modelData ? access.tone : Theme.muted
+                    color: methodButton.isCurrent ? access.tone : Theme.muted
                 }
+
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor

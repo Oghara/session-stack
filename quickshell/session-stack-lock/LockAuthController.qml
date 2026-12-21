@@ -76,14 +76,20 @@ Item {
     height: 0
 
     readonly property string biometricBlock: {
-        if (systemSleepPending) return "Biometrics paused for system sleep";
-        if (accepted || shuttingDown || !biometricsEnabled) return "Biometrics inactive";
-        if (quarantined) return quarantineNotice;
-        if (!surfaceActive) return "Waiting for terminal activation";
+        if (systemSleepPending)
+            return "Biometrics paused for system sleep";
+        if (accepted || shuttingDown || !biometricsEnabled)
+            return "Biometrics inactive";
+        if (quarantined)
+            return quarantineNotice;
+        if (!surfaceActive)
+            return "Waiting for terminal activation";
         if (requestedMode !== "auth-check" && !(realLock && sessionSecure))
             return "Waiting for secure start";
-        if (!lidStateKnown) return "Waiting for lid state";
-        if (lidClosed) return "Biometrics disabled while lid is closed";
+        if (!lidStateKnown)
+            return "Waiting for lid state";
+        if (lidClosed)
+            return "Biometrics disabled while lid is closed";
         return "";
     }
 
@@ -192,8 +198,10 @@ Item {
         const wasOpen = lidStateKnown && !lidClosed;
         lidStateKnown = state === "open" || state === "closed";
         lidClosed = state !== "open";
-        if (lidClosed) stopBiometricWorkers();
-        else if (!wasOpen) fingerprint.start();
+        if (lidClosed)
+            stopBiometricWorkers();
+        else if (!wasOpen)
+            fingerprint.start();
     }
 
     function submit(secret) {
@@ -219,7 +227,8 @@ Item {
         }
 
         if (awaitingResponse) {
-            if (!passwordChannel.active) return;
+            if (!passwordChannel.active)
+                return;
             awaitingResponse = false;
             passwordBusy = true;
             passwordChannel.respond(secret);
@@ -247,8 +256,13 @@ Item {
         }
     }
 
-    function requestFaceAuthentication() { return face.request(); }
-    function requestFingerprintAuthentication() { return fingerprint.request(); }
+    function requestFaceAuthentication() {
+        return face.request();
+    }
+
+    function requestFingerprintAuthentication() {
+        return fingerprint.request();
+    }
 
     function stopBiometricWorkers() {
         face.stop();
@@ -256,8 +270,10 @@ Item {
     }
 
     function handleSleepEvent(state) {
-        if (state === "sleep") pauseForSleep();
-        else if (state === "resume") resumeFromSleep();
+        if (state === "sleep")
+            pauseForSleep();
+        else if (state === "resume")
+            resumeFromSleep();
     }
 
     function pauseForSleep() {
@@ -292,7 +308,8 @@ Item {
     }
 
     function resumeFromSleep() {
-        if (shuttingDown) return false;
+        if (shuttingDown)
+            return false;
         systemSleepPending = false;
         // Only a new open-lid reading may restart the reader.
         return true;

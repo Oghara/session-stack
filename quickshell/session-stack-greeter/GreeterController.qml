@@ -13,6 +13,10 @@ QtObject {
         InfrastructureError
     }
 
+    // QuickShell Greetd.state numeric values (GreetdState.Inactive / ReadyToLaunch).
+    readonly property int greetdIdleState: 0
+    readonly property int greetdReadyToLaunchState: 2
+
     required property var backend
     property bool biometricSelectionEnabled: false
     // The PAM selector prompts even with biometrics disabled.
@@ -109,7 +113,7 @@ QtObject {
                                selectedMethod, initialQueuedPassword) {
         if (!backend || !backend.available || conversationActive || !backendReusable)
             return false;
-        if (backend.state !== undefined && Number(backend.state) !== 0) {
+        if (backend.state !== undefined && Number(backend.state) !== greetdIdleState) {
             enterInfrastructureError("greetd is busy with another conversation", true);
             return false;
         }
@@ -192,8 +196,13 @@ QtObject {
         return true;
     }
 
-    function beginFaceAuthentication() { return requestBiometric("face"); }
-    function retryBiometrics() { return requestBiometric("fingerprint"); }
+    function beginFaceAuthentication() {
+        return requestBiometric("face");
+    }
+
+    function retryBiometrics() {
+        return requestBiometric("fingerprint");
+    }
 
     function selectPendingMethod(method) {
         if (!conversationActive || !selectorPending || !methodPromptReady
@@ -262,7 +271,7 @@ QtObject {
         if (phase !== GreeterController.Ready)
             return false;
         if (!conversationActive
-                || (backend.state !== undefined && Number(backend.state) !== 2)
+                || (backend.state !== undefined && Number(backend.state) !== greetdReadyToLaunchState)
                 || (backend.user !== undefined && String(backend.user) !== ""
                     && String(backend.user) !== username)) {
             enterInfrastructureError("greetd is not ready to start this user's session", true);
@@ -278,9 +287,11 @@ QtObject {
     // Escape only retracts responses we still own. A reply already sent to
     // greetd cannot be recalled by editing the draft or by resetting focus.
     function discardQueuedResponse() {
-        if (!passwordQueued) return false;
+        if (!passwordQueued)
+            return false;
         queuedPassword = "";
-        if (queuedMethod === "password") queuedMethod = "";
+        if (queuedMethod === "password")
+            queuedMethod = "";
         clearGeneration += 1;
         return true;
     }

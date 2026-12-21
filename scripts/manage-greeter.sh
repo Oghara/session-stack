@@ -31,6 +31,8 @@ greetd_absent_marker="$originals_dir/greetd-hyprland.lua.absent"
 pam_absent_marker="$originals_dir/pam-greetd.absent"
 lock_file="$launcher_dir/.manage.lock"
 
+# --- Locking, release materialization and PAM scratch storage ---
+
 require_root() {
     if (( EUID != 0 )); then
         echo "Run this command with sudo." >&2
@@ -128,6 +130,8 @@ config_temp() {
         mktemp --tmpdir="$(dirname -- "$target")" ".$(basename -- "$target").XXXXXX"
     fi
 }
+
+# --- Transactional file replacement ---
 
 # Replacement journal. Each replaced file is snapshotted before the rename so a
 # failure before commit can put every touched path back as it was.
@@ -262,6 +266,8 @@ is_shared_object() {
 stage_dir=""
 work_dir=""
 next_link=""
+
+# --- Release staging and status ---
 
 deploy_release() {
     local mode=$1
@@ -494,6 +500,8 @@ status() {
     trap - EXIT
     return "$result"
 }
+
+# --- Activation and rollback ---
 
 is_packaged_candidate() {
     local candidate=$1 path=$2

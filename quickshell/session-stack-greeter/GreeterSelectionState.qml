@@ -17,10 +17,15 @@ QtObject {
     readonly property var selectedSystem: selectedSystemIndex >= 0
         && selectedSystemIndex < systems.length ? systems[selectedSystemIndex] : null
     readonly property string selectedUsername: selectedUser
-        ? selectedUser.username : manualUsername.trim()
-    readonly property string selectedUserLabel: selectedUser
-        ? (selectedUser.label || selectedUser.username) : selectedUsername === "" ? "OTHER USER"
-        : selectedUsername.toUpperCase()
+        ? selectedUser.username
+        : manualUsername.trim()
+    readonly property string selectedUserLabel: {
+        if (selectedUser)
+            return selectedUser.label || selectedUser.username;
+        if (selectedUsername === "")
+            return "OTHER USER";
+        return selectedUsername.toUpperCase();
+    }
     readonly property bool ready: selectedUsername !== "" && selectedSystem !== null
 
     readonly property var authenticationUser: users.find(user =>

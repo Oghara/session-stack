@@ -155,14 +155,22 @@ def configured_users(users: list[dict[str, str]], settings: dict[str, object]) -
     for user in users:
         capabilities = authentication_capabilities(user["username"], settings)
         if not settings["password"] and not any(capabilities.values()):
-            raise ValueError("Password is disabled but an eligible account has no detected biometric method; "
-                             "enable password or complete enrollment and stage again")
-        result.append({**user, "faceAuthenticationEnabled": capabilities["face"],
-                       "fingerprintAuthenticationEnabled": capabilities["fingerprint"]})
+            raise ValueError(
+                "Password is disabled but an eligible account has no detected biometric method; "
+                "enable password or complete enrollment and stage again"
+            )
+        result.append({
+            **user,
+            "faceAuthenticationEnabled": capabilities["face"],
+            "fingerprintAuthenticationEnabled": capabilities["fingerprint"],
+        })
+
     for method in ("face", "fingerprint"):
         if settings[method] == "on" and not any(user[f"{method}AuthenticationEnabled"] for user in result):
-            raise ValueError(f"{method} is on but no eligible account has a detected backend/device/enrollment; "
-                             "configure the backend, use auto, or turn it off")
+            raise ValueError(
+                f"{method} is on but no eligible account has a detected backend/device/enrollment; "
+                "configure the backend, use auto, or turn it off"
+            )
     return result
 
 
@@ -237,9 +245,20 @@ def main() -> int:
             print("No launchable desktop sessions were found.", file=sys.stderr)
             return 1
     try:
-        settings = DEFAULT_AUTHENTICATION if args.demo else load_authentication_config(args.config)
-        resolved = ([{**user, "faceAuthenticationEnabled": False, "fingerprintAuthenticationEnabled": False}
-                     for user in users] if args.demo else configured_users(users, settings))
+        if args.demo:
+            settings = DEFAULT_AUTHENTICATION
+            resolved = [
+                {
+                    **user,
+                    "faceAuthenticationEnabled": False,
+                    "fingerprintAuthenticationEnabled": False,
+                }
+                for user in users
+            ]
+        else:
+            settings = load_authentication_config(args.config)
+            resolved = configured_users(users, settings)
+
         document = qml_document(resolved, sessions, demo=args.demo, settings=settings)
         if args.write_policy:
             policy = method_policy(resolved, settings["password"])

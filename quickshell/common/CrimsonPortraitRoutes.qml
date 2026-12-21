@@ -1,22 +1,27 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
+import "CrimsonDeck.js" as Deck
 import "Timeline.js" as Timeline
 
 Item {
     id: spine
+
     required property var frame
     required property var layout
     required property bool animate
-    property bool cinematic: animate
     required property int watched
     required property bool inspecting
-    y: layout.boardY
+
+    property bool cinematic: animate
+
     readonly property real rail: layout.rail - y
     readonly property var route: frame.route
     readonly property color ink: frame.tracing ? Theme.danger : Theme.ink
     readonly property real port: layout.accessY - y
-    opacity: Timeline.span(frame.t, .33, .85)
+
+    y: layout.boardY
+    opacity: Timeline.span(frame.t, 0.33, 0.85)
 
     // Two cables on each side of the core, with the credential path in the middle.
     Repeater {
@@ -24,36 +29,50 @@ Item {
         Item {
             id: socket
             required property int index
+
             readonly property int side: index % 2 ? 1 : -1
-            readonly property bool spare: index === 3
+            readonly property bool spare: index === Deck.BREAKER
             readonly property real lane: 800 + side * (index < 2 ? 248 : 446)
-            readonly property real row: spine.layout.rows[index >> 1] + 33
+            readonly property real row: spine.layout.rows[Math.floor(index / 2)] + 33
             readonly property real topY: index < 2 ? 279 : 391
             readonly property bool lost: !spare && spine.frame.links[index].lost
             readonly property bool hit: !spare
                 && (spine.frame.threats.includes(index) || spine.frame.probe === index)
             readonly property bool chosen: spine.watched === index || hit
-            readonly property color pen: spare ? (spine.route.patch ? Theme.ink : Theme.host)
-                : lost || hit ? Theme.danger : Theme.daemonColors[index]
-            opacity: spine.watched < 0 || chosen || spare ? 1 : .38
+            readonly property color pen: {
+                if (spare)
+                    return spine.route.patch ? Theme.ink : Theme.host;
+                if (lost || hit)
+                    return Theme.danger;
+                return Theme.daemonColors[index];
+            }
+
+            opacity: spine.watched < 0 || chosen || spare ? 1 : 0.38
+
             CrimsonLink {
                 route: "M" + (800 + socket.side * 116) + " " + socket.topY
                     + "H" + (socket.lane - socket.side * 20) + "l" + (socket.side * 20) + " 20V"
                     + (socket.index < 2 ? socket.row - 54 : socket.row)
                     + (socket.index < 2 ? "" : "h" + (-socket.side * 46))
                 ink: socket.pen
-                hot: socket.chosen || socket.spare && spine.route.patch > 0
-                strength: socket.spare ? .25 + .75 * spine.route.patch : socket.lost ? .25 : 1
-                dashed: socket.lost || socket.spare && !spine.route.patch
+                hot: socket.chosen || (socket.spare && spine.route.patch > 0)
+                strength: {
+                    if (socket.spare)
+                        return 0.25 + 0.75 * spine.route.patch;
+                    return socket.lost ? 0.25 : 1;
+                }
+                dashed: socket.lost || (socket.spare && !spine.route.patch)
                 animate: spine.animate && !spine.frame.sessionOpen && !socket.lost
                     && (!socket.spare || spine.route.patch > 0)
                 reverse: !socket.hit
                 hostile: socket.hit
                 stream: socket.spare ? spine.route.patch > 0 : spine.frame.assist === socket.index
             }
+
             Item {
                 x: socket.lane
                 y: socket.topY + 55
+
                 Rectangle {
                     anchors.centerIn: parent
                     width: 18
@@ -69,8 +88,12 @@ Item {
                         color: socket.pen
                     }
                 }
+
                 DeckText {
-                    x: socket.index < 2 ? (socket.side < 0 ? -150 : 20) : (socket.side < 0 ? 20 : -150)
+                    x: {
+                        const onLeft = socket.index < 2 ? socket.side < 0 : socket.side > 0;
+                        return onLeft ? -150 : 20;
+                    }
                     y: -11
                     width: 130
                     height: 22
@@ -79,6 +102,7 @@ Item {
                     font.pixelSize: 16
                     text: socket.spare ? "AUX–04" : spine.frame.tasks[socket.index].target
                 }
+
                 CrimsonProtocol {
                     daemonIndex: socket.index
                     frame: spine.frame
@@ -87,6 +111,7 @@ Item {
             }
         }
     }
+
     CrimsonLink {
         route: "M800 456V" + spine.port
         ink: spine.ink
@@ -95,6 +120,7 @@ Item {
         reverse: spine.frame.tracing
         hostile: spine.frame.tracing
     }
+
     Repeater {
         model: 2
         CrimsonLink {
@@ -111,20 +137,30 @@ Item {
             hostile: spine.frame.tracing
         }
     }
+
     Item {
         x: 800
         y: spine.rail
+
         SwitchboardPath {
             path: "M-185 -16H185V16H-185Z"
             stroke: spine.ink
             fill: Theme.terminal.base
         }
+
         DeckText {
             anchors.centerIn: parent
             color: spine.ink
             font.pixelSize: 20
-            text: "DECK   //   " + (spine.frame.sessionOpen ? "RELEASED" : spine.route.patch ? "AUX BRIDGE"
-                : spine.route.sealed ? "LOCAL ONLY" : spine.frame.hops + " HOPS   " + spine.route.ms + " ms")
+            text: {
+                if (spine.frame.sessionOpen)
+                    return "DECK   //   RELEASED";
+                if (spine.route.patch)
+                    return "DECK   //   AUX BRIDGE";
+                if (spine.route.sealed)
+                    return "DECK   //   LOCAL ONLY";
+                return "DECK   //   " + spine.frame.hops + " HOPS   " + spine.route.ms + " ms";
+            }
         }
     }
 }
