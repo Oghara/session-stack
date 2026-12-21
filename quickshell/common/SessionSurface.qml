@@ -6,8 +6,6 @@ import "CrimsonDeck.js" as Art
 
 FocusScope {
     id: surface
-    required property bool previewMode
-    required property string displayName
     required property string passwordStatus
     required property string faceStatus
     required property string fingerprintStatus
@@ -27,10 +25,6 @@ FocusScope {
     signal closeMenuRequested()
     signal discardQueuedRequested()
     signal focusRequested()
-    signal interacted()
-    property bool authenticationMode: false
-    property bool demoUnlock: false
-    property bool demoDanger: false
 
     signal submitted(string secret)
     signal biometricRetryRequested()
@@ -41,7 +35,6 @@ FocusScope {
     readonly property var layout: portrait ? Portrait.layout(stage.width,stage.height) : Art.layout(stage.width,stage.height,stage.room)
     readonly property real panelScale: stage.scale * layout.accessScale
     readonly property real sceneTime: flow.sceneTime
-    readonly property bool recovering: flow.recovering
     readonly property string terminalPhase: flow.terminalPhase
     onTerminalPhaseChanged: if (chrome) chrome.syncClock()
     readonly property bool cinematic: !reducedMotion && !flow.sleepPending
@@ -55,14 +48,12 @@ FocusScope {
             access.restoreFocus();
     }
     readonly property bool inputReady: flow.inputReady
-    readonly property var frame: flow.frame
     readonly property color accent: Theme.ink
 
     function interact() {
         if (chrome) chrome.syncClock();
         focusRequested();
         flow.interact();
-        interacted();
     }
     function wake() { interact(); access.focusPassword(); }
     function focusInput() {
@@ -120,7 +111,6 @@ FocusScope {
             forceActiveFocus();
             if (inputReady) Qt.callLater(restoreInput);
         }
-        if (demoUnlock || demoDanger) wake();
     }
     // Observe movement anywhere, including over the password field and the
     // interactive deck. Hover alone must neither wake the clock nor move focus.
@@ -177,10 +167,6 @@ FocusScope {
             return;
         }
         interact();
-    }
-    Timer {
-        interval: 3300; running: surface.previewMode && !surface.authenticationMode && (surface.demoUnlock || surface.demoDanger)
-        onTriggered: surface.flow.resolve(surface.demoUnlock)
     }
 
     readonly property var visual: flow.visual

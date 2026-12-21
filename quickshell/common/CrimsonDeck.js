@@ -6,15 +6,12 @@
 .import "Narrative.js" as Narrative
 
 // Presentation only. This module never sees credentials or a login backend.
-var bg=Theme.background,mono=Theme.mono,pixel=Theme.pixel;
-var host=Theme.host, white=Theme.paper, sub=Theme.muted, err=Theme.danger;
-const ink=Theme.ink, violet=Theme.violet;
+var host=Theme.host, white=Theme.paper, err=Theme.danger;
+const ink=Theme.ink;
 function span(t,a,b){return T.span(t,a,b)}
 function launchTime(i){return T.launch[i]}
 function branchInk(i){return Theme.branches[i]}
 function tones(){return Theme.terminal}
-function iceBlue(){return '#76cbff'}
-function warningInk(){return Theme.warning}
 var programNames=['WRAITH','GHOST','LEECH'];
 var targets=['LOGIN PROMPT','TRACE SCANNER','ICE RELAY'];
 var paneX=[0,474,990],paneWidth=[474,516,450];
@@ -226,7 +223,7 @@ function healthStyle(pct,f){
   return {color:ink,status:f.t<T.relayAssault?'RALLYING':f.iceIntegrity>0?'PEAK LOAD':'COOLING'};
  }
  if(f.denied||f.alarm&&f.t>=T.lastProxyLost)return {color:err,status:'ISOLATED'};
- if(f.recovering)return {color:iceBlue(),status:'REBUILDING'};
+ if(f.recovering)return {color:'#76cbff',status:'REBUILDING'};
  if(f.state===1&&f.t<1.3)return {color:tones().dim,status:'STANDBY'};
  const level=pct>=90?0:pct>=70?1:pct>=55?2:3;
  return {
@@ -258,7 +255,6 @@ function channelState(f,method,login,fx,serviceFailed){
  const error=serviceFailed?'Authentication unavailable':['Incorrect password','Face not recognized','Fingerprint not recognized'][method] || 'Access denied';
  const t=f.t;
  const ready=f.state===2;
- const methodId=method;
  let prefix='mt:/auth',text='',title='Credential channel',note='',start=0,paint=host,owned=false;
  let progress=0,label='HOST LOCK',stamp=0;
  const set=(s,p,line,hint,take=false)=>{
@@ -267,7 +263,7 @@ function channelState(f,method,login,fx,serviceFailed){
  if(ready){
   title=login?'Sign in':'Unlock session';prefix='runner@03';owned=true;paint=ink;
   label=login?'':'OPERATOR   /   NODE 03';
-  text=['Enter password','Face recognition','Fingerprint scan'][methodId];
+  text=['Enter password','Face recognition','Fingerprint scan'][method];
  }else if(f.denied){
   title='Access denied';label='BLACK ICE  /  SEALED  '+['I','II','III','IV'][f.level-1];paint=err;
   prefix='ice@03';text=error;note='PROXY CHAIN DISCONNECTED  /  PATCH READY';
@@ -321,7 +317,7 @@ function channelState(f,method,login,fx,serviceFailed){
    text=text.slice(0,count)+scrambled;
   }
  }
- return {ready,running,prefix,text,title,note,paint,owned,progress,label,stamp,methodId}
+ return {ready,running,prefix,text,title,note,paint,owned,progress,label}
 }
 
 function botName(i,j){return 'B'+String(i*botsPerDaemon+j+1).padStart(2,'0')}

@@ -59,13 +59,53 @@ validate_auxiliary_target() {
     fi
 }
 
+# pam_faillock expects a user-owned, group-writable file. Keep the parent
+# root-owned so the locker cannot replace another account's tally.
+prepare_tally_rule() {
+    account=$1
+    if [[ ! $account =~ ^[a-zA-Z_][a-zA-Z0-9_.-]*$ ]] ||
+            ! account_uid=$(id -u -- "$account") || [[ $account_uid == 0 ]]; then
+        echo "Specify a non-root desktop username after apply." >&2
+        return 1
+    fi
+    tally=/run/session-stack-faillock/$account
+    rule=/etc/tmpfiles.d/session-stack-faillock-$account.conf
+    rule_text="f $tally 0660 $account root - -"
+    if [[ -L $rule || ( -e $rule && ! -f $rule ) ]] ||
+            { [[ -f $rule ]] && ! cmp --silent "$rule" - <<<"$rule_text"; }; then
+        echo "Refusing to overwrite unexpected tally rule: $rule" >&2
+        return 1
+    fi
+}
+
+tally_directory_safe() {
+    [[ -d /run/session-stack-faillock && ! -L /run/session-stack-faillock &&
+        $(stat -c '%u:%g:%a' /run/session-stack-faillock) == 0:0:755 ]]
+}
+
+tally_safe() {
+    [[ -f $tally && ! -L $tally &&
+        $(stat -c '%u:%g:%a' "$tally") == "$account_uid:0:660" ]]
+}
+
 install_auxiliary_files() {
+    if [[ -e /run/session-stack-faillock || -L /run/session-stack-faillock ]] &&
+            ! tally_directory_safe; then
+        echo "Unsafe lock faillock directory owner or mode." >&2
+        return 1
+    fi
     install --owner=root --group=root --mode=0644 "$faillock_source" "$faillock_target"
     install --owner=root --group=root --mode=0644 "$tmpfiles_source" "$tmpfiles_target"
+    install --owner=root --group=root --mode=0644 /dev/stdin "$rule" <<<"$rule_text"
     systemd-tmpfiles --create "$tmpfiles_target"
-
-    if [[ $(stat -c '%U:%G:%a' /run/session-stack-faillock) != root:root:755 ]]; then
-        echo "Unsafe lock faillock directory owner or mode." >&2
+    if ! tally_directory_safe; then
+        echo "Could not provision a safe lock faillock directory." >&2
+        return 1
+    fi
+    # Type f preserves a live lockout when reinstalling the service.
+    systemd-tmpfiles --create "$rule"
+    if ! tally_safe; then
+        echo "Could not provision a private lock tally for $account." >&2
         return 1
     fi
 }
@@ -98,38 +138,36 @@ remove_service() {
     echo "Removed $target_file"
 }
 
+file_status() {
+    if [[ ! -e $2 ]]; then
+        echo "missing: $2"
+    elif cmp --silent "$1" "$2"; then
+        echo "current: $2"
+    else
+        echo "different: $2"
+    fi
+}
+
 show_status() {
-    local mapping
     local service_name
-    local source_file
-    local target_file
-
     for service_name in "${service_names[@]}"; do
-        source_file="${source_dir}/${service_name}"
-        target_file="/etc/pam.d/${service_name}"
+        file_status "$source_dir/$service_name" "/etc/pam.d/$service_name"
+    done
+    file_status "$faillock_source" "$faillock_target"
+    file_status "$tmpfiles_source" "$tmpfiles_target"
 
-        if [[ ! -e $target_file ]]; then
-            echo "missing: $target_file"
-        elif cmp --silent "$source_file" "$target_file"; then
-            echo "current: $target_file"
+    local file user found_tally=0
+    for file in /etc/tmpfiles.d/session-stack-faillock-*.conf; do
+        [[ -e $file || -L $file ]] || continue
+        found_tally=1
+        user=${file##*/session-stack-faillock-}
+        if prepare_tally_rule "${user%.conf}" 2>/dev/null && tally_directory_safe && tally_safe; then
+            echo "current: $rule and $tally"
         else
-            echo "different: $target_file"
+            echo "missing or unsafe tally or rule: $file"
         fi
     done
-
-    for mapping in \
-        "$faillock_source|$faillock_target" \
-        "$tmpfiles_source|$tmpfiles_target"; do
-        source_file=${mapping%%|*}
-        target_file=${mapping#*|}
-        if [[ ! -e $target_file ]]; then
-            echo "missing: $target_file"
-        elif cmp --silent "$source_file" "$target_file"; then
-            echo "current: $target_file"
-        else
-            echo "different: $target_file"
-        fi
-    done
+    (( found_tally )) || echo "No per-account tally rules installed."
 }
 
 validate_targets() {
@@ -142,6 +180,7 @@ validate_targets() {
 
 case "${1:-apply}" in
     apply)
+        prepare_tally_rule "${2:-${SUDO_USER:-}}"
         validate_targets
         validate_auxiliary_target "$faillock_source" "$faillock_target"
         validate_auxiliary_target "$tmpfiles_source" "$tmpfiles_target"
@@ -160,12 +199,20 @@ case "${1:-apply}" in
         for service_name in "${service_names[@]}"; do
             remove_service "$service_name"
         done
+        # Leave active counts in /run until reboot. Keep locally edited rules.
+        for file in /etc/tmpfiles.d/session-stack-faillock-*.conf; do
+            [[ -f $file && ! -L $file ]] || continue
+            user=${file##*/session-stack-faillock-}
+            if prepare_tally_rule "${user%.conf}"; then
+                rm -- "$file"
+            fi
+        done
         ;;
     status)
         show_status
         ;;
     *)
-        echo "Usage: $0 [apply|remove|status]" >&2
+        echo "Usage: $0 [apply [USER]|remove|status]" >&2
         exit 2
         ;;
 esac

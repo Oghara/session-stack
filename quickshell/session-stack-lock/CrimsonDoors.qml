@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "common/Timeline.js" as Timeline
 
 // Each shutter carries its own half of the same completed session frame.
 // The space between them is transparent, including the last frame.
@@ -11,14 +12,10 @@ Item {
     readonly property bool ready: leftWing.status === Image.Ready && rightWing.status === Image.Ready
     readonly property bool failed: leftWing.status === Image.Error || rightWing.status === Image.Error
     readonly property real unit: Math.min(width / 1600, height / 900)
-    readonly property real seam: ease(progress, .04, .27)
-    readonly property real travel: ease(progress, .23, 1)
+    readonly property real seam: Timeline.span(progress, .04, .27)
+    readonly property real travel: Timeline.span(progress, .23, 1)
     readonly property real gap: Math.ceil(width / 2) * travel
-    readonly property real light: (1 - ease(progress, .85, 1)) * seam
-    function ease(t, start, end) {
-        const u = Math.max(0, Math.min(1, (t-start)/(end-start)));
-        return u*u*(3-2*u);
-    }
+    readonly property real light: (1 - Timeline.span(progress, .85, 1)) * seam
 
     component Shutter: Item {
         id: wing
@@ -41,7 +38,7 @@ Item {
             visible: doors.farewell && opacity > 0
             anchors.fill: parent
             color: "#050508"
-            opacity: 1 - doors.ease(doors.progress, .03, .23)
+            opacity: 1 - Timeline.span(doors.progress, .03, .23)
         }
         // The locking seam ignites at the credential port, then splits.
         Item {
@@ -90,7 +87,7 @@ Item {
         color: "#d0f7ff"
         width: Math.max(2, 3 * doors.unit)
         height: 108 * doors.unit + doors.seam * (doors.height - 108 * doors.unit)
-        opacity: 1 - doors.ease(doors.progress, .12, .27)
+        opacity: 1 - Timeline.span(doors.progress, .12, .27)
     }
     Shutter { id: leftWing; side: -1 }
     Shutter { id: rightWing; side: 1 }

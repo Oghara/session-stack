@@ -10,13 +10,15 @@ TestCase {
         QtObject {
             property bool active: false
             property int starts: 0
+            property bool failStart: false
+            property bool delayAbort: false
             property string response: ""
             signal prompt(string text, bool required, bool visible)
             signal completed(bool success)
             signal failed(string reason)
-            function start() { starts++; active = true; return true; }
+            function start() { starts++; if (failStart) return false; active = true; return true; }
             function respond(text) { response = text; }
-            function abort() { active = false; }
+            function abort() { if (!delayAbort) active = false; }
         }
     }
     Component {
@@ -35,10 +37,8 @@ TestCase {
             biometricsEnabled: false
             realLock: false
             sessionSecure: false
-            localAuthCheck: true
             faceEnabled: false
             fingerprintEnabled: false
-            initialStatusText: "Ready"
         }
     }
     Component {
@@ -53,7 +53,7 @@ TestCase {
             sleepPending: controller.systemSleepPending
             preview: false
             onQuarantineRequested: controller.enterQuarantine()
-            onRecovered: controller.leaveQuarantine(false)
+            onRecovered: controller.leaveQuarantine()
         }
     }
     Component {
@@ -94,7 +94,6 @@ TestCase {
     function secureFakeLock() {
         // All channels are inert test objects. No compositor or PAM is used.
         auth.requestedMode = "lock";
-        auth.localAuthCheck = false;
         auth.realLock = true;
         auth.sessionSecure = true;
         auth.handleSessionSecurityChanged(true);
@@ -217,6 +216,41 @@ TestCase {
         verify(!auth.accepted);
         verify(!handoff.complete());
     }
+    function test_biometricErrorsWithoutCompletionCanRetry() {
+        auth.biometricsEnabled = auth.faceEnabled = auth.fingerprintEnabled = true;
+        auth.handleLidState("open");
+        verify(auth.requestFaceAuthentication());
+        auth.faceChannel.prompt("unexpected", true, false);
+        verify(auth.faceStatus.includes("Unexpected Face"));
+        auth.fingerprintChannel.failed("reader disconnected");
+        verify(auth.fingerprintStatus.includes("reader disconnected"));
+        verify(auth.requestFaceAuthentication());
+        verify(auth.requestFingerprintAuthentication());
+        compare(auth.faceChannel.starts, 2);
+        compare(auth.fingerprintChannel.starts, 2);
+        verify(!auth.accepted);
+    }
+    function test_explicitRetryWaitsForAbortedReader() {
+        auth.biometricsEnabled = auth.fingerprintEnabled = true;
+        auth.handleLidState("open");
+        const reader = auth.fingerprintChannel;
+        reader.delayAbort = true;
+        verify(auth.requestFingerprintAuthentication());
+        verify(auth.requestFingerprintAuthentication());
+        verify(auth.fingerprintStatus.includes("Restarting"));
+        reader.completed(true);
+        verify(!auth.accepted);
+        compare(reader.starts, 1);
+        reader.active = false;
+        tryCompare(reader, "starts", 2);
+        verify(reader.active);
+        verify(auth.requestFingerprintAuthentication());
+        auth.pauseForSleep();
+        reader.active = false;
+        wait(30);
+        compare(reader.starts, 2);
+        verify(!auth.accepted);
+    }
     function test_sleepClearsWithoutSurfacesAndDrainsAbortedContext() {
         secureFakeLock();
         const before = auth.clearGeneration;
@@ -291,20 +325,30 @@ TestCase {
         verify(auth.responseSecret);
         verify(!auth.accepted);
     }
-    function test_sleepInvalidatesPendingResponse() {
+    function test_passiveFingerprintScanDoesNotHoldTheTerminalAwake() {
+        auth.biometricsEnabled = true;
+        auth.faceEnabled = true;
+        auth.fingerprintEnabled = true;
+        auth.handleLidState("open");
+        verify(auth.fingerprintChannel.active);
+        verify(auth.workersActive);
+        verify(!auth.idleBlocked);
+        verify(auth.requestFaceAuthentication());
+        verify(auth.idleBlocked);
+        auth.faceChannel.active = false;
+        auth.submit("fixture");
+        verify(auth.idleBlocked);
+    }
+    function test_resumeRestoresAuthenticationWithoutAcceptingStaleResults() {
         requestSecondPrompt();
-        auth.pauseForSleep();
+        auth.handleSleepEvent("sleep");
+        verify(auth.systemSleepPending);
         verify(!password.active);
         verify(!auth.awaitingResponse);
         password.completed(true);
         verify(!auth.accepted);
         auth.submit("late response");
         compare(password.starts, 1);
-    }
-    function test_resumeRestoresAuthenticationWithoutAcceptingStaleResults() {
-        requestSecondPrompt();
-        auth.handleSleepEvent("sleep");
-        verify(auth.systemSleepPending);
         auth.handleSleepEvent("ready");
         verify(auth.systemSleepPending);
         auth.handleSleepEvent("resume");
@@ -320,6 +364,52 @@ TestCase {
         verify(password.active);
         compare(password.starts, 2);
     }
+    function test_recoveryRearmsOnlyEligibleFingerprint_data() {
+        return [{tag: "open", lid: "open"}, {tag: "closed", lid: "closed"}];
+    }
+    function test_recoveryRearmsOnlyEligibleFingerprint(data) {
+        const flow = createTemporaryObject(flowFactory, this, {controller: auth, reducedMotion: true});
+        auth.biometricsEnabled = auth.faceEnabled = auth.fingerprintEnabled = true;
+        flow.wake();
+        auth.handleLidState("open");
+        verify(auth.requestFaceAuthentication());
+        auth.submit("fixture");
+        password.active = false;
+        password.completed(false);
+        verify(auth.quarantined);
+        verify(!auth.workersActive);
+        auth.handleLidState(data.lid);
+        auth.fingerprintChannel.completed(true);
+        verify(!auth.accepted);
+        verify(flow.inject());
+        verify(flow.inputReady);
+        verify(!auth.quarantined);
+        verify(!auth.rejected);
+        verify(!auth.faceChannel.active);
+        compare(auth.fingerprintChannel.active, data.lid === "open");
+        verify(!auth.fingerprintStatus.includes("quarantine"));
+        auth.handleLidState("open");
+        verify(auth.fingerprintChannel.active);
+        compare(auth.fingerprintChannel.starts, 2);
+        compare(auth.faceChannel.starts, 1);
+    }
+    function test_recoveryPreservesReaderFailureLimit() {
+        auth.biometricsEnabled = auth.fingerprintEnabled = true;
+        auth.fingerprintChannel.failStart = true;
+        auth.handleLidState("open");
+        for (let n = 0; n < 2; n++) {
+            auth.handleLidState("closed");
+            auth.handleLidState("open");
+        }
+        verify(auth.fingerprintStatus.includes("PAM could not start"));
+        verify(auth.fingerprintStatus.includes("paused"));
+        auth.enterQuarantine();
+        auth.leaveQuarantine();
+        verify(auth.fingerprintStatus.includes("paused"));
+        verify(auth.requestFingerprintAuthentication());
+        verify(!auth.fingerprintStatus.includes("paused"));
+    }
+
     function test_sleepEndsQuarantine_data() {
         return [{ tag: "rejected", infrastructure: false },
                 { tag: "infrastructure error", infrastructure: true }];

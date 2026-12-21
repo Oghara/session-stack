@@ -173,19 +173,16 @@ Item {
                         path: "M0 -3H-1V-4H-3V-5H-5V-2H-4V-4H-3V-3H-1V-2H0Z"
                         fill: sprite.ink
                     }
-                    // Persistent copper wing-strut splice on left wing after recovery.
                     PixelPath {
                         visible: wing.index === 0 && sprite.markLevel >= 1 && !sprite.dead
                         path: "M-4 -3h1v4h-1ZM-3 -1h2v1h-2Z"
                         fill: sprite.copper
                     }
-                    // Overclocked wingtip nodes at veteran repair tier.
                     PixelPath {
                         visible: sprite.markLevel >= 3 && !sprite.dead
                         path: "M-5 -5h1v2h-1Z"
                         fill: sprite.copperBright
                     }
-                    // Overload crackle on right wingtip under fire.
                     PixelPath {
                         visible: wing.index === 1 && !sprite.dead && (sprite.dmg > .2 || sprite.impact > .1)
                         path: "M-5 -4h1v2h-1ZM-3 1h1v2h-1Z"
@@ -196,7 +193,6 @@ Item {
             }
         }
 
-        // Core 5-layer vector pixel portrait.
         Item {
             id: face
             x: sprite.safeBranch === 0
@@ -235,7 +231,6 @@ Item {
             }
         }
 
-        // Twice-repaired dropout scanline (gated by live).
         PixelPath {
             visible: sprite.dropout > .01
             x: sprite.dropout * 1.5
@@ -247,20 +242,17 @@ Item {
         // Wraith: expressive fox eyes, dead visor cross-slits, and horizontal signal-shear tears.
         Item {
             visible: sprite.safeBranch === 0
-            // Alert / casting / targeted eye flare.
             PixelPath {
                 visible: !sprite.dead && (sprite.alert || sprite.casting || sprite.targeted || sprite.active)
                 path: "M6 12h2v1H6ZM8 13h2v1H8ZM16 12h2v1h-2ZM14 13h2v1h-2Z"
                 fill: sprite.targeted ? sprite.dangerInk : sprite.casting ? sprite.light : sprite.ink
                 opacity: sprite.targeted || sprite.casting ? .95 : .65
             }
-            // Dead blanked X-slit visor fracture.
             PixelPath {
                 visible: sprite.dead
                 path: "M6 11h1v1H6ZM8 13h1v1H8ZM8 11h1v1H8ZM6 13h1v1H6ZM15 11h1v1h-1ZM17 13h1v1h-1ZM17 11h1v1h-1ZM15 13h1v1h-1Z"
                 fill: sprite.black
             }
-            // Displaced interference mask bands on phase, damage, or hit.
             Item {
                 visible: sprite.phase > .01 || sprite.dmg > .15
                 opacity: Math.max(sprite.phase, sprite.dmg * .85)
@@ -293,7 +285,6 @@ Item {
                 : blink
             readonly property real focusScale: sprite.targeted || sprite.alert ? .78 : sprite.casting ? 1.1 : 1
             transform: Scale { origin.y: 11.5; yScale: iris.shutterY }
-            // Outer optical bezel.
             PixelPath {
                 path: "M9 8H15V9H16V10H17V13H16V14H15V15H9V14H8V13H7V10H8V9H9Z"
                 fill: sprite.dead ? "#4c1b28"
@@ -301,12 +292,10 @@ Item {
                     : sprite.alert ? sprite.warnInk
                     : sprite.ink
             }
-            // Sclera / optical lens dome.
             PixelPath {
                 path: "M9 9H15V10H16V13H15V14H9V13H8V10H9Z"
                 fill: sprite.dead ? "#261019" : sprite.light
             }
-            // Moving pupil assembly.
             Item {
                 visible: !sprite.dead
                 x: sprite.live ? sprite.gazeX * 1.65 : (sprite.targeted ? sprite.gazeX * 1.3 : 0)
@@ -321,7 +310,6 @@ Item {
                     PixelPath { path: "M0 -1.5h1.5v1.5H0Z"; fill: sprite.light }
                 }
             }
-            // Dead collapsed optical core + dim ember.
             PixelPath {
                 visible: sprite.dead
                 path: "M10.5 10h3v3h-3Z"
@@ -333,7 +321,6 @@ Item {
                 fill: sprite.dangerInk
                 opacity: .85
             }
-            // Targeting reticle ticks around the lens during alert / targeted / casting.
             SwitchboardPath {
                 visible: !sprite.dead && (sprite.alert || sprite.targeted || sprite.casting)
                 path: "M6.5 9.5H5.2M17.5 9.5H18.8M6.5 13.5H5.2M17.5 13.5H18.8M12 7.2V5.8M12 15.8V17.2"
@@ -341,7 +328,6 @@ Item {
                 thickness: .7
                 opacity: sprite.targeted ? 1 : .85
             }
-            // Radial lens shatter cracks (hairline starts above 45% damage, full spiderweb on death).
             SwitchboardPath {
                 visible: sprite.dead || sprite.dmg > .45
                 path: sprite.dead
@@ -360,7 +346,6 @@ Item {
             readonly property real jawDrop: sprite.dead ? 1.5
                 : sprite.dmg > .2 ? .8 + 1.3 * sprite.dmg
                 : pulse * (.45 + 1.3 * sprite.effectiveEnergy + (sprite.casting ? .65 : 0))
-            // Eyes (bright normal, crimson flare under fire, dim burnt sockets when dead).
             PixelPath {
                 path: "M7.5 10.75H9.5V12H11V13H8V12H7.5ZM16.5 10.75H14.5V12H13V13H16V12H16.5Z"
                 fill: sprite.dead ? "#3d1624" : sprite.targeted ? sprite.dangerInk : sprite.light
@@ -372,18 +357,15 @@ Item {
                 fill: sprite.dangerInk
                 opacity: .55
             }
-            // Hinged lower jaw.
             PixelPath {
                 y: parent.jawDrop
                 path: "M7 17H9V18H15V17H17V19H15V20H9V19H7Z"
                 fill: sprite.middle
             }
-            // Fangs.
             PixelPath {
                 path: "M8 15H10V19H9V18H8ZM16 15H14V19H15V18H16Z"
                 fill: sprite.dead ? "#9a5c64" : sprite.light
             }
-            // Inner mouth siphon core.
             PixelPath {
                 visible: !sprite.dead
                 path: "M11 16h2v1h-2Z"
@@ -392,7 +374,6 @@ Item {
             }
         }
 
-        // Reconstruction scan sweep across the 24x24 portrait during PID reload.
         Rectangle {
             visible: sprite.mounting > .02 && !sprite.dead
             x: 1; y: 2 + 20 * (1 - sprite.mounting)

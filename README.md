@@ -104,6 +104,13 @@ PAM appear in the same conversation. Portrait
 displays get their own layout. Set `SESSION_STACK_LOCK_REDUCED_MOTION=1` to
 skip the transition animations.
 
+## Suspend and hibernate
+
+`./session-stack suspend` and `./session-stack hibernate` check the lock before
+requesting sleep. See [sleep setup](docs/sleep.md) for the first test, locking
+on lid close and recovering a laptop screen that stays dark after wake.
+Both background services are optional.
+
 ## Login screen (optional)
 
 The same interface can replace your greetd greeter, adding an account picker,

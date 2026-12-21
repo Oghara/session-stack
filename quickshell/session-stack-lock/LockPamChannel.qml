@@ -7,7 +7,6 @@ Item {
     id: channel
 
     required property string config
-    required property string configDirectory
 
     readonly property bool active: pam.active
 
@@ -34,7 +33,6 @@ Item {
     PamContext {
         id: pam
         config: channel.config
-        configDirectory: channel.configDirectory
 
         onPamMessage: channel.prompt(pam.message, pam.responseRequired, pam.responseVisible)
         onCompleted: result => channel.completed(result === PamResult.Success)

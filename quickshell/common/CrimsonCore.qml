@@ -29,14 +29,10 @@ Item {
     readonly property bool waking: frame.state === 1
     readonly property bool zooming: cinematic && waking && t < .74
     readonly property bool interactive: visible && t > 0 && !zooming
-    opacity: waking ? span(t, 0, .32) : 1
+    opacity: waking ? Timeline.span(t, 0, .32) : 1
     focus: false
     activeFocusOnTab: false
 
-    function span(v, a, b) {
-        const x = Math.min(1, Math.max(0, (v - a) / (b - a)));
-        return x * x * (3 - 2 * x);
-    }
     function tint(a, b, r) {
         a = Qt.color(a); b = Qt.color(b);
         return Qt.rgba(a.r * (1 - r) + b.r * r, a.g * (1 - r) + b.g * r, a.b * (1 - r) + b.b * r, 1);
@@ -51,7 +47,7 @@ Item {
     function impactAt(i) {
         const a = killAge(i);
         if (a < 0 || a >= .55) return 0;
-        return span(a, 0, .055) * (1 - span(a, .055, .55));
+        return Timeline.span(a, 0, .055) * (1 - Timeline.span(a, .055, .55));
     }
     function recoilXAt(i) {
         const a = killAge(i);
@@ -102,8 +98,8 @@ Item {
     Behavior on lookX { enabled: core.animate; SmoothedAnimation { velocity: 2.4 } }
     Behavior on lookY { enabled: core.animate; SmoothedAnimation { velocity: 2.4 } }
 
-    readonly property real expand: span(t, -.28, .64)
-    readonly property real motion: span(t, -.50, .74)
+    readonly property real expand: Timeline.span(t, -.28, .64)
+    readonly property real motion: Timeline.span(t, -.50, .74)
 
     // Reusable strongly-typed layer plate bound to frame state and sampleable impact recoil.
     component CoreLayer: CrimsonPlate {
@@ -180,7 +176,6 @@ Item {
             : core.tint(upper.ink, lower.ink, .5)
         readonly property real flowPhase: core.animate && !severed ? (core.clock * 1.9 + bridgeIndex * .45) % 1 : .5
 
-        // Four isometric bus risers (outer-left, inner-left, inner-right, outer-right).
         Repeater {
             model: [-68, -26, 26, 68]
             Item {
@@ -189,7 +184,6 @@ Item {
                 required property real modelData
                 readonly property real rx: modelData
                 readonly property bool inner: Math.abs(rx) < 40
-                // Underside anchor on upper plate vs top-deck socket on lower plate.
                 readonly property real uOffY: 26 + (122 - Math.abs(rx)) * (56 / 122) - 4
                 readonly property real lOffY: (122 - Math.abs(rx)) * (54 / 122) - (inner ? 5 : 3)
                 readonly property real x1: bridge.upper.x + rx
@@ -201,7 +195,6 @@ Item {
 
                 Shape {
                     preferredRendererType: Shape.CurveRenderer
-                    // Lower deck socket pad.
                     ShapePath {
                         strokeColor: bridge.pinColor; strokeWidth: 1.2; fillColor: "#0a0610"
                         joinStyle: ShapePath.MiterJoin; capStyle: ShapePath.FlatCap
@@ -212,7 +205,6 @@ Item {
                                 + "L" + riser.x2.toFixed(1) + " " + (riser.y2 + 2.6).toFixed(1) + "Z"
                         }
                     }
-                    // Armored sleeve housing (splits with visible fracture gap when severed).
                     ShapePath {
                         strokeColor: "#140b15"; strokeWidth: riser.inner ? 5 : 4.2; fillColor: "transparent"
                         capStyle: ShapePath.FlatCap
@@ -228,7 +220,6 @@ Item {
                                   + "L" + riser.x2.toFixed(1) + " " + riser.y2.toFixed(1)
                         }
                     }
-                    // Lit inner bus trace / reconstruction alignment beam.
                     ShapePath {
                         strokeColor: bridge.pinColor
                         strokeWidth: bridge.rebuilding ? 2.2 : riser.inner ? 1.8 : 1.4
@@ -246,7 +237,6 @@ Item {
                                   + "L" + riser.x2.toFixed(1) + " " + riser.y2.toFixed(1)
                         }
                     }
-                    // Severed break-gap warning caps on fractured couplers.
                     ShapePath {
                         strokeColor: bridge.severed && (riser.y2 - riser.y1) > 8 ? Theme.danger : "transparent"
                         strokeWidth: bridge.severed && (riser.y2 - riser.y1) > 8 ? 1.8 : 0
@@ -261,7 +251,6 @@ Item {
                         }
                     }
                 }
-                // Ambient live data pulse bead along inner data spines (gated by core.animate).
                 Rectangle {
                     visible: core.animate && riser.inner && !bridge.severed && !bridge.rebuilding && (riser.y2 - riser.y1) > 7
                     readonly property real u: bridge.hot ? 1 - bridge.flowPhase : bridge.flowPhase
@@ -280,7 +269,7 @@ Item {
         id: seed
         visible: core.zooming && opacity > 0.001
         y: 107 * (1 - core.motion)
-        opacity: core.span(core.t, -.61, -.32) * (1 - core.span(core.t, .01, .37))
+        opacity: Timeline.span(core.t, -.61, -.32) * (1 - Timeline.span(core.t, .01, .37))
         readonly property real radius: 38 + 160 * core.expand
         Shape {
             preferredRendererType: Shape.CurveRenderer
@@ -307,7 +296,7 @@ Item {
         }
         Shape {
             x: -29; y: -22; scale: 58 / 64; transformOrigin: Item.TopLeft
-            opacity: 1 - core.span(core.t, -.27, .14)
+            opacity: 1 - Timeline.span(core.t, -.27, .14)
             preferredRendererType: Shape.CurveRenderer
             ShapePath {
                 strokeColor: "transparent"; fillColor: core.host
@@ -319,7 +308,7 @@ Item {
 
     Item {
         id: art
-        opacity: core.zooming ? core.span(core.t, -.23, .09) : 1
+        opacity: core.zooming ? Timeline.span(core.t, -.23, .09) : 1
         visible: opacity > 0.001
         transform: [
             Scale { xScale: core.zooming ? .26 + .74 * core.expand : 1; yScale: xScale },
@@ -338,7 +327,6 @@ Item {
             }
         }
 
-        // Dotted orbit rings, sliding slightly against the pointer.
         Shape {
             x: -2 * core.lookX; y: -1.5 * core.lookY
             preferredRendererType: Shape.CurveRenderer
@@ -355,7 +343,6 @@ Item {
             }
         }
 
-        // Ground bay cradle shadow under Layer 2 so the stack sits physically in the chassis.
         Shape {
             z: 1
             x: layer2.x * .4; y: layer2.y + 38
@@ -477,7 +464,6 @@ Item {
                     }
                 }
             }
-            // Containment lock ticks inside the corners during failed closure.
             ShapePath {
                 strokeColor: core.closure > .05 ? Theme.danger : "transparent"
                 strokeWidth: core.closure > .05 ? 2 : 0; fillColor: "transparent"

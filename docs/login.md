@@ -22,10 +22,18 @@ usable methods for the selected account; on also refuses staging when no account
 can use that method. With password disabled, every discovered account must have
 a usable biometric method. Unknown manual usernames cannot use biometric routes.
 
-Review `system/greetd/` and `system/pam.d/greetd-*` before staging. Both
-`system/greetd/hyprland-session-stack.lua` and `hyprland-regreet.lua` default to
-`kb_layout = "us"`. Set your keyboard layout in both files so password entry uses
-the layout you expect in the login and recovery screens.
+PAM reads the active release's password setting and per-account biometric
+permissions. Restage after changing enrollments. A missing policy blocks login.
+Disabling passwords also blocks password login through ReGreet.
+
+Before staging or upgrading, verify that you can log in on a TTY. Review
+`system/pam.d/greetd-*` and check `kb_layout` in both
+`system/greetd/hyprland-session-stack.lua` and `system/greetd/hyprland-regreet.lua`.
+Both default to `"us"`.
+
+If you're upgrading from the old PAM rules, run `activate --recovery-ready`
+at the machine. It updates PAM and the release together. The `stage` command
+refuses to replace an older active selector on its own.
 
 Staging discovers host accounts and desktop session files, writes a host-only
 inventory outside the checkout, compiles the login PAM module, and installs a
@@ -76,11 +84,12 @@ ReGreet configuration. It takes effect on the next greetd start.
 
 Stage, activate and rollback serialize through `.manage.lock` in
 `/usr/local/lib/session-stack-greeter`. Stage builds the release and shared
-helpers before publishing them and switches `current` last. Activation stages
-first, then updates the configuration in a separate transaction. A failed
-configuration change restores the prior configuration but can leave a
-successfully staged release current. A failed restoration reports the
-directory containing its saved copies. These safeguards cover command failures
+helpers before publishing them and switches `current` last. Activation uses
+one journal for the release pointer, helpers, selector module and configuration.
+When upgrading an active selector, it installs the stricter PAM controls first.
+If a later step fails, the manager restores the previous files and release
+pointer. A failed restoration reports the directory containing its saved
+copies. These safeguards cover command failures
 and cannot make several filesystem changes atomic across a power loss.
 
 If the original Hyprland or PAM file was absent, the manager records that

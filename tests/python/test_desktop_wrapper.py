@@ -1,6 +1,5 @@
 """Exercise both package entry points without running any desktop services."""
 
-import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -43,8 +42,8 @@ class DesktopWrapperTests(unittest.TestCase):
         return result.stdout.strip()
 
     def test_desktop_alias_and_local_checkout_stay_distinct(self):
-        for action in ("lock", "--check", "--prepare-sleep", "--print-backend", "--resume"):
-            methods = "" if action in ("--print-backend", "--resume") else "password"
+        for action in ("lock", "--check", "--prepare-sleep", "--confirm-sleep", "--print-backend", "--resume"):
+            methods = "password" if action == "--check" else ""
             self.assertEqual(self.invoke(action), f"{self.alias}|{action}|{methods}|")
         for mode in ("preview", "auth-check"):
             self.assertEqual(self.invoke("--" + mode),

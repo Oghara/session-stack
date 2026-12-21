@@ -34,7 +34,19 @@ cp -- "$project_root/tests/pam.d/system-local-login" \
 run_isolated() {
     local extra_mounts=()
     if [[ -n ${test_project_override:-} ]]; then
-        extra_mounts=(--ro-bind "$test_project_override" "$project_root")
+        extra_mounts+=(--ro-bind "$test_project_override" "$project_root")
+    fi
+    if [[ -n ${test_source_config:-} ]]; then
+        extra_mounts+=(--ro-bind "$test_source_config"
+            "$project_root/quickshell/session-stack-greeter")
+    fi
+    if [[ -n ${test_policy:-} ]]; then
+        extra_mounts+=(--ro-bind "$test_policy" /usr/local/share/session-stack-greeter/current/auth-policy)
+    fi
+    # The fixture account exists only in this namespace. Never ask the
+    # host fingerprint service about it when staging the account inventory.
+    if [[ -x /usr/bin/fprintd-list ]]; then
+        extra_mounts+=(--ro-bind /usr/bin/true /usr/bin/fprintd-list)
     fi
     bwrap \
         --unshare-user \
@@ -43,27 +55,13 @@ run_isolated() {
         --ro-bind / / \
         --proc /proc \
         --dev /dev \
+        --tmpfs /run \
+        --unsetenv DBUS_SYSTEM_BUS_ADDRESS \
+        --unsetenv DBUS_SESSION_BUS_ADDRESS \
         --bind "$test_root/etc" /etc \
         --bind "$test_root/local-share" /usr/local/share \
         --bind "$test_root/local-lib" /usr/local/lib \
         "${extra_mounts[@]}" \
-        --chdir "$project_root" \
-        "$@"
-}
-
-run_isolated_with_source_config() {
-    bwrap \
-        --unshare-user \
-        --uid 0 \
-        --gid 0 \
-        --ro-bind / / \
-        --proc /proc \
-        --dev /dev \
-        --bind "$test_root/etc" /etc \
-        --bind "$test_root/local-share" /usr/local/share \
-        --bind "$test_root/local-lib" /usr/local/lib \
-        --ro-bind "$test_root/source-config" \
-            "$project_root/quickshell/session-stack-greeter" \
         --chdir "$project_root" \
         "$@"
 }
@@ -182,7 +180,7 @@ cp -a -- "$project_root/quickshell/session-stack-greeter" \
     "$test_root/source-config"
 chmod u+w "$test_root/source-config/shell.qml"
 printf '\n' >> "$test_root/source-config/shell.qml"
-if run_isolated_with_source_config \
+if test_source_config="$test_root/source-config" run_isolated \
         ./scripts/manage-greeter.sh status >/dev/null; then
     echo "Greeter status accepted unstaged source QML." >&2
     exit 1
@@ -330,6 +328,33 @@ run_isolated /usr/local/lib/session-stack-greeter/test-pam-conversation \
 run_isolated /usr/local/lib/session-stack-greeter/test-pam-conversation \
     session-stack-greeter:password:v1 2 operator reject
 
+# Invalid policy must reject the request before the first prompt. Staging
+# uses a disposable mount, so hide the real fixture policy for the missing case.
+policy_path="$current_link/auth-policy"
+chmod u+w "$current_link/"
+mv "$policy_path" "$test_root/policy.saved"
+run_isolated /usr/local/lib/session-stack-greeter/test-pam-conversation \
+    session-stack-greeter:password:v1 0 operator reject
+mv "$test_root/policy.saved" "$policy_path"
+chmod 0555 "$current_link/"
+test_policy="$test_root/policy"
+printf 'password\n' >"$test_policy"
+chmod 0666 "$test_policy"
+run_isolated /usr/local/lib/session-stack-greeter/test-pam-conversation \
+    session-stack-greeter:password:v1 0 operator reject
+for invalid in '' 'password\nmalformed\n' 'password\nface \n' 'password\nfingerprint a b\n'; do
+    chmod 0644 "$test_policy"
+    printf '%b' "$invalid" >"$test_policy"
+    chmod 0444 "$test_policy"
+    run_isolated /usr/local/lib/session-stack-greeter/test-pam-conversation \
+        session-stack-greeter:password:v1 0 operator reject
+done
+rm "$test_policy"
+
+# Override only the inventory for tests of enrolled accounts.
+test_policy="$test_root/policy"
+printf 'password\nface operator\nfingerprint operator\n' >"$test_policy"
+chmod 0444 "$test_policy"
 # A biometric miss returns to method selection within the same conversation.
 run_isolated cp -- /usr/bin/false \
     /usr/local/lib/session-stack-greeter/authenticate-biometric
@@ -344,6 +369,17 @@ run_isolated /usr/local/lib/session-stack-greeter/test-pam-conversation \
 run_isolated /usr/local/lib/session-stack-greeter/test-pam-conversation \
     session-stack-greeter:face:v1 1 operator
 
+# A valid helper cannot authorize a disabled method or a different account.
+chmod 0644 "$test_policy"
+printf 'fingerprint operator\nface other\n' >"$test_policy"
+chmod 0444 "$test_policy"
+for method in password face unknown; do
+    run_isolated /usr/local/lib/session-stack-greeter/test-pam-conversation \
+        "session-stack-greeter:$method:v1" 1 operator reject
+done
+run_isolated /usr/local/lib/session-stack-greeter/test-pam-conversation \
+    session-stack-greeter:fingerprint:v1 1 operator
+test_policy=""
 # Stage the explicit password-only profile, then reject a profile with no methods.
 test_project_override="$test_root/password-only-project"
 mkdir -p "$test_project_override"
@@ -360,6 +396,9 @@ for expected in 'passwordAuthenticationEnabled: true' \
         'faceAuthenticationEnabled: false' 'fingerprintAuthenticationEnabled: false'; do
     grep -Fq "$expected" "$current_link/GeneratedSystemData.qml"
 done
+printf 'password\n' | cmp - "$current_link/auth-policy"
+run_isolated /usr/local/lib/session-stack-greeter/test-pam-conversation \
+    session-stack-greeter:fingerprint:v1 1 operator reject
 password_only_release=$(readlink "$current_link")
 sed -i 's/password = true/password = false/' "$test_project_override/greeter.local.toml"
 if run_isolated ./scripts/manage-greeter.sh stage >"$test_root/invalid-config.log" 2>&1; then
@@ -477,7 +516,7 @@ assert_rolled_back "$recovery_lua" "$recovery_pam"
 # When /etc/greetd/hyprland.lua is initially absent, repeated activations must
 # not record the first candidate as the original, across several cycles.
 rm -f -- "$lua_live" "$lua_backup"
-for cycle in 1 2; do
+for _ in 1 2; do
     run_isolated ./scripts/manage-greeter.sh activate --recovery-ready >/dev/null
     run_isolated ./scripts/manage-greeter.sh activate --recovery-ready >/dev/null
     assert_activated
@@ -513,6 +552,46 @@ run_isolated ./scripts/manage-greeter.sh activate --recovery-ready >/dev/null
 [[ -z $(find "$test_root/etc/pam.d" -name '*absent*' -print -quit) ]]
 run_isolated ./scripts/manage-greeter.sh rollback >/dev/null
 assert_rolled_back "$recovery_lua" "$recovery_pam"
+assert_no_scratch
+
+# Upgrading a selector installed when no local PAM policy existed must not
+# mistake the old packaged rules for an administrator's original.
+sed 's/ignore=ignore default=die/default=ignore/' "$candidate_pam" >"$test_root/old-pam"
+cp -- "$test_root/old-pam" "$pam_live"
+cp -- "$candidate_lua" "$lua_live"
+test_project_override="$test_root/changed-project"
+state_before=$(shared_state)
+if run_isolated ./scripts/manage-greeter.sh stage >"$test_root/fault.log" 2>&1; then
+    echo "Staging accepted obsolete selector controls." >&2
+    exit 1
+fi
+grep -Fq 'needs the new PAM controls' "$test_root/fault.log"
+for target in /etc/pam.d/greetd /etc/greetd/hyprland.lua; do
+    if run_isolated env PATH=/usr/local/lib/fault-mv:/usr/bin FAIL_MV_TARGET="$target" \
+            ./scripts/manage-greeter.sh activate --recovery-ready >"$test_root/fault.log" 2>&1; then
+        echo "Selector upgrade ignored a failed replacement of $target." >&2
+        exit 1
+    fi
+    grep -Fq "injected mv failure: $target" "$test_root/fault.log"
+    [[ $(shared_state) == "$state_before" ]]
+    [[ ! -e $pam_backup && -f $originals/pam-greetd.absent ]]
+    assert_rolled_back "$candidate_lua" "$test_root/old-pam"
+    assert_no_scratch
+done
+test_project_override=""
+run_isolated ./scripts/manage-greeter.sh activate --recovery-ready >/dev/null
+assert_activated
+[[ ! -e $pam_backup ]]
+run_isolated ./scripts/manage-greeter.sh rollback >/dev/null
+assert_rolled_back "$recovery_lua" "$recovery_pam"
+
+# Also recognize a stale candidate backup, while preserving local edits.
+cp -- "$test_root/old-pam" "$pam_backup"
+run_isolated ./scripts/manage-greeter.sh rollback >"$test_root/rollback.log" 2>&1
+assert_rolled_back "$recovery_lua" "$recovery_pam"
+printf '# administrator change\n' >>"$pam_backup"
+run_isolated ./scripts/manage-greeter.sh rollback >/dev/null
+assert_rolled_back "$recovery_lua" "$pam_backup"
 assert_no_scratch
 
 echo "Isolated greeter stage/activate/rollback integration passed."

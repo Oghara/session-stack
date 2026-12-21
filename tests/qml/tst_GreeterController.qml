@@ -143,7 +143,9 @@ TestCase {
         compare(backend.respondCount, 1);
         verify(controller.canChangeAccount);
         controller.cancel();
+        // A late success after cancel must be ignored.
         backend.succeed();
+        compare(controller.phase, GreeterController.Idle);
         compare(backend.launchCount, 0);
         verify(!controller.backendReusable);
         verify(!controller.authenticationComplete);
@@ -278,15 +280,6 @@ TestCase {
         verify(!controller.conversationActive);
     }
 
-    function test_lateCallbacksAfterCancelAreIgnored() {
-        verify(controller.begin("alpha", ["one"]));
-        verify(controller.submit("secret"));
-        controller.cancel();
-        backend.state = 2;
-        backend.readyToLaunch();
-        compare(controller.phase, GreeterController.Idle);
-        verify(!controller.authenticationComplete);
-    }
     function test_disabledMethodsCannotStartOrRespond() {
         controller.passwordAuthenticationEnabled = false;
         controller.faceAuthenticationEnabled = false;

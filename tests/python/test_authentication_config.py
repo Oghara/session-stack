@@ -86,6 +86,7 @@ class AuthenticationConfigTests(unittest.TestCase):
         with mock.patch.object(inventory, "authentication_capabilities", side_effect=[
                 {"face": True, "fingerprint": False}, {"face": False, "fingerprint": True}]):
             resolved = inventory.configured_users(users, inventory.DEFAULT_AUTHENTICATION)
+        self.assertEqual(inventory.method_policy(resolved, True), "password\nface alpha\nfingerprint beta\n")
         self.assertTrue(resolved[0]["faceAuthenticationEnabled"])
         self.assertFalse(resolved[0]["fingerprintAuthenticationEnabled"])
         self.assertFalse(resolved[1]["faceAuthenticationEnabled"])
@@ -104,7 +105,9 @@ class AuthenticationConfigTests(unittest.TestCase):
              self.assertRaisesRegex(ValueError, "Password is disabled"):
             inventory.configured_users([{"username": "alpha"}, {"username": "beta"}], settings)
         with mock.patch.object(inventory, "authentication_capabilities", return_value={"face": True, "fingerprint": False}):
-            document = inventory.qml_document([{"username": "alpha"}], [], settings=settings)
+            users = inventory.configured_users([{"username": "alpha"}], settings)
+            self.assertEqual(inventory.method_policy(users, False), "face alpha\n")
+            document = inventory.qml_document(users, [], demo=False, settings=settings)
             self.assertIn("passwordAuthenticationEnabled: false", document)
 
     def test_invalid_settings_preserve_existing_inventory(self):

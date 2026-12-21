@@ -2,7 +2,8 @@ import QtQuick
 import Quickshell
 import Quickshell.Wayland
 
-PanelWindow {
+// QuickShell registers the concrete panel at runtime. Its qmltypes list only the interface.
+PanelWindow { // qmllint disable uncreatable-type
     id: access
     property var snapshot: null
     property bool farewell: false

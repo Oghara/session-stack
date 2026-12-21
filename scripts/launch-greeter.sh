@@ -44,23 +44,12 @@ while true; do
     fi
 done
 
-if (( launcher_status == 0 )); then
-    # Clear VT text and hide its cursor during the compositor handoff.
-    greeter_vt_number=${XDG_VTNR:-1}
-    if [[ $greeter_vt_number =~ ^[0-9]+$ ]]; then
-        greeter_vt="/dev/tty${greeter_vt_number}"
-        if [[ -w $greeter_vt ]]; then
-            printf '\033[H\033[2J\033[3J\033[?25l' > "$greeter_vt" || true
-        fi
-    fi
-    exit 0
-else
-    greeter_vt_number=${XDG_VTNR:-1}
-    if [[ $greeter_vt_number =~ ^[0-9]+$ ]]; then
-        greeter_vt="/dev/tty${greeter_vt_number}"
-        if [[ -w $greeter_vt ]]; then
-            printf '\033[?25h' > "$greeter_vt" || true
-        fi
-    fi
-    exit "$launcher_status"
+# On success clear VT text and hide its cursor for the compositor handoff;
+# otherwise give the cursor back.
+vt_sequence='\033[?25h'
+(( launcher_status == 0 )) && vt_sequence='\033[H\033[2J\033[3J\033[?25l'
+greeter_vt_number=${XDG_VTNR:-1}
+if [[ $greeter_vt_number =~ ^[0-9]+$ && -w /dev/tty${greeter_vt_number} ]]; then
+    printf '%b' "$vt_sequence" > "/dev/tty${greeter_vt_number}" || true
 fi
+exit "$launcher_status"

@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import QtQuick.Controls
 import "common" as Common
@@ -129,7 +131,6 @@ ShellRoot {
             controller.username = "";
             controller.command = [];
             controller.phase = GreeterController.InfrastructureError;
-            controller.statusText = "IDENTITY OR SYSTEM ROUTE INCOMPLETE";
             return false;
         }
         return controller.begin(selection.selectedUsername,
@@ -193,12 +194,7 @@ ShellRoot {
         faceAuthenticationEnabled: root.faceAuthenticationEnabled
         fingerprintAuthenticationEnabled: root.fingerprintAuthenticationEnabled
 
-        onLaunchAcknowledged: {
-            if (!root.fakeMode)
-                Qt.quit();
-            else
-                statusText = "PREVIEW SESSION ACKNOWLEDGED // NO PROCESS STARTED";
-        }
+        onLaunchAcknowledged: if (!root.fakeMode) Qt.quit()
 
         onRecoveryRequired: {
             if (!root.fakeMode)
@@ -225,7 +221,6 @@ ShellRoot {
             if (root.fakeMode) {
                 controller.backendReusable = true;
                 controller.phase = GreeterController.Idle;
-                controller.statusText = "GREETER LINK IDLE";
             }
         }
     }
@@ -243,9 +238,6 @@ ShellRoot {
             id: greeterSurface
             flow: sceneFlow
             credentials: credentialState
-            previewMode: root.ordinaryWindow
-            authenticationMode: true
-            displayName: selection.selectedSystem ? selection.selectedSystem.label : "SELECT SESSION"
             userLabel: selection.selectedUserLabel
             passwordStatus: controller.promptText
             faceStatus: controller.faceStatus
@@ -304,8 +296,10 @@ ShellRoot {
         id: liveSurfacesLoader
         active: root.liveMode && !selection.generatedData.isDemo
             && Greetd.available
-        source: "LiveGreeterSurfaces.qml"
-        onLoaded: item.greeterSurfaceComponent = greeterSurfaceComponent
+        // Offscreen previews have no PanelWindow backend. Load the Wayland file only when active.
+        Component.onCompleted: setSource("LiveGreeterSurfaces.qml", {
+            greeterSurfaceComponent: greeterSurfaceComponent
+        })
     }
 
     // Popups are siblings of the preview in the Qt window overlay. Composite
