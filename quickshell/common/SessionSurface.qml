@@ -43,6 +43,7 @@ FocusScope {
     readonly property real sceneTime: flow.sceneTime
     readonly property bool recovering: flow.recovering
     readonly property string terminalPhase: flow.terminalPhase
+    onTerminalPhaseChanged: if (chrome) chrome.syncClock()
     readonly property bool cinematic: !reducedMotion && !flow.sleepPending
     readonly property bool animate: cinematic && ownsKeyboard && !flow.paused && !flow.handoffSent
     onOwnsKeyboardChanged: {
@@ -58,6 +59,7 @@ FocusScope {
     readonly property color accent: Theme.ink
 
     function interact() {
+        if (chrome) chrome.syncClock();
         focusRequested();
         flow.interact();
         interacted();
@@ -107,7 +109,10 @@ FocusScope {
         function onEnteredDormancy() { access.clear(); }
         function onSleepPendingChanged() {
             if (surface.flow.sleepPending) access.clear();
-            else Qt.callLater(surface.restoreInput);
+            else {
+                if (chrome) chrome.syncClock(true);
+                Qt.callLater(surface.restoreInput);
+            }
         }
     }
     Component.onCompleted: {

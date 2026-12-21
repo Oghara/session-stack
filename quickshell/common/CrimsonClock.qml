@@ -70,6 +70,7 @@ Item {
         Text { renderType: Text.CurveRendering; anchors.horizontalCenter: parent.horizontalCenter; y: 630; text: "[ PRESS ANY KEY ]"; color: Theme.paper; font.family: Theme.mono; font.pixelSize: 20; font.letterSpacing: 2 }
     }
     Text {
+        objectName: "dormantClock"
         renderType: Text.CurveRendering
         font.family: Theme.display; font.pixelSize: 165; font.letterSpacing: 5; color: Theme.paper
         text: Qt.formatTime(clock.now,"HH:mm")

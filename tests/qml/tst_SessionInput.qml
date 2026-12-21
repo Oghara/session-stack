@@ -620,4 +620,59 @@ TestCase {
         state.screens = [{name: "DP-1"}];
         compare(state.keyboardScreen, "DP-1");
     }
+
+    function test_clockRecoversAfterSuspendAndWake() {
+        const chrome = findChild(ui.screen, "sessionChrome");
+        const clockTimer = findChild(ui.screen, "clockTimer");
+        const dormantClock = findChild(ui.screen, "dormantClock");
+        const headerClock = findChild(ui.screen, "headerClock");
+        verify(chrome && clockTimer && dormantClock && headerClock);
+        verify(!clockTimer.repeat && clockTimer.running);
+
+        const stale = new Date(2000, 0, 1, 4, 25);
+        const timerAligned = () => clockTimer.running
+            && clockTimer.interval >= 50 && clockTimer.interval <= 60050;
+        const syncedSince = before => {
+            const after = new Date();
+            const expected = [Qt.formatTime(before, "HH:mm"), Qt.formatTime(after, "HH:mm")];
+            return chrome.now.getFullYear() >= before.getFullYear()
+                && dormantClock.text === headerClock.text
+                && expected.includes(dormantClock.text);
+        };
+
+        // Resuming from sleep updates both clocks immediately and re-arms the minute timer.
+        let before = new Date();
+        chrome.now = stale;
+        clockTimer.interval = 99999;
+        compare(dormantClock.text, "04:25");
+        compare(headerClock.text, "04:25");
+        ui.flow.sleepPending = true;
+        ui.flow.sleepPending = false;
+        verify(syncedSince(before) && timerAligned());
+
+        // A short sleep within the same minute still re-aligns the timer.
+        clockTimer.interval = 99999;
+        ui.flow.sleepPending = true;
+        ui.flow.sleepPending = false;
+        verify(timerAligned());
+
+        // Waking into the active stage refreshes a stale clock; normal input leaves the timer alone.
+        before = new Date();
+        chrome.now = stale;
+        ui.flow.reducedMotion = true;
+        ui.screen.reducedMotion = true;
+        ui.screen.wake();
+        verify(syncedSince(before) && timerAligned());
+        clockTimer.interval = 42000;
+        ui.screen.interact();
+        compare(clockTimer.interval, 42000);
+
+        // When the single-shot minute timer fires, it refreshes the clock and re-arms itself.
+        before = new Date();
+        chrome.now = stale;
+        clockTimer.interval = 20;
+        clockTimer.restart();
+        tryVerify(() => syncedSince(before), 500);
+        verify(timerAligned());
+    }
 }
