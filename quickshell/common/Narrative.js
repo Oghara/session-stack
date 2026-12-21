@@ -125,18 +125,19 @@ function eventText(f, names) {
 }
 
 function bootCue(t, login) {
-    if (t >= 2.1) {
+    if (t >= T.terminalBound) {
         const note = login
             ? "Three proxies in place. First contact."
             : "Leech is back. Three proxies in place.";
-        return {start: 2.1, prefix: "runner@03", text: "bind tty03",
-                note: t >= 2.56 ? "Local input restored" : note};
+        return {start: T.terminalBound, prefix: "runner@03", text: "bind tty03",
+                note: t >= T.inputRestored ? "Local input restored" : note};
     }
-    if (t >= 1.48)
-        return {start: 1.48, prefix: "wraith:~", text: "attach ghost", note: "Ghost is watching for a trace"};
-    if (t >= .92) {
+    if (t >= T.ghostAttached)
+        return {start: T.ghostAttached, prefix: "wraith:~", text: "attach ghost",
+                note: "Ghost is watching for a trace"};
+    if (t >= T.loginFound) {
         const note = login ? "Wraith finds the login prompt." : "Wraith recognizes your session.";
-        return {start: .92, prefix: "mt:/auth", text: "input buffered", note};
+        return {start: T.loginFound, prefix: "mt:/auth", text: "input buffered", note};
     }
     return {
         start: 0, prefix: "mt:/auth", text: login ? "locate ingress" : "resume link",

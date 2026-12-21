@@ -279,6 +279,24 @@ ShellRoot {
         }
     }
 
+    // Everything the lock surfaces and the preview window have in common. Each one
+    // reports its own terminal phase, because auth tracks the surfaces separately.
+    component LockArtwork: Common.SessionSurface {
+        flow: sceneFlow
+        availableMethods: root.availableMethods
+        busy: root.passwordBusy
+        credentials: credentialState
+        awaitingResponse: auth.awaitingResponse
+        responseSecret: auth.responseSecret
+        reducedMotion: sceneFlow.reducedMotion
+        userLabel: Quickshell.env("USER")
+        faceWorking: auth.faceWorking
+        fingerprintWorking: auth.fingerprintWorking
+        onSubmitted: secret => auth.submit(secret)
+        onBiometricRetryRequested: auth.requestFingerprintAuthentication()
+        onFaceAuthenticationRequested: auth.requestFaceAuthentication()
+    }
+
     WlSessionLock {
         id: sessionLock
         locked: root.realLock
@@ -291,7 +309,7 @@ ShellRoot {
             id: lockSurface
             color: "#11111b"
 
-            Common.SessionSurface {
+            LockArtwork {
                 id: lockArtwork
                 Connections {
                     target: sceneFlow
@@ -303,7 +321,6 @@ ShellRoot {
                         }
                     }
                 }
-                flow: sceneFlow
                 anchors.fill: parent
                 ownsKeyboard: displays.keyboardScreen === displayName
                 onFocusRequested: displays.request(displayName)
@@ -313,20 +330,8 @@ ShellRoot {
                 passwordStatus: root.passwordStatus
                 faceStatus: root.faceStatus
                 fingerprintStatus: root.fingerprintStatus
-                availableMethods: root.availableMethods
-                busy: root.passwordBusy
-                credentials: credentialState
-                awaitingResponse: auth.awaitingResponse
-                responseSecret: auth.responseSecret
-                reducedMotion: sceneFlow.reducedMotion
-                userLabel: Quickshell.env("USER")
-                faceWorking: auth.faceWorking
-                fingerprintWorking: auth.fingerprintWorking
                 onTerminalPhaseChanged: auth.setSurfaceActive(
                     lockSurface, terminalPhase === "active")
-                onSubmitted: secret => auth.submit(secret)
-                onBiometricRetryRequested: auth.requestFingerprintAuthentication()
-                onFaceAuthenticationRequested: auth.requestFaceAuthentication()
                 Component.onDestruction: auth.unregisterSurface(lockSurface)
             }
         }
@@ -376,25 +381,13 @@ ShellRoot {
             Component {
                 id: motionSurfaceComponent
 
-                Common.SessionSurface {
-                    flow: sceneFlow
-                    passwordStatus: root.requestedMode === "preview" ? "Preview  /  type demo" : root.passwordStatus
-                    faceStatus: root.requestedMode === "preview" ? "Preview  /  F5 pass  F6 fail" : root.faceStatus
-                    fingerprintStatus: root.requestedMode === "preview" ? "Preview  /  F5 pass  F6 fail" : root.fingerprintStatus
-                    availableMethods: root.availableMethods
-                    busy: root.passwordBusy
-                    credentials: credentialState
-                    awaitingResponse: auth.awaitingResponse
-                    responseSecret: auth.responseSecret
-                    reducedMotion: sceneFlow.reducedMotion
-                    userLabel: Quickshell.env("USER")
-                    faceWorking: auth.faceWorking
-                    fingerprintWorking: auth.fingerprintWorking
+                LockArtwork {
+                    readonly property bool demo: root.requestedMode === "preview"
+                    passwordStatus: demo ? "Preview  /  type demo" : root.passwordStatus
+                    faceStatus: demo ? "Preview  /  F5 pass  F6 fail" : root.faceStatus
+                    fingerprintStatus: demo ? "Preview  /  F5 pass  F6 fail" : root.fingerprintStatus
                     onTerminalPhaseChanged: auth.setSurfaceActive(
                         previewWindow, terminalPhase === "active")
-                    onSubmitted: secret => auth.submit(secret)
-                    onBiometricRetryRequested: auth.requestFingerprintAuthentication()
-                    onFaceAuthenticationRequested: auth.requestFaceAuthentication()
                 }
             }
         }

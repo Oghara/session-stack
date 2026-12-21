@@ -34,7 +34,7 @@ Item {
     readonly property real anticipation: {
         if (!frame.fighting || frame.recovering || frame.accepted || t >= Timeline.lastProxyLost)
             return 0;
-        const hold = frame.resultVisible ? 0 : Timeline.span(t, 4.45, Timeline.authPending) * .72;
+        const hold = frame.resultVisible ? 0 : Timeline.span(t, Timeline.iceWindup, Timeline.authPending) * .72;
         const target = frame.workers[frame.target];
         if (!target || target.dead)
             return hold;

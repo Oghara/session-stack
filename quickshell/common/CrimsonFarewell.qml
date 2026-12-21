@@ -10,13 +10,14 @@ Item {
     required property real t
     anchors.fill: parent
     readonly property real unit: Math.min(width / 1600, height / 900)
-    readonly property real fold: Timeline.span(t, 8.43, 8.69)
-    readonly property real pinch: Timeline.span(t, 8.67, 8.79)
+    readonly property real fold: Timeline.span(t, Timeline.screenFold[0], Timeline.screenFold[1])
+    readonly property real pinch: Timeline.span(t, Timeline.screenPinch[0], Timeline.screenPinch[1])
     Item {
         x: fx.width * .5
         y: fx.height * .5
         rotation: -9
-        opacity: Timeline.span(fx.t, 7.78, 8.08) * (1 - Timeline.span(fx.t, 8.49, 8.66))
+        opacity: Timeline.span(fx.t, Timeline.farewellIn[0], Timeline.farewellIn[1])
+            * (1 - Timeline.span(fx.t, Timeline.farewellOut[0], Timeline.farewellOut[1]))
         scale: fx.unit * (.75 + .25 * opacity)
         SwitchboardPath {
             path: "M-148 -44H161L140 41H-163Z"

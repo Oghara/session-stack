@@ -55,8 +55,8 @@ function uplinkStrength(frame) {
     if (frame.booting)
         return T.span(t, .42, T.bootHops[2]);
     if (frame.accepted)
-        return 1 - T.span(t, 8.52, T.sessionReady);
-    return 1 - T.span(t, T.lastProxyLost, 6.91);
+        return 1 - T.span(t, T.uplinkReleased, T.sessionReady);
+    return 1 - T.span(t, T.lastProxyLost, T.uplinkLost);
 }
 
 // When ICE reaches each hop, indexed by how many are left.
@@ -104,7 +104,7 @@ function sharedRoute(frame) {
         progress: traced ? T.span(t, traceSteps[count], traceSteps[target]) : 0,
         uplink: uplinkStrength(frame),
         patch: recovering
-            ? T.span(t, T.sessionReady, T.bridgeReady) * (1 - T.span(t, T.bridgeReturn, 12.8))
+            ? T.span(t, T.sessionReady, T.bridgeReady) * (1 - T.span(t, T.bridgeReturn, T.patchReleased))
             : 0
     };
 }
@@ -301,7 +301,7 @@ function botnetHealth(frame) {
     const {t, clock} = frame;
     let load = 0;
     if (frame.recovering) {
-        load = 50 * (1 - T.span(t, T.sessionReady, 12.9));
+        load = 50 * (1 - T.span(t, T.sessionReady, T.loadRecovered));
     } else if (t > T.credentialReady) {
         load = 22 * T.span(t, T.credentialReady, T.firstProxyLost)
             + 14 * T.span(t, T.firstProxyLost, T.authResult);
@@ -401,7 +401,7 @@ function healthStyle(frame) {
         return {color: Theme.danger, status: "ISOLATED"};
     if (frame.recovering)
         return {color: "#76cbff", status: "REBUILDING"};
-    if (frame.booting && frame.t < 1.3)
+    if (frame.booting && frame.t < T.vitalsOnline)
         return {color: Theme.terminal.dim, status: "STANDBY"};
     if (free >= 90)
         return {color: "#57ffcf", status: "NOMINAL"};
@@ -509,7 +509,7 @@ function channelState(frame, method, login, animate, serviceFailed) {
         progress = T.span(t, 0, T.credentialReady);
         paint = owned ? Theme.ink : Theme.host;
         if (animate && cue.prefix === "wraith:~")
-            paint = tint(Theme.host, Theme.ink, T.span(t, cue.start, 1.76));
+            paint = tint(Theme.host, Theme.ink, T.span(t, cue.start, T.ghostSettled));
     } else if (frame.recovering) {
         cue = Narrative.recoveryCue(frame);
         title = "ICEbreaker";

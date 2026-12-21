@@ -227,6 +227,27 @@ Item {
                 readonly property real y2: Math.max(y1 + 2, bridge.lower.y + lOffY)
                 readonly property real midX: (x1 + x2) * .5
                 readonly property real midY: (y1 + y2) * .5
+                readonly property bool gapVisible: bridge.severed && (y2 - y1) > 8
+
+                function point(x, y) {
+                    return x.toFixed(1) + " " + y.toFixed(1);
+                }
+
+                // A severed pin leaves a stub on each plate. Reach 1 would close the gap.
+                function pinPath(reach) {
+                    const top = point(x1, y1);
+                    const bottom = point(x2, y2);
+                    if (!bridge.severed)
+                        return "M" + top + "L" + bottom;
+                    return "M" + top + "L" + point(x1 + (midX - x1) * reach, y1 + (midY - y1) * reach)
+                        + "M" + point(x2 + (midX - x2) * reach, y2 + (midY - y2) * reach) + "L" + bottom;
+                }
+
+                // Short bars across the broken ends.
+                function stubEnds(reach) {
+                    return "M" + point(x1 + (midX - x1) * reach - 2.2, y1 + (midY - y1) * reach) + "h4.4"
+                        + "M" + point(x2 + (midX - x2) * reach - 2.2, y2 + (midY - y2) * reach) + "h4.4";
+                }
 
                 Shape {
                     preferredRendererType: Shape.CurveRenderer
@@ -237,10 +258,10 @@ Item {
                         joinStyle: ShapePath.MiterJoin
                         capStyle: ShapePath.FlatCap
                         PathSvg {
-                            path: "M" + (riser.x2 - 5).toFixed(1) + " " + riser.y2.toFixed(1)
-                                + "L" + riser.x2.toFixed(1) + " " + (riser.y2 - 2.6).toFixed(1)
-                                + "L" + (riser.x2 + 5).toFixed(1) + " " + riser.y2.toFixed(1)
-                                + "L" + riser.x2.toFixed(1) + " " + (riser.y2 + 2.6).toFixed(1) + "Z"
+                            path: "M" + riser.point(riser.x2 - 5, riser.y2)
+                                + "L" + riser.point(riser.x2, riser.y2 - 2.6)
+                                + "L" + riser.point(riser.x2 + 5, riser.y2)
+                                + "L" + riser.point(riser.x2, riser.y2 + 2.6) + "Z"
                         }
                     }
                     ShapePath {
@@ -249,15 +270,7 @@ Item {
                         fillColor: "transparent"
                         capStyle: ShapePath.FlatCap
                         PathSvg {
-                            path: bridge.severed
-                                ? "M" + riser.x1.toFixed(1) + " " + riser.y1.toFixed(1)
-                                  + "L" + (riser.x1 + (riser.midX - riser.x1) * .65).toFixed(1) + " "
-                                  + (riser.y1 + (riser.midY - riser.y1) * .65).toFixed(1)
-                                  + "M" + (riser.x2 + (riser.midX - riser.x2) * .65).toFixed(1) + " "
-                                  + (riser.y2 + (riser.midY - riser.y2) * .65).toFixed(1)
-                                  + "L" + riser.x2.toFixed(1) + " " + riser.y2.toFixed(1)
-                                : "M" + riser.x1.toFixed(1) + " " + riser.y1.toFixed(1)
-                                  + "L" + riser.x2.toFixed(1) + " " + riser.y2.toFixed(1)
+                            path: riser.pinPath(.65)
                         }
                     }
                     ShapePath {
@@ -266,31 +279,16 @@ Item {
                         fillColor: "transparent"
                         capStyle: ShapePath.FlatCap
                         PathSvg {
-                            path: bridge.severed
-                                ? "M" + riser.x1.toFixed(1) + " " + riser.y1.toFixed(1)
-                                  + "L" + (riser.x1 + (riser.midX - riser.x1) * .56).toFixed(1) + " "
-                                  + (riser.y1 + (riser.midY - riser.y1) * .56).toFixed(1)
-                                  + "M" + (riser.x2 + (riser.midX - riser.x2) * .56).toFixed(1) + " "
-                                  + (riser.y2 + (riser.midY - riser.y2) * .56).toFixed(1)
-                                  + "L" + riser.x2.toFixed(1) + " " + riser.y2.toFixed(1)
-                                : "M" + riser.x1.toFixed(1) + " " + riser.y1.toFixed(1)
-                                  + "L" + riser.x2.toFixed(1) + " " + riser.y2.toFixed(1)
+                            path: riser.pinPath(.56)
                         }
                     }
                     ShapePath {
-                        strokeColor: bridge.severed && (riser.y2 - riser.y1) > 8
-                            ? Theme.danger
-                            : "transparent"
-                        strokeWidth: bridge.severed && (riser.y2 - riser.y1) > 8 ? 1.8 : 0
+                        strokeColor: riser.gapVisible ? Theme.danger : "transparent"
+                        strokeWidth: riser.gapVisible ? 1.8 : 0
                         fillColor: "transparent"
                         capStyle: ShapePath.FlatCap
                         PathSvg {
-                            path: bridge.severed && (riser.y2 - riser.y1) > 8
-                                ? "M" + (riser.x1 + (riser.midX - riser.x1) * .56 - 2.2).toFixed(1) + " "
-                                  + (riser.y1 + (riser.midY - riser.y1) * .56).toFixed(1) + "h4.4"
-                                  + "M" + (riser.x2 + (riser.midX - riser.x2) * .56 - 2.2).toFixed(1) + " "
-                                  + (riser.y2 + (riser.midY - riser.y2) * .56).toFixed(1) + "h4.4"
-                                : "M0 0"
+                            path: riser.gapVisible ? riser.stubEnds(.56) : "M0 0"
                         }
                     }
                 }

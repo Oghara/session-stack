@@ -15,7 +15,8 @@ Item {
     readonly property bool takeover: animate && frame.encore
         && (frame.finale === "header" || frame.payoff === "hijack")
     readonly property real takeoverOpacity: takeover
-        ? Timeline.span(t, Timeline.relayBreached, 7.51) * (1 - Timeline.span(t, 8.51, 8.79))
+        ? Timeline.span(t, Timeline.takeoverIn[0], Timeline.takeoverIn[1])
+            * (1 - Timeline.span(t, Timeline.takeoverOut[0], Timeline.takeoverOut[1]))
         : 0
     visible: glitch || takeover
 

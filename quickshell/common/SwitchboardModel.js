@@ -3,9 +3,9 @@
 .import "EncounterEvents.js" as Events
 
 const programs = [
-    {id: "wraith", node: "display", start: T.launch[0], capture: [1.82, 2.07]},
-    {id: "ghost", node: "policy", start: T.launch[1], capture: [1.99, 2.24]},
-    {id: "leech", node: "broker", start: T.launch[2], capture: [2.15, 2.42]}
+    {id: "wraith", node: "display", start: T.launch[0], capture: T.capture[0]},
+    {id: "ghost", node: "policy", start: T.launch[1], capture: T.capture[1]},
+    {id: "leech", node: "broker", start: T.launch[2], capture: T.capture[2]}
 ];
 
 function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
@@ -15,12 +15,12 @@ function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
 function breakerDeparture(scene) {
     const t = scene.recovering ? scene.t : 0;
     return {
-        active: t >= 12.05,
+        active: t >= T.breakerLeaving,
         disconnecting: t >= T.bridgeReturn,
-        returning: T.span(t, T.bridgeReturn, 12.68),
-        collapse: T.span(t, 12.68, 12.84),
-        erase: T.span(t, 13.01, 13.1),
-        afterglow: T.span(t, 13.1, T.recoveryComplete)
+        returning: T.span(t, T.bridgeReturn, T.breakerHome),
+        collapse: T.span(t, T.breakerHome, T.breakerCollapsed),
+        erase: T.span(t, T.breakerErase[0], T.breakerErase[1]),
+        afterglow: T.span(t, T.breakerErase[1], T.recoveryComplete)
     };
 }
 
@@ -115,7 +115,7 @@ function iceIntegrity(t, accepted, recovering) {
     if (!recovering)
         return 1;
     const damage = .8 * T.span(t, T.bridgeReady, T.reload[0]);
-    return 1 - damage * (1 - T.span(t, T.residentReady, 13));
+    return 1 - damage * (1 - T.span(t, T.residentReady, T.iceRestored));
 }
 
 function traceProgress(t, accepted, recovering) {
@@ -123,7 +123,7 @@ function traceProgress(t, accepted, recovering) {
         return 0;
     const progress = (T.span(t, T.traceStarted, T.firstProxyLost)
         + T.span(t, T.secondAttack, T.secondProxyLost)
-        + T.span(t, 5.85, T.lastProxyLost)) / 3;
+        + T.span(t, T.lastTraceStarted, T.lastProxyLost)) / 3;
     if (!accepted)
         return progress;
     return Math.min(progress, .5) * (1 - T.span(t, T.exitRestored, T.relayBreached));

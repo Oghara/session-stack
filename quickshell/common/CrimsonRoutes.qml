@@ -344,7 +344,7 @@ Item {
                     return Theme.violet;
                 const contested = routes.frame.fighting && !routes.frame.breaching
                     && !routes.frame.recovering;
-                return contested || routes.t < 2.56 ? Theme.host : Theme.ink;
+                return contested || routes.t < Timeline.inputRestored ? Theme.host : Theme.ink;
             }
             CrimsonLink {
                 route: "M800 432V" + ((routes.layout.accessY - routes.layout.boardY)
@@ -416,7 +416,7 @@ Item {
                         return "RESTORING";
                     if (routes.frame.fighting)
                         return "CONTESTED";
-                    return routes.t < 2.56 ? "SEALED" : "READY";
+                    return routes.t < Timeline.inputRestored ? "SEALED" : "READY";
                 }
             }
         }

@@ -20,7 +20,7 @@ Item {
         if (loading)
             return Timeline.span(t, launch, launch + .75);
         if (frame.recovering)
-            return 1 - Timeline.span(t, 9.3, 12.6);
+            return 1 - Timeline.span(t, Timeline.breakerFade[0], Timeline.breakerFade[1]);
         return Timeline.span(t, Timeline.patchStarted, Timeline.sessionReady);
     }
     readonly property color ink: live ? Theme.ink : "#bac7e5"
