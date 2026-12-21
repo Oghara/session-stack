@@ -39,6 +39,17 @@ QtObject {
 
     property GeneratedSystemData generatedData: GeneratedSystemData {}
 
+    function restoreSelection(username, systemId) {
+        if (typeof username !== "string" || username.trim() === "")
+            return false;
+
+        const system = systems.findIndex(entry => entry.id === systemId);
+        const user = users.findIndex(entry => entry.username === username);
+        if (!selectSystem(system))
+            return false;
+        return user >= 0 ? selectUser(user) : selectManualUser(username);
+    }
+
     function selectUser(index) {
         if (!selectionEnabled || index < 0 || index >= users.length)
             return false;

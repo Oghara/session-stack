@@ -26,8 +26,8 @@ QtObject {
     // generation also goes up for extra prompts and aborted attempts. repairs
     // only counts finished recoveries and makes the next encounter harder.
     property int repairs: 0
-    property int lastBurned: 0
     property var burnedGenerations: []
+    readonly property int lastBurned: burnedGenerations[0] || 0
 
     // Shared, so every monitor shows the same route.
     property int visualSeed: Math.floor(Math.random() * 60)
@@ -100,28 +100,15 @@ QtObject {
             && spec.time <= Timeline.sessionReady;
     }
 
-    // Validate the entire replay before changing any visible state.
-    function seek(spec) {
-        if (!preview || !spec || !validReplayTime(spec))
-            return false;
-
-        const seed = spec.seed ?? visualSeed;
-        const count = spec.repairs ?? repairs;
-        const attempt = spec.generation ?? count + 1;
-        const clock = spec.ambient ?? 0;
-
+    // Both greeter retries and preview replays list burned generations newest first.
+    function validEncounter(seed, attempt, repairCount, burned) {
         if (!Number.isInteger(seed) || seed < 0 || seed >= 60)
             return false;
-        if (!Number.isInteger(attempt) || attempt > 10000)
+        if (!Number.isSafeInteger(attempt) || attempt < 1)
             return false;
-        if (!Number.isInteger(count) || count < 0 || count >= attempt)
+        if (!Number.isInteger(repairCount) || repairCount < 0 || repairCount >= attempt)
             return false;
-        if (!Number.isFinite(clock) || clock < 0 || clock > 86400)
-            return false;
-
-        const historySize = Math.min(count, 3);
-        const burned = spec.burned ?? Array.from({ length: historySize }, (_, i) => attempt - i - 1);
-        if (!Array.isArray(burned) || burned.length > historySize)
+        if (!Array.isArray(burned) || burned.length > Math.min(repairCount, 3))
             return false;
 
         let previous = attempt;
@@ -130,14 +117,33 @@ QtObject {
                 return false;
             previous = id;
         }
+        return true;
+    }
+
+    // Validate the entire replay before changing any visible state.
+    function seek(spec) {
+        if (!preview || !spec || !validReplayTime(spec))
+            return false;
+
+        const seed = spec.seed ?? visualSeed;
+        const repairCount = spec.repairs ?? repairs;
+        const attempt = spec.generation ?? repairCount + 1;
+        const clock = spec.ambient ?? 0;
+        if (!validEncounter(seed, attempt, repairCount, spec.burned ?? []) || attempt > 10000)
+            return false;
+        if (!Number.isFinite(clock) || clock < 0 || clock > 86400)
+            return false;
+
+        // A preview without explicit history assumes consecutive losses.
+        const historySize = Math.min(repairCount, 3);
+        const burned = spec.burned ?? Array.from({ length: historySize }, (_, i) => attempt - i - 1);
 
         paused = true;
         resumeNotice = false;
         visualSeed = seed;
-        repairs = count;
+        repairs = repairCount;
         generation = attempt;
         burnedGenerations = burned;
-        lastBurned = burned[0] || 0;
         lastRepairTime = -1;
         ambientTime = clock;
         handoffSent = false;
@@ -243,7 +249,6 @@ QtObject {
     function finish() {
         if (recovering && sceneTime >= Timeline.recoveryComplete) {
             burnedGenerations = [generation].concat(burnedGenerations.slice(0, 2));
-            lastBurned = generation;
             lastRepairTime = ambientTime;
             repairs += 1;
             recovering = false;

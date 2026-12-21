@@ -42,6 +42,28 @@ TestCase {
             verify(!flow.seek(Object.assign({}, sample, bad)));
         compare(JSON.stringify(flow.visual), before);
     }
+    function test_encounterHistoryAllowsSkippedGenerations() {
+        verify(flow.validEncounter(59, 8, 3, [6, 3, 1]));
+        verify(!flow.validEncounter(59, 8, 3, [8]));
+        verify(!flow.validEncounter(59, 8, 3, [6, 6]));
+        verify(!flow.validEncounter(59, 8, 3, [6, 0]));
+        verify(!flow.validEncounter(59, 8, 1, [6, 3]));
+        verify(!flow.validEncounter(59, 8, 4, [6, 3, 2, 1]));
+        verify(!flow.validEncounter(59, 8, 8, []));
+    }
+
+    function test_previewDefaultsOnlyMissingHistory() {
+        flow.preview = true;
+        const sample = {time: 2.8, outcome: "failure", generation: 8, repairs: 4};
+        verify(flow.seek(sample));
+        compare(flow.burnedGenerations, [7, 6, 5]);
+        compare(flow.lastBurned, 7);
+        sample.burned = [];
+        verify(flow.seek(sample));
+        compare(flow.burnedGenerations, []);
+        compare(flow.lastBurned, 0);
+    }
+
     function test_resumeNoticeDoesNotBlockInput() {
         flow.reducedMotion = true;
         flow.resumeDebrief.interval = 50;

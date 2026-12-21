@@ -19,16 +19,16 @@ function layout(width, height) {
 
     return {
         portrait: true,
-        width: width,
-        height: height,
+        width,
+        height,
         margin: (width - 1600) / 2,
-        boardY: boardY,
+        boardY,
         boardScale: 1,
-        rows: rows,
+        rows,
         cards: [421, 900, 421, 900],
-        accessY: accessY,
+        accessY,
         accessScale: 1,
-        rail: rail,
-        deck: deck
+        rail,
+        deck
     };
 }

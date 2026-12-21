@@ -20,10 +20,6 @@ function paneStart(index) {
     return 0.02 + 0.17 * index;
 }
 
-function tint(from, to, amount) {
-    return Theme.tint(from, to, amount);
-}
-
 // The core stays at x=800. Extra width spreads the cards and lengthens the cables.
 function layout(width, height, room) {
     const margin = (width - 1600) / 2;
@@ -37,19 +33,13 @@ function layout(width, height, room) {
     const deck = {
         x: 800 - 720 * sx,
         y: height - 190 - 46 * room - 22 * compact,
-        sx: sx,
-        sy: sy
+        sx,
+        sy
     };
 
     return {
-        width: width,
-        height: height,
-        margin: margin,
-        spread: spread,
-        room: room,
-        boardY: boardY,
-        boardScale: boardScale,
-        deck: deck,
+        width, height, margin, spread, room,
+        boardY, boardScale, deck,
         rail: deck.y - 22 - 9 * room,
         accessY: 515 + extra * 0.52,
         accessScale: 1 + 0.075 * room + 0.23 * compact,
@@ -114,13 +104,7 @@ function sharedRoute(frame) {
         else if (frame.jamming && i === target)
             status = "JAMMED";
 
-        hops.push(Object.assign(Events.hopIdentity(id), {
-            ms: ms,
-            live: live,
-            burned: burned,
-            targeted: targeted,
-            status: status
-        }));
+        hops.push(Object.assign(Events.hopIdentity(id), { ms, live, burned, targeted, status }));
         totalMs += ms;
     }
 
@@ -130,16 +114,11 @@ function sharedRoute(frame) {
         : 0;
 
     return {
-        hops: hops,
-        count: count,
-        building: building,
-        sealed: sealed,
-        traced: traced,
-        target: target,
+        hops, count, building, sealed, traced, target,
         ms: totalMs,
         progress: traced ? Timeline.span(t, traceSteps[count], traceSteps[target]) : 0,
         uplink: uplinkStrength(frame),
-        patch: patch
+        patch
     };
 }
 
@@ -264,7 +243,7 @@ function taskAt(frame, index) {
     const post = swap ? 1 - index : index;
 
     function task(label, detail, progress = null, danger = false, target = targets[post]) {
-        return { label: label, detail: detail, progress: progress, danger: danger, target: target };
+        return { label, detail, progress, danger, target };
     }
 
     if (frame.incident) {
@@ -354,17 +333,7 @@ function relay(daemon, index, frame) {
         status = daemon.replacement ? "REJOINED" : "LINKED";
 
     const bots = botsOnLink(daemon, index, frame, connected);
-    return {
-        lost: lost,
-        retired: retired,
-        connected: connected,
-        chip: chip,
-        since: since,
-        flash: flash,
-        color: color,
-        status: status,
-        bots: bots
-    };
+    return { lost, retired, connected, chip, since, flash, color, status, bots };
 }
 
 function botnetHealth(frame) {
@@ -419,7 +388,7 @@ function botsOnLink(daemon, index, frame, connected) {
     else if (live >= 30)
         offset = (index * 11 + Math.floor(step / 4) * 3) % botsPerDaemon;
 
-    return { live: live, busted: busted, offset: offset };
+    return { live, busted, offset };
 }
 
 function botRank(daemonIndex, slot) {
@@ -473,7 +442,7 @@ function healthStyle(frame) {
             status = "RALLYING";
         else if (frame.iceIntegrity > 0)
             status = "PEAK LOAD";
-        return { color: Theme.ink, status: status };
+        return { color: Theme.ink, status };
     }
 
     if (frame.alarm && frame.t >= Timeline.lastProxyLost)
@@ -554,6 +523,16 @@ function revealText(text, elapsed, duration) {
     return text.slice(0, count) + noise;
 }
 
+// Indexed by CredentialState.Method.
+const prompts = ["Enter password", "Face recognition", "Fingerprint scan"];
+const methodErrors = ["Incorrect password", "Face not recognized", "Fingerprint not recognized"];
+
+const greetings = [
+    "session opened. welcome back.",
+    "route clean. welcome back.",
+    "trace erased. welcome back."
+];
+
 function channelState(frame, method, login, animate, serviceFailed) {
     const { t, atPrompt, denied, sessionOpen } = frame;
     const running = !atPrompt && !denied && !sessionOpen;
@@ -564,11 +543,6 @@ function channelState(frame, method, login, animate, serviceFailed) {
     let owned = false;
     let progress = 0;
 
-    const methodErrors = [
-        "Incorrect password",
-        "Face not recognized",
-        "Fingerprint not recognized"
-    ];
     const error = serviceFailed
         ? "Authentication unavailable"
         : (methodErrors[method] || "Access denied");
@@ -576,7 +550,6 @@ function channelState(frame, method, login, animate, serviceFailed) {
     if (atPrompt) {
         title = login ? "Sign in" : "Unlock session";
         label = login ? "" : "OPERATOR   /   NODE 03";
-        const prompts = ["Enter password", "Face recognition", "Fingerprint scan"];
         cue = { prefix: "runner@03", text: prompts[method], note: "" };
         owned = true;
         paint = Theme.ink;
@@ -588,11 +561,6 @@ function channelState(frame, method, login, animate, serviceFailed) {
     } else if (sessionOpen) {
         title = "Access granted";
         label = "IDENTITY VERIFIED";
-        const greetings = [
-            "session opened. welcome back.",
-            "route clean. welcome back.",
-            "trace erased. welcome back."
-        ];
         cue = {
             prefix: "runner@03",
             text: greetings[frame.variant],
@@ -645,14 +613,7 @@ function channelState(frame, method, login, animate, serviceFailed) {
 
     return {
         ready: atPrompt,
-        running: running,
-        prefix: prefix,
-        text: text,
-        title: title,
-        note: note,
-        paint: paint,
-        owned: owned,
-        progress: progress,
-        label: label
+        running, prefix, text, title, note,
+        paint, owned, progress, label
     };
 }

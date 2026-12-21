@@ -76,7 +76,7 @@ function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
     const attack = [];
 
     function makeEvent(time, type, hops, target = -1, daemonIndex = -1) {
-        return { time: time, type: type, hops: hops, target: target, daemonIndex: daemonIndex };
+        return { time, type, hops, target, daemonIndex };
     }
 
     function lossEvent(time, hops, daemonIndex, target = -1) {
@@ -140,26 +140,13 @@ function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
 
     const tactics = ["trace", "ambush", "containment", "elite"];
     return {
-        seed: seed,
-        generation: generation,
-        repairs: repairs,
-        lastBurned: lastBurned,
-        burned: burned,
-        ledger: ledger,
-        variant: variant,
-        tier: tier,
-        outer: outer,
-        jammer: jammer,
-        signature: signature,
+        seed, generation, repairs,
+        lastBurned, burned, ledger,
+        variant, tier, outer, jammer, signature,
         tactic: tactics[tier - 1],
-        damageOrder: damageOrder,
-        loss: loss,
-        attack: attack,
-        success: success,
-        failure: failure,
-        recovery: recovery,
-        finale: finale,
-        payoff: payoff
+        damageOrder, loss, attack,
+        success, failure, recovery,
+        finale, payoff
     };
 }
 
@@ -168,7 +155,7 @@ function at(encounter, t, accepted, recovering) {
         let hops = 0;
         while (hops < Timeline.bootHops.length && t >= Timeline.bootHops[hops])
             hops++;
-        return { type: "boot", time: 0, hops: hops, target: -1, daemonIndex: -1 };
+        return { type: "boot", time: 0, hops, target: -1, daemonIndex: -1 };
     }
 
     const events = recovering

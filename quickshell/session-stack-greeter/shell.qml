@@ -101,33 +101,12 @@ ShellRoot {
                 return;
             }
             const burned = state.burned || [];
-            const burnedValid = Array.isArray(burned)
-                && burned.length <= 3
-                && burned.length <= state.repairs
-                && burned.every((id, i) =>
-                    Number.isSafeInteger(id) && id > 0 && id < (i ? burned[i - 1] : state.generation));
-            if (!burnedValid)
+            if (!sceneFlow.validEncounter(state.seed, state.generation, state.repairs, burned))
                 throw new Error("Invalid encounter history");
-
-            const system = selection.systems.findIndex(s => s.id === state.system);
-            const user = selection.users.findIndex(u => u.username === state.user);
-            const selectionValid = typeof state.user === "string"
-                && state.user.trim() !== ""
-                && Number.isSafeInteger(state.generation)
-                && state.generation >= 1
-                && Number.isInteger(state.seed)
-                && state.seed >= 0
-                && state.seed < 60
-                && Number.isInteger(state.repairs)
-                && state.repairs >= 0
-                && state.repairs < state.generation
-                && selection.selectSystem(system)
-                && (user >= 0 ? selection.selectUser(user) : selection.selectManualUser(state.user));
-            if (!selectionValid)
+            if (!selection.restoreSelection(state.user, state.system))
                 throw new Error("Invalid retry selection");
 
             sceneFlow.burnedGenerations = burned;
-            sceneFlow.lastBurned = burned[0] || 0;
             sceneFlow.generation = state.generation;
             sceneFlow.visualSeed = state.seed;
             sceneFlow.repairs = state.repairs;
@@ -246,16 +225,9 @@ ShellRoot {
         }
     }
 
-    readonly property var availableMethods: {
-        const methods = [];
-        if (passwordAuthenticationEnabled)
-            methods.push(Common.CredentialState.Password);
-        if (faceAuthenticationEnabled)
-            methods.push(Common.CredentialState.Face);
-        if (fingerprintAuthenticationEnabled)
-            methods.push(Common.CredentialState.Fingerprint);
-        return methods;
-    }
+    readonly property var availableMethods: credentialState.availableMethods(
+        passwordAuthenticationEnabled, faceAuthenticationEnabled, fingerprintAuthenticationEnabled)
+
     Component {
         id: greeterSurfaceComponent
         Common.SessionSurface {

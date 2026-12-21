@@ -65,9 +65,30 @@ TestCase {
 
     function test_selectionLockRejectsEveryMutation() {
         selection.selectionEnabled = false;
+        verify(!selection.restoreSelection("beta", "two"));
         verify(!selection.selectUser(1));
         verify(!selection.selectSystem(1));
         verify(!selection.selectManualUser("gamma"));
+        compare(selection.selectedUsername, "alpha");
+        compare(selection.selectedSystem.id, "one");
+        compare(selection.selectionGeneration, 0);
+    }
+
+    function test_retryResolvesNamesAgainstCurrentInventory() {
+        verify(selection.restoreSelection("beta", "two"));
+        compare(selection.selectedUser.label, "BETA");
+        compare(selection.selectedSystem.command, ["two"]);
+
+        verify(selection.restoreSelection("gamma", "one"));
+        compare(selection.selectedUser, null);
+        compare(selection.selectedUsername, "gamma");
+        compare(selection.selectedSystem.command, ["one"]);
+    }
+
+    function test_invalidRetryLeavesSelectionUntouched() {
+        verify(!selection.restoreSelection("beta", "removed"));
+        verify(!selection.restoreSelection("   ", "two"));
+        verify(!selection.restoreSelection(null, "two"));
         compare(selection.selectedUsername, "alpha");
         compare(selection.selectedSystem.id, "one");
         compare(selection.selectionGeneration, 0);

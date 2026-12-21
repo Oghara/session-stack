@@ -24,7 +24,7 @@ function terminal(frame, method, serviceFailed, names) {
     const jammer = frame.daemons[frame.jammer].id + ":~";
 
     function command(prefix, text, note) {
-        return { prefix: prefix, text: text, note: note };
+        return { prefix, text, note };
     }
 
     switch (type) {
@@ -202,7 +202,7 @@ function bootCue(t, login) {
 
     if (t >= Timeline.loginFound) {
         const note = login ? "Wraith finds the login prompt." : "Wraith recognizes your session.";
-        return { start: Timeline.loginFound, prefix: "mt:/auth", text: "input buffered", note: note };
+        return { start: Timeline.loginFound, prefix: "mt:/auth", text: "input buffered", note };
     }
 
     return {

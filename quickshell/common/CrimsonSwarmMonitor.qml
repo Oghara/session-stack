@@ -27,7 +27,7 @@ Item {
             readonly property int online: link.bots.live
             readonly property int busted: link.bots.busted
             readonly property int offset: link.bots.offset
-            readonly property var membership: ({ live: online, busted: busted, offset: offset })
+            readonly property var membership: ({ live: online, busted, offset })
 
             x: 2
             y: 32 + index * 30

@@ -80,6 +80,15 @@ TestCase {
         return findChild(ui.screen, "sessionArtwork");
     }
 
+    function test_availableMethodsKeepPasswordFirstWhenEnabled() {
+        const credentials = ui.credentials;
+        compare(credentials.availableMethods(true, true, true),
+            [Common.CredentialState.Password, Common.CredentialState.Face, Common.CredentialState.Fingerprint]);
+        compare(credentials.availableMethods(false, false, true), [Common.CredentialState.Fingerprint]);
+        compare(credentials.availableMethods(false, true, false), [Common.CredentialState.Face]);
+        compare(credentials.availableMethods(false, false, false), []);
+    }
+
     function test_biometricOnlyKeyboard_data() {
         return [{tag: "fingerprint", method: 2}, {tag: "face", method: 1}];
     }

@@ -25,16 +25,8 @@ ShellRoot {
     readonly property bool faceEnabled: enabledMethods.includes("face")
     readonly property bool fingerprintEnabled: enabledMethods.includes("fingerprint")
     readonly property bool biometricsEnabled: authenticatingMode && (faceEnabled || fingerprintEnabled)
-    readonly property var availableMethods: {
-        const methods = [];
-        if (enabledMethods.includes("password"))
-            methods.push(Common.CredentialState.Password);
-        if (faceEnabled)
-            methods.push(Common.CredentialState.Face);
-        if (fingerprintEnabled)
-            methods.push(Common.CredentialState.Fingerprint);
-        return methods;
-    }
+    readonly property var availableMethods: credentialState.availableMethods(
+        enabledMethods.includes("password"), faceEnabled, fingerprintEnabled)
     readonly property string passwordStatus: auth.passwordStatus
     readonly property string faceStatus: auth.faceStatus
     readonly property string fingerprintStatus: auth.fingerprintStatus
@@ -278,9 +270,7 @@ ShellRoot {
         function previewScene(time: real, outcome: string, recovery: bool): string {
             if (root.requestedMode !== "preview" || !previewLoader.item)
                 return "refused";
-            return sceneFlow.seek({ time: time, outcome: outcome, recovery: recovery })
-                ? "ready"
-                : "invalid";
+            return sceneFlow.seek({ time, outcome, recovery }) ? "ready" : "invalid";
         }
 
         function previewReplay(descriptor: string): string {
