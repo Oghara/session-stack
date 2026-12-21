@@ -34,8 +34,8 @@ Item {
             x: 7
             y: 0
             width: 62
-            branch: 0
-            ink: Theme.branches[0]
+            daemonIndex: 0
+            ink: Theme.daemonColors[0]
         }
         Repeater {
             model: 3
@@ -66,8 +66,8 @@ Item {
             x: -182
             y: -27 + 3 * Math.sin(fx.t * 12)
             width: 56
-            branch: 1
-            ink: Theme.branches[1]
+            daemonIndex: 1
+            ink: Theme.daemonColors[1]
         }
         DeckText {
             x: -98

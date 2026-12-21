@@ -98,8 +98,8 @@ Item {
             x: (index - 1) * 76 - 27
             y: 63 - 18 * Math.abs(Math.sin(skull.age * 9 - index * .65))
             width: 54
-            branch: index
-            ink: Theme.branches[index]
+            daemonIndex: index
+            ink: Theme.daemonColors[index]
             opacity: Timeline.span(skull.age, .18 + index * .13, .47 + index * .13)
         }
     }

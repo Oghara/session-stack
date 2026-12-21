@@ -143,7 +143,7 @@ Item {
             height: 90
             SwitchboardPath {
                 path: "M2 57Q147 46 296 50L230 54L270 55Q138 53 5 61Z"
-                fill: Theme.branches[1]
+                fill: Theme.daemonColors[1]
                 stroke: "transparent"
             }
             DeckText {
@@ -153,7 +153,7 @@ Item {
                 rotation: frame.compact ? -3 : -7
                 font.family: Theme.marker
                 font.pixelSize: frame.compact ? 26 : 31
-                color: Theme.branches[1]
+                color: Theme.daemonColors[1]
                 text: frame.scene.encore ? "we were here."
                     : frame.scene.repairs || frame.scene.recovering ? "us again."
                     : "+3 guests"
@@ -161,7 +161,7 @@ Item {
                     visible: !frame.compact
                     y: parent.height - 2
                     path: "M4 0L146 1L96 6L151 5"
-                    stroke: Theme.branches[1]
+                    stroke: Theme.daemonColors[1]
                     thickness: 2.5
                 }
             }

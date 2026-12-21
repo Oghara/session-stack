@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as Timeline
-import "CrimsonDeck.js" as Art
+import "CrimsonDeck.js" as Deck
 
 Item {
     id: deck
@@ -10,8 +10,8 @@ Item {
     required property int watched
     required property bool animate
     property bool cinematic: animate
-    signal picked(int branch)
-    signal keyboardPicked(int branch)
+    signal picked(int daemonIndex)
+    signal keyboardPicked(int daemonIndex)
     property bool keyboard: false
     property string pinnedId: ""
     readonly property bool replaced: pinnedHop >= 0 && pinnedId !== ""
@@ -102,12 +102,12 @@ Item {
         }
         if (bot >= 0 && Math.floor(bot / 32) === active) {
             const slot = bot % 32;
-            const status = Art.botState(links[active].bots, active, slot);
-            return Art.botName(active, slot) + "  /  " + status.toUpperCase() + "  /  "
-                + Art.programNames[active];
+            const status = Deck.botState(links[active].bots, active, slot);
+            return Deck.botName(active, slot) + "  /  " + status.toUpperCase() + "  /  "
+                + Deck.daemonNames[active];
         }
         if (watched >= 0)
-            return Art.watchText(frame, active, links[active]);
+            return Deck.watchText(frame, active, links[active]);
         if (expanded >= 0)
             return "CLICK HEADER TO COLLAPSE";
         if (frame.sessionOpen)
@@ -145,27 +145,27 @@ Item {
                 return "ICE " + Math.round(frame.iceIntegrity * 100) + "%";
             return frame.booting ? "LINKING" : "ICE DORMANT";
         }
-        return Art.botCount(frame);
+        return Deck.botCount(frame);
     }
     component RowHit: MouseArea {
-        required property int branch
+        required property int daemonIndex
         required property int monitor
         property int cell: -1
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onEntered: {
             deck.pane = monitor;
-            deck.hovered = branch;
+            deck.hovered = daemonIndex;
             deck.overBot = cell;
         }
         onCellChanged: if (containsMouse)
             deck.overBot = cell
-        onExited: if (deck.hovered === branch && deck.pane === monitor) {
+        onExited: if (deck.hovered === daemonIndex && deck.pane === monitor) {
             deck.hovered = -1;
             deck.overBot = -1;
             deck.pane = -1;
         }
-        onClicked: deck.inspect(branch, cell)
+        onClicked: deck.inspect(daemonIndex, cell)
     }
     Repeater {
         model: 3
@@ -173,9 +173,9 @@ Item {
             id: pane
             required property int index
             objectName: "monitor" + index
-            readonly property int normalWidth: Art.paneWidth[index] - 9
+            readonly property int normalWidth: Deck.paneWidth[index] - 9
             readonly property bool big: deck.expanded === index
-            readonly property real start: Art.paneStart(index)
+            readonly property real start: Deck.paneStart(index)
             readonly property real open: deck.frame.booting
                 ? Timeline.span(deck.frame.t, start, start + .51)
                 : 1
@@ -195,7 +195,7 @@ Item {
                 ? 1 - Timeline.span(deck.frame.t - deck.frame.event.time, 0, .42)
                 : 0
             z: big ? 3 : 1
-            x: deck.stacked || big ? 0 : Art.paneX[index]
+            x: deck.stacked || big ? 0 : Deck.paneX[index]
             y: deck.stacked && !big ? index * deck.step : 0
             readonly property real fit: deck.stacked
                 ? Math.min(deck.width / normalWidth, (big ? 225 : deck.step - 10) / 125)
@@ -243,7 +243,9 @@ Item {
                 color: title.containsMouse ? "#1d384b" : deck.shade
                 SwitchboardPath {
                     path: "M0 0H41V7H48V19H41V26H0Z"
-                    fill: pane.big || title.containsMouse ? Theme.terminal.text : Theme.branches[pane.index]
+                    fill: pane.big || title.containsMouse
+                        ? Theme.terminal.text
+                        : Theme.daemonColors[pane.index]
                     stroke: "transparent"
                 }
                 DeckText {
@@ -256,7 +258,7 @@ Item {
                     x: 64
                     height: 26
                     text: ["~/route", "~/breach", "~/swarm"][pane.index]
-                    color: Theme.branches[pane.index]
+                    color: Theme.daemonColors[pane.index]
                     font.pixelSize: 18
                     font.letterSpacing: .6
                 }
@@ -344,11 +346,11 @@ Item {
         sourceComponent: CrimsonInspector {
             frame: deck.frame
             tab: deck.expanded
-            branch: deck.watched
+            daemonIndex: deck.watched
             hop: deck.hop
             bot: deck.bot
             onSelectProxy: slot => deck.inspectProxy(slot)
-            onSelectBranch: (slot, cell) => deck.inspect(slot, cell)
+            onSelectDaemon: (slot, cell) => deck.inspect(slot, cell)
         }
     }
     Component {
@@ -506,7 +508,7 @@ Item {
                 y: 93
                 height: 29
                 width: 306
-                text: "> " + Art.headline(deck.frame)
+                text: "> " + Deck.headline(deck.frame)
                 color: deck.chasing ? deck.danger : Theme.terminal.text
             }
             DeckText {
@@ -539,7 +541,7 @@ Item {
                     id: task
                     required property int index
                     readonly property var stateInfo: deck.frame.tasks[index]
-                    readonly property color pen: stateInfo.danger ? deck.danger : Theme.branches[index]
+                    readonly property color pen: stateInfo.danger ? deck.danger : Theme.daemonColors[index]
                     x: 2
                     y: 32 + index * 30
                     width: 502
@@ -555,7 +557,7 @@ Item {
                     DeckText {
                         x: 46
                         height: 29
-                        text: Art.programNames[task.index]
+                        text: Deck.daemonNames[task.index]
                         color: task.pen
                         font.pixelSize: 18
                     }
@@ -597,7 +599,7 @@ Item {
                     }
                     RowHit {
                         anchors.fill: parent
-                        branch: task.index
+                        daemonIndex: task.index
                         monitor: 1
                     }
                 }
@@ -637,13 +639,13 @@ Item {
                         Rectangle {
                             id: bot
                             required property int index
-                            readonly property string status: Art.botState(pool.membership, pool.index, index)
+                            readonly property string status: Deck.botState(pool.membership, pool.index, index)
                             x: 39 + 10.5 * (index % 16) + 4 * Math.floor((index % 16) / 4)
                             y: 4 + 12 * Math.floor(index / 16)
                             width: 8
                             height: 8
                             color: status === "online"
-                                ? Theme.branches[pool.index]
+                                ? Theme.daemonColors[pool.index]
                                 : status === "busted"
                                 ? "transparent"
                                 : deck.rule
@@ -662,13 +664,13 @@ Item {
                         width: 59
                         height: 29
                         horizontalAlignment: Text.AlignRight
-                        text: Art.poolCount(pool.link)
+                        text: Deck.poolCount(pool.link)
                         font.pixelSize: 16
                         color: pool.link.lost ? deck.danger : Theme.terminal.text
                     }
                     RowHit {
                         anchors.fill: parent
-                        branch: pool.index
+                        daemonIndex: pool.index
                         monitor: 2
                         cell: {
                             if (mouseX < 37 || mouseX >= 218)
@@ -678,7 +680,7 @@ Item {
                             const group = Math.floor(x / 46);
                             const column = group * 4 + Math.min(3, Math.floor((x % 46) / 10.5));
                             const row = mouseY >= 14 ? 1 : 0;
-                            return branch * 32 + row * 16 + column;
+                            return daemonIndex * 32 + row * 16 + column;
                         }
                     }
                 }
@@ -733,7 +735,7 @@ Item {
                     readonly property bool routeRow: deck.expanded === 0
                     readonly property var proxy: deck.routeState.hops[index]
                     readonly property var link: deck.links[index]
-                    readonly property var worker: deck.frame.workers[index]
+                    readonly property var daemon: deck.frame.daemons[index]
                     readonly property color pen: routeRow
                         ? (proxy.burned ? deck.danger : deck.ink)
                         : link.color
@@ -749,7 +751,7 @@ Item {
                         height: 29
                         color: record.pen
                         text: record.routeRow ? record.proxy.id + "  /  " + record.proxy.name
-                            : Art.programNames[record.index] + "  #" + record.worker.pid
+                            : Deck.daemonNames[record.index] + "  #" + record.daemon.pid
                     }
                     DeckText {
                         x: 205
@@ -792,8 +794,8 @@ Item {
                             if (deck.bot < 0 || Math.floor(deck.bot / 32) !== index)
                                 return "SELECT A BOT TO FOLLOW";
                             const slot = deck.bot % 32;
-                            const status = Art.botState(record.link.bots, index, slot);
-                            return "BOT " + Art.botName(index, slot) + "   " + status.toUpperCase();
+                            const status = Deck.botState(record.link.bots, index, slot);
+                            return "BOT " + Deck.botName(index, slot) + "   " + status.toUpperCase();
                         }
                     }
                     ProxyHit {
@@ -805,7 +807,7 @@ Item {
                         anchors.fill: parent
                         enabled: !record.routeRow
                         monitor: 3
-                        branch: record.index
+                        daemonIndex: record.index
                     }
                 }
             }
@@ -860,7 +862,7 @@ Item {
             y: deck.stacked ? 32 : 0
             height: 28
             width: 520
-            text: Art.eventText(deck.frame)
+            text: Deck.eventText(deck.frame)
             font.pixelSize: 18
         }
         DeckText {

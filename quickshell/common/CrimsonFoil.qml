@@ -19,7 +19,7 @@ Shape {
             y2: 30
             GradientStop {
                 position: 0
-                color: Theme.branches[0]
+                color: Theme.daemonColors[0]
             }
             GradientStop {
                 position: .27
@@ -27,11 +27,11 @@ Shape {
             }
             GradientStop {
                 position: .48
-                color: Theme.branches[1]
+                color: Theme.daemonColors[1]
             }
             GradientStop {
                 position: .72
-                color: Theme.branches[2]
+                color: Theme.daemonColors[2]
             }
             GradientStop {
                 position: 1

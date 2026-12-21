@@ -2,14 +2,14 @@ import QtQuick
 import QtTest
 import "../../quickshell/common/Timeline.js" as T
 import "../../quickshell/common/SwitchboardModel.js" as Model
-import "../../quickshell/common/CrimsonDeck.js" as Art
+import "../../quickshell/common/CrimsonDeck.js" as Deck
 
 TestCase {
     name: "CrimsonEncounter"
 
     function scene(t, seed, success = false, recovery = false, generation = 1, clock = 0) {
         const model = Model.frame(t, success ? "success" : "failure", recovery, generation);
-        return Art.decorate(model, generation, seed, clock);
+        return Deck.decorate(model, generation, seed, clock);
     }
 
     function test_fictionalRouteDoesNotModifySession() {
@@ -17,12 +17,12 @@ TestCase {
         const before = JSON.stringify(model);
         const targets = [];
         for (let seed = 0; seed < 3; seed++) {
-            const frame = Art.decorate(model, 1, seed, 0);
+            const frame = Deck.decorate(model, 1, seed, 0);
             targets.push(frame.outer);
             compare(frame.hops, 2);
-            verify(frame.workers[frame.outer].dead);
+            verify(frame.daemons[frame.outer].dead);
             compare(frame.links[frame.outer].bots.live, 0);
-            compare(frame.nodes[frame.workers[frame.outer].node].claim, 0);
+            compare(frame.nodes[frame.daemons[frame.outer].node].claim, 0);
             verify(!frame.accepted);
             compare(JSON.stringify(model), before);
         }
@@ -40,9 +40,9 @@ TestCase {
             compare(patch.hops, 3);
             compare(retry.tier, 2);
             for (let i = 0; i < 3; i++)
-                compare(patch.workers[i].pid, retry.workers[i].pid);
+                compare(patch.daemons[i].pid, retry.daemons[i].pid);
             const push = scene(6.9, seed, true);
-            verify(push.workers[push.outer].replacement);
+            verify(push.daemons[push.outer].replacement);
             verify(push.jammer !== push.outer);
             compare(push.hops, 3);
             compare(push.tasks[2].label, "FLOODING");
@@ -59,7 +59,7 @@ TestCase {
                 f.links.forEach((link, i) => {
                     let online = 0, lost = 0;
                     for (let j = 0; j < 32; j++) {
-                        const state = Art.botState(link.bots, i, j);
+                        const state = Deck.botState(link.bots, i, j);
                         if (state === "online")
                             online++;
                         if (state === "busted")
@@ -89,7 +89,7 @@ TestCase {
         // ICEbreaker rebuilds the shared route before all daemons return.
         const patch = scene(10.68, 0, false, true);
         compare(patch.hops, 3);
-        verify(patch.workers.some(w => w.dead));
+        verify(patch.daemons.some(w => w.dead));
         compare(scene(4.5, 1).route.target, 1);
         compare(scene(6, 1).route.target, 0);
         compare(scene(7, 1).route.uplink, 0);
@@ -120,7 +120,7 @@ TestCase {
                 const bots = f.links[2].bots;
                 verify(bots.live < 30 && bots.busted === 0);
                 compare(Array.from({length: 32},
-                    (_, i) => Art.botState(bots, 2, i)).filter(x => x === "online").length, bots.live);
+                    (_, i) => Deck.botState(bots, 2, i)).filter(x => x === "online").length, bots.live);
             }
         }
     }
@@ -147,14 +147,14 @@ TestCase {
                 const plan = Model.plan(seed, generation, generation - 1, generation - 1);
                 for (const t of [0, T.credentialReady, T.traceStarted, 3.75, T.firstProxyLost,
                                  T.authPending, T.authResult - .001]) {
-                    const sample = outcome => Art.decorate(
+                    const sample = outcome => Deck.decorate(
                         Model.frame(t, outcome, false, generation, plan), generation, seed, 4);
                     const failed = sample("failure");
                     const accepted = sample("success");
                     compare(accepted, failed);
-                    compare(Art.eventText(accepted), Art.eventText(failed));
-                    compare(Art.channelState(accepted, 0, false, true, false),
-                            Art.channelState(failed, 0, false, true, false));
+                    compare(Deck.eventText(accepted), Deck.eventText(failed));
+                    compare(Deck.channelState(accepted, 0, false, true, false),
+                            Deck.channelState(failed, 0, false, true, false));
                 }
             }
         }
@@ -174,16 +174,16 @@ TestCase {
             compare(second.target, first.jammer);
             const third = scene(3.9, seed, false, false, 3);
             compare(third.tactic, "containment");
-            compare(third.workers.filter(w => w.attacked).length, 2);
+            compare(third.daemons.filter(w => w.attacked).length, 2);
             const elite = scene(4.5, seed, false, false, 4);
             compare(elite.tactic, "elite");
-            compare(elite.workers.filter(w => w.attacked).length, 3);
+            compare(elite.daemons.filter(w => w.attacked).length, 3);
             compare(elite, scene(4.5, seed, false, false, 4));
             for (const f of [first, second, third, elite]) {
                 compare(f.damageOrder.slice().sort(), [0, 1, 2]);
                 verify(f.outer !== f.jammer);
-                verify(f.target < 0 || f.workers[f.target].running);
-                verify(f.assist < 0 || f.workers[f.assist].running);
+                verify(f.target < 0 || f.daemons[f.target].running);
+                verify(f.assist < 0 || f.daemons[f.assist].running);
                 verify(f.assist < 0 || f.assist !== f.target);
             }
         }
@@ -217,10 +217,10 @@ TestCase {
             compare(cover.cover, cover.assist);
             compare(cover.cover, cover.jammer);
             verify(cover.cover !== cover.target);
-            verify(Art.eventText(cover).includes(Art.programNames[cover.cover]));
+            verify(Deck.eventText(cover).includes(Deck.daemonNames[cover.cover]));
             const loss = scene(T.firstProxyLost, seed);
             compare(loss.cover, -1);
-            verify(Art.channelState(loss, 0, false, false, false).note.includes("decoy"));
+            verify(Deck.channelState(loss, 0, false, false, false).note.includes("decoy"));
             const ambush = scene(3.75, seed, false, false, 2);
             compare(ambush.target, cover.cover);
             compare(ambush.cover, cover.cover);
@@ -232,7 +232,7 @@ TestCase {
             verify(elite.sight !== elite.target);
             for (const t of [3.2, 3.75, 4.05, 4.49, 5.79, 5.8, 6.54, 6.55]) {
                 const f = scene(t, seed, false, false, 4);
-                verify(f.threats.every(i => f.workers[i].running));
+                verify(f.threats.every(i => f.daemons[i].running));
                 verify(f.sight < 0 ? !f.threats.length : f.threats.includes(f.sight));
             }
         }
@@ -253,9 +253,9 @@ TestCase {
             const start = T.launch[i];
             const loading = scene(start + .1, 0);
             compare(loading.tasks[i].label, "LOADING");
-            verify(loading.workers[i].loading && !loading.workers[i].running);
+            verify(loading.daemons[i].loading && !loading.daemons[i].running);
             compare(loading.links[i].connected, 0);
-            verify(scene(start + T.bootDuration, 0).workers[i].running);
+            verify(scene(start + T.bootDuration, 0).daemons[i].running);
         }
     }
 
@@ -290,14 +290,14 @@ TestCase {
         const echo = inspect(2, 3, 2);
         compare(echo.incident, "echo");
         verify(echo.tasks[1].target.includes("P03"));
-        verify(Art.eventText(echo).includes("FROST"));
+        verify(Deck.eventText(echo).includes("FROST"));
         verify(inspect(6, 3).incident !== "echo");
         for (const clock of [3, 3.5, 3.75, 4.25]) {
             const f = inspect(25, clock);
             compare(f.incident, "courier");
             const bots = f.links[2].bots;
-            compare(Art.botState(bots, 2, 8), clock < 3.75 ? "standby" : "online");
-            const online = Array.from({length: 32}, (_, i) => Art.botState(bots, 2, i) === "online");
+            compare(Deck.botState(bots, 2, 8), clock < 3.75 ? "standby" : "online");
+            const online = Array.from({length: 32}, (_, i) => Deck.botState(bots, 2, i) === "online");
             compare(online.filter(Boolean).length, bots.live);
         }
         for (const seed of [22, 25, 2]) {
@@ -312,15 +312,15 @@ TestCase {
                 for (const t of [T.firstProxyLost, T.secondProxyLost, T.lastProxyLost]) {
                     const f = scene(t, seed, false, false, generation);
                     compare(f.event.type, "lost");
-                    verify(f.workers[f.event.actor].dead);
-                    compare(f.workers.filter(w => !w.dead).length, f.hops);
-                    compare(f.links[f.event.actor].since, 0);
+                    verify(f.daemons[f.event.daemonIndex].dead);
+                    compare(f.daemons.filter(w => !w.dead).length, f.hops);
+                    compare(f.links[f.event.daemonIndex].since, 0);
                 }
                 const reloaded = scene(T.recoveryComplete, seed, false, true, generation);
                 const ready = scene(T.credentialReady, seed, false, false, generation + 1);
                 fuzzyCompare(reloaded.sec, ready.sec, .001);
                 compare(reloaded.route.hops, ready.route.hops);
-                compare(reloaded.workers.map(w => w.pid), ready.workers.map(w => w.pid));
+                compare(reloaded.daemons.map(w => w.pid), ready.daemons.map(w => w.pid));
                 verify(!reloaded.accepted && !ready.accepted);
             }
         }
@@ -328,29 +328,30 @@ TestCase {
 
     function test_repairLineThenAmbientScans() {
         const ready = Model.frame(T.credentialReady, "failure", false, 2);
-        const restored = Art.decorate(ready, 2, 0, 3.5, 3.5);
+        const restored = Deck.decorate(ready, 2, 0, 3.5, 3.5);
         compare(restored.incident, "");
-        verify(Art.eventText(restored).startsWith("Wraith /"));
-        const active = Art.decorate(ready, 2, 0, 6.5, 3.5);
+        verify(Deck.eventText(restored).startsWith("Wraith /"));
+        const active = Deck.decorate(ready, 2, 0, 6.5, 3.5);
         compare(active.incident, "sweep");
-        verify(Art.eventText(active).includes("scan"));
+        verify(Deck.eventText(active).includes("scan"));
     }
 
     function test_channelTracksStoryEvents() {
         for (const t of [3.2, 4.05, 5.2, 5.8, 6.15, 6.55, 7.3, 7.35, 8.8]) {
             for (const success of [false, true]) {
                 const f = scene(t, 3, success);
-                const cue = Art.channelState(f, 0, false, false, false);
+                const cue = Deck.channelState(f, 0, false, false, false);
                 verify(cue.text.length > 0 && !cue.text.includes("undefined"));
                 verify(cue.note.length > 0 && !cue.note.includes("undefined"));
-                verify(!Art.eventText(f).includes("undefined"));
+                verify(!Deck.eventText(f).includes("undefined"));
                 if (f.event.type === "restore") {
                     verify(cue.note.includes("Reloading"));
-                    compare(f.tasks[f.event.actor].label, "RELOADING");
+                    compare(f.tasks[f.event.daemonIndex].label, "RELOADING");
                 }
                 if (f.event.type === "lost") {
-                    verify(f.workers[f.event.actor].dead);
-                    verify(f.route.sealed || Art.eventText(f).includes(Art.programNames[f.event.actor]));
+                    verify(f.daemons[f.event.daemonIndex].dead);
+                    verify(f.route.sealed
+                        || Deck.eventText(f).includes(Deck.daemonNames[f.event.daemonIndex]));
                 }
             }
         }

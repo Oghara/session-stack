@@ -93,18 +93,18 @@ TestCase {
         flow.rejected = true;
         flow.advance(30);
         const dead = Model.frame(flow.sceneTime, flow.outcome, false, flow.generation);
-        verify(dead.workers.every(w => w.dead));
+        verify(dead.daemons.every(w => w.dead));
         verify(flow.inject());
         flow.advance(4.39);
         const replacement = Model.frame(flow.sceneTime, flow.outcome, true, flow.generation);
-        verify(replacement.workers.every((w, i) => w.replacement && w.pid !== dead.workers[i].pid));
+        verify(replacement.daemons.every((w, i) => w.replacement && w.pid !== dead.daemons[i].pid));
         flow.advance(1);
         compare(flow.generation, 2);
         compare(recovery.count, 1);
         compare(completion.count, 0);
         verify(flow.inputReady);
         const ready = Model.frame(flow.sceneTime, flow.outcome, false, flow.generation);
-        verify(ready.workers.every((w, i) => w.pid === replacement.workers[i].pid));
+        verify(ready.daemons.every((w, i) => w.pid === replacement.daemons[i].pid));
         verify(!ready.sessionOpen);
     }
     function test_sleepAbortsTheAttemptWithoutUnlocking() {

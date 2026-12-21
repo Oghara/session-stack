@@ -1,13 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
-import "CrimsonDeck.js" as Art
+import "CrimsonDeck.js" as Deck
 import "Timeline.js" as Timeline
 
 Item {
     id: root
     required property var frame
-    required property int branch
+    required property int daemonIndex
     required property int watched
     required property bool animate
     property bool cinematic: animate
@@ -15,59 +15,59 @@ Item {
     required property real pointerY
 
     readonly property bool hovered: hitArea.containsMouse && reveal > 0
-    signal picked(int branch)
+    signal picked(int daemonIndex)
 
     implicitWidth: 282
     implicitHeight: 110
     width: 282
     height: 110
 
-    readonly property var worker: frame.workers[branch]
-    readonly property var relayState: frame.links[branch]
-    readonly property var taskInfo: frame.tasks[branch]
+    readonly property var daemon: frame.daemons[daemonIndex]
+    readonly property var relayState: frame.links[daemonIndex]
+    readonly property var taskInfo: frame.tasks[daemonIndex]
     readonly property var tone: Theme.terminal
-    readonly property bool active: watched === branch
-    readonly property bool targeted: frame.target === branch
-    readonly property bool casting: frame.assist === branch
-    readonly property bool lost: worker.dead
+    readonly property bool active: watched === daemonIndex
+    readonly property bool targeted: frame.target === daemonIndex
+    readonly property bool casting: frame.assist === daemonIndex
+    readonly property bool lost: daemon.dead
     readonly property bool retired: frame.sessionOpen
     readonly property color accent: relayState.color
     readonly property real flash: cinematic ? relayState.flash : 0
-    readonly property real destruction: worker.destruction
-    readonly property real damageLevel: lost ? 1 : worker.attacked ? 1 - worker.health : 0
-    readonly property real rebuildLevel: worker.replacement ? worker.rebuild : 1
-    readonly property real cardHit: Timeline.pulse(worker.lossAge, .05, .48)
-    readonly property real recoilX: cardHit * (branch === 1 ? 8 : -8)
-    readonly property real recoilY: cardHit * (branch === 2 ? 4 : -3)
-    readonly property int markCount: lost ? 0 : Math.min(3, frame.repairs + Number(worker.replacement))
+    readonly property real destruction: daemon.destruction
+    readonly property real damageLevel: lost ? 1 : daemon.attacked ? 1 - daemon.health : 0
+    readonly property real rebuildLevel: daemon.replacement ? daemon.rebuild : 1
+    readonly property real cardHit: Timeline.pulse(daemon.lossAge, .05, .48)
+    readonly property real recoilX: cardHit * (daemonIndex === 1 ? 8 : -8)
+    readonly property real recoilY: cardHit * (daemonIndex === 2 ? 4 : -3)
+    readonly property int markCount: lost ? 0 : Math.min(3, frame.repairs + Number(daemon.replacement))
 
     readonly property real reveal: {
         if (frame.booting) {
-            const start = worker.start;
+            const start = daemon.start;
             return Timeline.span(frame.t, start, start + 0.33);
         }
-        return cinematic ? worker.reveal : 1;
+        return cinematic ? daemon.reveal : 1;
     }
     readonly property real tremor: cinematic
         ? Math.sin(frame.t * 99) * destruction * (1 - destruction) * 43
         : 0
-    readonly property real slideX: reveal >= 1 ? 0 : (branch === 1 ? 1 : -1) * 19 * (1 - reveal)
+    readonly property real slideX: reveal >= 1 ? 0 : (daemonIndex === 1 ? 1 : -1) * 19 * (1 - reveal)
     readonly property real entranceScale: reveal >= 1 ? 1 : 0.86 + 0.14 * reveal
-    readonly property real cardOpacity: reveal * worker.opacity * (1 - destruction * .10)
+    readonly property real cardOpacity: reveal * daemon.opacity * (1 - destruction * .10)
     readonly property real glitchOpacity: cinematic && lost
         ? 0.75 * Math.sin(destruction * Math.PI)
         : 0
 
-    readonly property color bodyColor: Art.tint(tone.base, relayState.color, active ? .12 : .018)
+    readonly property color bodyColor: Deck.tint(tone.base, relayState.color, active ? .12 : .018)
     readonly property color rimColor: cardHit > .15 ? Theme.paper
         : targeted ? Theme.danger
         : active || casting || flash > .35 ? accent
-        : Art.tint(tone.base, relayState.color, lost ? .62 : .46)
+        : Deck.tint(tone.base, relayState.color, lost ? .62 : .46)
     readonly property string outline: "M16 7H310V113H16Z"
 
-    readonly property string fracturePath: branch === 0
+    readonly property string fracturePath: daemonIndex === 0
         ? "M6 26L42 42L24 58L68 62L98 48M18 76L54 74L79 92L101 86M42 42L51 20M68 62L61 108"
-        : branch === 1
+        : daemonIndex === 1
         ? "M53 62L14 34M53 62L88 26M53 62L98 66M53 62L84 102M53 62L22 96M53 62L10 68M35 49L46 39L66 44L74 62L63 80L41 78Z"
         : "M8 44L30 56L22 72L47 78L62 66L89 80L102 68M47 78L42 98L58 114M62 66L74 44L68 24M30 56L37 32L25 18"
 
@@ -76,32 +76,32 @@ Item {
     readonly property bool spriteAlert: {
         if (lost || retired)
             return false;
-        if (frame.probe === branch || worker.attacked)
+        if (frame.probe === daemonIndex || daemon.attacked)
             return true;
-        if (branch === 1)
+        if (daemonIndex === 1)
             return frame.tracing || frame.jamming || frame.scrubbing;
-        return branch === 2 && frame.breaching && frame.iceIntegrity > 0;
+        return daemonIndex === 2 && frame.breaching && frame.iceIntegrity > 0;
     }
     readonly property real daemonLoad: {
         if (lost || retired || frame.encore)
             return 0;
-        if (branch === 2 && frame.incident === "swarm")
+        if (daemonIndex === 2 && frame.incident === "swarm")
             return .7;
         const cpuLoad = Math.max(0, Math.min(1, (100 - frame.free) / 60));
-        const breachLoad = branch === 2 && frame.breaching && frame.iceIntegrity > 0
+        const breachLoad = daemonIndex === 2 && frame.breaching && frame.iceIntegrity > 0
             ? 0.65 + 0.35 * (1 - frame.iceIntegrity)
             : 0;
-        const combatLoad = worker.attacked
-            ? 0.48 + 0.52 * (1 - worker.health)
+        const combatLoad = daemon.attacked
+            ? 0.48 + 0.52 * (1 - daemon.health)
             : 0;
-        const spoolLoad = worker.loading ? 0.45 : 0;
+        const spoolLoad = daemon.loading ? 0.45 : 0;
         const attentionLoad = hovered ? 0.32 : (active ? 0.16 : 0);
         return Math.min(1, Math.max(cpuLoad, breachLoad, combatLoad, spoolLoad, attentionLoad));
     }
 
     readonly property real cardScale: Math.min(width / 310, height / 120)
     Accessible.role: Accessible.Button
-    Accessible.name: "Follow " + Art.programNames[branch]
+    Accessible.name: "Follow " + Deck.daemonNames[daemonIndex]
     Accessible.checked: active
 
     Item {
@@ -159,7 +159,7 @@ Item {
             Item {
                 x: 45
                 y: root.active ? 55 : 60
-                rotation: [-7, 5, -4][root.branch]
+                rotation: [-7, 5, -4][root.daemonIndex]
                 scale: root.casting || root.targeted ? 1.08 : 1
                 Behavior on y {
                     enabled: root.animate
@@ -176,7 +176,7 @@ Item {
                     }
                 }
                 CrimsonSticker {
-                    branch: root.branch
+                    daemonIndex: root.daemonIndex
                     ink: root.accent
                     lost: root.lost
                 }
@@ -185,7 +185,7 @@ Item {
                     x: -50
                     y: -50
                     width: 100
-                    branch: root.branch
+                    daemonIndex: root.daemonIndex
                     ink: root.accent
                     animate: root.animate
                     dead: root.lost
@@ -199,7 +199,7 @@ Item {
                     rebuild: root.rebuildLevel
                     targeted: root.targeted
                     casting: root.casting
-                    replaced: root.worker.replacement
+                    replaced: root.daemon.replacement
                     challenge: root.cinematic && root.frame.incident === "counterfeit" ? root.frame.phase : -1
                     opacity: root.lost ? .56 : root.retired ? .78 : 1
                     scale: root.active ? 1.04 : 1
@@ -210,14 +210,15 @@ Item {
                             easing.type: Easing.OutCubic
                         }
                     }
-                    vanish: root.cinematic && root.branch === 0 && root.frame.incident === "glitch"
-                    fatigue: root.cinematic && root.branch === 2 && root.frame.encore
+                    vanish: root.cinematic && root.daemonIndex === 0 && root.frame.incident === "glitch"
+                    fatigue: root.cinematic && root.daemonIndex === 2 && root.frame.encore
                         && root.frame.finale !== "crew"
                         ? Timeline.span(root.frame.t, Timeline.relayBreached + .09,
                             Timeline.relayBreached + .93)
                         : 0
                     jump: root.cinematic && root.frame.encore && root.frame.finale === "crew"
-                        ? Math.abs(Math.sin((root.frame.t - Timeline.relayBreached) * 8 - root.branch * .65))
+                        ? Math.abs(Math.sin((root.frame.t - Timeline.relayBreached) * 8
+                            - root.daemonIndex * .65))
                             * Timeline.span(root.frame.t, Timeline.relayBreached,
                                 Timeline.relayBreached + .23)
                         : 0
@@ -257,7 +258,7 @@ Item {
                     x: -53
                     y: -62
                     path: root.fracturePath
-                    stroke: root.branch === 2 ? "#ffd0c2" : "#b7eaff"
+                    stroke: root.daemonIndex === 2 ? "#ffd0c2" : "#b7eaff"
                     thickness: 1.5
                     opacity: root.lost ? .94 * Timeline.span(root.relayState.since, 0, .26) : 0
                 }
@@ -283,8 +284,8 @@ Item {
                 height: 54
                 font.family: Theme.marker
                 font.pixelSize: 38
-                rotation: root.branch === 1 ? 1 : -2
-                text: Art.programNames[root.branch]
+                rotation: root.daemonIndex === 1 ? 1 : -2
+                text: Deck.daemonNames[root.daemonIndex]
                 style: Text.Raised
                 styleColor: root.accent
                 color: root.active ? "#ffffff" : "#dfdeff"
@@ -312,14 +313,14 @@ Item {
             // daemons can reload at once.
             Item {
                 id: notice
-                objectName: "daemonNotice" + root.branch
+                objectName: "daemonNotice" + root.daemonIndex
                 x: 105
                 y: 20
                 width: 205
                 height: 30
                 readonly property real since: root.relayState.since
                 visible: root.frame.fighting && !root.frame.sessionOpen
-                    && (root.lost || root.worker.replacement)
+                    && (root.lost || root.daemon.replacement)
                     && since >= 0 && since < .78
                 opacity: .75 + .25 * (1 - Timeline.span(since, .49, .78))
                 SwitchboardPath {
@@ -330,7 +331,7 @@ Item {
                 DeckText {
                     anchors.centerIn: parent
                     color: root.tone.base
-                    text: root.lost ? "PID " + root.worker.pid + " LOST" : "NEW PID " + root.worker.pid
+                    text: root.lost ? "PID " + root.daemon.pid + " LOST" : "NEW PID " + root.daemon.pid
                     font.pixelSize: 19
                     font.letterSpacing: 1.1
                 }
@@ -407,6 +408,6 @@ Item {
         enabled: root.reveal > 0
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.picked(root.branch)
+        onClicked: root.picked(root.daemonIndex)
     }
 }

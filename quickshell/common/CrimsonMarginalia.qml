@@ -15,7 +15,7 @@ Item {
     readonly property bool patched: frame.repairs > 0 || frame.recovering
     readonly property int speaker: pinned >= 0 ? pinned : patched ? 2 : 0
     readonly property real claim: frame.nodes.display.claim
-    readonly property color ink: hostile ? Theme.danger : Theme.branches[speaker]
+    readonly property color ink: hostile ? Theme.danger : Theme.daemonColors[speaker]
     readonly property string line: {
         if (frame.sessionOpen)
             return "we're in.";
@@ -113,7 +113,7 @@ Item {
             }
             SwitchboardPath {
                 path: "M-27 -12L-11 5M-26 5L-10 -12M10 -12L26 5M10 5L26 -12M-12 15Q0 24 11 15"
-                stroke: Theme.branches[2]
+                stroke: Theme.daemonColors[2]
                 thickness: 5
             }
             SwitchboardPath {

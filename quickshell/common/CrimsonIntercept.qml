@@ -19,7 +19,7 @@ Item {
     readonly property bool copy: frame.incident === "counterfeit"
     readonly property bool echo: frame.incident === "echo"
     readonly property bool courier: frame.incident === "courier"
-    readonly property color ink: frame.cover >= 0 ? returning ? Theme.host : Theme.branches[frame.cover]
+    readonly property color ink: frame.cover >= 0 ? returning ? Theme.host : Theme.daemonColors[frame.cover]
         : copy && phase < .5 ? Theme.danger : courier ? Theme.violet : Theme.ink
     readonly property real side: (authorRight || copy || echo) ? 1 : -1
     x: 800
@@ -79,7 +79,7 @@ Item {
             x: 8
             y: -6
             sourceComponent: CrimsonSprite {
-                branch: 1
+                daemonIndex: 1
                 width: 46
                 ink: channel.ink
                 opacity: 1 - T.span(channel.phase, .47, .62)

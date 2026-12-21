@@ -23,8 +23,8 @@ function burnLedger(generation, previous) {
 }
 
 // Ghost covers for the first target. If that is Ghost, Wraith does it.
-function coverFor(victim) {
-    return victim === 1 ? 0 : 1;
+function coverFor(target) {
+    return target === 1 ? 0 : 1;
 }
 
 function finaleFor(roll) {
@@ -65,11 +65,11 @@ function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
     const damageOrder = [last, next, outer];
     const loss = [];
     const attack = [];
-    const event = (time, type, hops, target = -1, actor = -1) =>
-        ({time, type, hops, target, actor});
-    const lossEvent = (time, hops, victim, target = -1) => {
-        loss[victim] = time;
-        return event(time, "lost", hops, target, victim);
+    const event = (time, type, hops, target = -1, daemonIndex = -1) =>
+        ({time, type, hops, target, daemonIndex});
+    const lossEvent = (time, hops, daemonIndex, target = -1) => {
+        loss[daemonIndex] = time;
+        return event(time, "lost", hops, target, daemonIndex);
     };
     // In an ambush ICE already knows the signature and attacks right away.
     attack[outer] = tier === 2 ? T.traceStarted : T.firstAttack;
@@ -103,7 +103,7 @@ function plan(seed, generation, repairs, lastBurned, burnedGenerations = []) {
         event(T.rebuildHops[2], "hop", 3),
         event(T.reload[1], "reload", 3, -1, 1),
         event(T.reload[0], "reload", 3, -1, 0),
-        event(T.residentReady, "detach", 3),
+        event(T.daemonsReady, "detach", 3),
         event(T.rebind, "rebind", 3)
     ];
     const roll = (seed + generation - 1) % 20;
@@ -123,7 +123,7 @@ function at(plan, t, accepted, recovering) {
         let hops = 0;
         while (hops < T.bootHops.length && t >= T.bootHops[hops])
             ++hops;
-        return {type: "boot", time: 0, hops, target: -1, actor: -1};
+        return {type: "boot", time: 0, hops, target: -1, daemonIndex: -1};
     }
     const events = recovering ? plan.recovery : accepted ? plan.success : plan.failure;
     for (let i = events.length - 1; i >= 0; --i) {

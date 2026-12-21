@@ -15,12 +15,12 @@ Item {
         ? Timeline.span(age, 0, Timeline.sessionReady - Timeline.relayBreached)
         : 1
     readonly property int hero: ["spoof", "hijack", "swarm"].indexOf(kind)
-    readonly property color ink: hero < 0 ? Theme.ink : Theme.branches[hero]
+    readonly property color ink: hero < 0 ? Theme.ink : Theme.daemonColors[hero]
     visible: frame.encore
 
     CrimsonSprite {
         visible: effect.hero >= 0
-        branch: Math.max(0, effect.hero)
+        daemonIndex: Math.max(0, effect.hero)
         ink: effect.ink
         width: 76
         x: -38
@@ -32,8 +32,8 @@ Item {
         model: effect.kind === "rescue" ? 3 : 0
         CrimsonSprite {
             required property int index
-            branch: index
-            ink: Theme.branches[index]
+            daemonIndex: index
+            ink: Theme.daemonColors[index]
             width: 56
             repairs: effect.frame.repairs
             readonly property real join: Timeline.span(effect.phase, .04 * index, .6 + .08 * index)
@@ -54,7 +54,7 @@ Item {
             x: (1 - arrive) * 175 * Math.cos(angle)
                 + arrive * ((index % 16 - 7.5) * 9 + (index % 16 < 8 ? -41 : 41))
             y: (1 - arrive) * 91 * Math.sin(angle) + arrive * (Math.floor(index / 16) - 3) * 9
-            color: index === 72 ? Theme.warning : Theme.branches[Math.floor(index / 32)]
+            color: index === 72 ? Theme.warning : Theme.daemonColors[Math.floor(index / 32)]
             width: index === 72 ? 7 : 5
             height: width
             opacity: Timeline.span(effect.phase, 0, .12)

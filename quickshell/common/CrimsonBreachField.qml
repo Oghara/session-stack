@@ -45,7 +45,7 @@ Item {
             id: wedge
             required property int index
             objectName: "breachField" + index
-            readonly property real claim: field.frame.workers[index].claim
+            readonly property real claim: field.frame.daemons[index].claim
             visible: claim > 0
             x: field.layout.margin + field.layout.cards[index] + 137
             y: field.layout.boardY + field.layout.boardScale * (field.layout.rows[index >> 1] + 39)
@@ -67,7 +67,7 @@ Item {
                 height: 99
                 width: 3
                 visible: wedge.claim < 1
-                color: Theme.branches[wedge.index]
+                color: Theme.daemonColors[wedge.index]
                 transform: Translate {
                     x: 282 * wedge.claim
                 }

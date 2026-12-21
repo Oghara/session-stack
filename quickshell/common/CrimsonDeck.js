@@ -6,7 +6,7 @@
 .import "Narrative.js" as Narrative
 
 const WRAITH = 0, GHOST = 1, LEECH = 2;
-var programNames = ["WRAITH", "GHOST", "LEECH"];
+var daemonNames = ["WRAITH", "GHOST", "LEECH"];
 const targets = ["LOGIN PROMPT", "TRACE SCANNER", "ICE RELAY"];
 var paneX = [0, 474, 990];
 var paneWidth = [474, 516, 450];
@@ -51,7 +51,7 @@ function layout(width, height, room) {
 function uplinkStrength(frame) {
     const t = frame.t;
     if (frame.recovering)
-        return T.span(t, T.rebuildHops[2], T.residentReady);
+        return T.span(t, T.rebuildHops[2], T.daemonsReady);
     if (frame.booting)
         return T.span(t, .42, T.bootHops[2]);
     if (frame.accepted)
@@ -214,7 +214,7 @@ function counterattackTask(frame, index, task) {
 }
 
 function taskAt(frame, index) {
-    const worker = frame.workers[index];
+    const daemon = frame.daemons[index];
     // When Wraith jams the trace, Ghost takes over the login prompt.
     const swap = frame.accepted && frame.jammer === WRAITH && index !== LEECH;
     const post = swap ? 1 - index : index;
@@ -228,18 +228,18 @@ function taskAt(frame, index) {
     }
     if (frame.sessionOpen)
         return task(["UNLOCKED", "CLEAR", "DOWN"][post], "session open");
-    if (worker.dead)
+    if (daemon.dead)
         return task(["LOCKED OUT", "EVICTED", "LINK LOST"][index], "ICE quarantine", null, true);
     if (frame.booting) {
-        if (frame.t <= worker.start)
+        if (frame.t <= daemon.start)
             return task("WAITING", "standby");
-        const boot = T.span(frame.t, worker.start, worker.start + T.bootDuration);
+        const boot = T.span(frame.t, daemon.start, daemon.start + T.bootDuration);
         if (boot < 1)
             return task("LOADING", "loading " + Math.round(boot * 100) + "%", boot);
     }
-    if (worker.loading)
+    if (daemon.loading)
         return task("RELOADING", "mounting image",
-            T.span(frame.t, worker.seedAt, worker.seedAt + T.imageDuration));
+            T.span(frame.t, daemon.seedAt, daemon.seedAt + T.imageDuration));
     if (frame.accepted)
         return counterattackTask(frame, index, task);
 
@@ -251,49 +251,49 @@ function taskAt(frame, index) {
         return task("SWARMING", "covering crew");
     }
     if (frame.fighting && !frame.recovering) {
-        if (worker.attacked)
-            return task(["LOSING", "FIGHTING", "UNDER FIRE"][index], "under trace", worker.health, true);
+        if (daemon.attacked)
+            return task(["LOSING", "FIGHTING", "UNDER FIRE"][index], "under trace", daemon.health, true);
         if (index === GHOST)
             return task("TRACKING", "tracking ICE");
         if (index === WRAITH)
             return task("HOLDING", "holding prompt");
     }
-    if (worker.claim < .999)
+    if (daemon.claim < .999)
         return task(["BINDING", "LINKING", "ARMING"][index],
-                    ["binding prompt", "linking scanner", "arming flood"][index], worker.claim);
+                    ["binding prompt", "linking scanner", "arming flood"][index], daemon.claim);
     return task(["HIJACKED", "WATCHING", "ARMED"][index],
         ["prompt bound", "watching ICE", "swarm loaded"][index]);
 }
 
-function relay(worker, index, frame) {
-    const lost = worker.dead;
-    const chip = worker.attacked && worker.health < .999;
+function relay(daemon, index, frame) {
+    const lost = daemon.dead;
+    const chip = daemon.attacked && daemon.health < .999;
     const retired = frame.sessionOpen;
-    const boot = T.span(frame.t, worker.start + T.bootDuration, worker.start + .92);
-    const linked = worker.running ? Math.min(worker.health, boot) : 0;
+    const boot = T.span(frame.t, daemon.start + T.bootDuration, daemon.start + .92);
+    const linked = daemon.running ? Math.min(daemon.health, boot) : 0;
     const connected = retired || lost ? 0 : Math.min(8, Math.ceil(linked * 8));
-    const start = worker.replacement ? worker.seedAt : worker.start;
-    const since = lost ? worker.lossAge : frame.t - start;
+    const start = daemon.replacement ? daemon.seedAt : daemon.start;
+    const since = lost ? daemon.lossAge : frame.t - start;
     const flash = since >= 0 ? 1 - T.span(since, .08, .88) : 0;
-    const color = lost ? Theme.danger : Theme.branches[index];
+    const color = lost ? Theme.danger : Theme.daemonColors[index];
 
     let status;
     if (retired)
         status = "RELEASED";
     else if (lost)
         status = "LINK LOST";
-    else if (worker.loading)
+    else if (daemon.loading)
         status = "LOADING";
-    else if (!worker.running)
+    else if (!daemon.running)
         status = "STANDBY";
     else if (chip)
         status = "TRACED";
     else if (connected < 8)
         status = "SYNCING";
     else
-        status = worker.replacement ? "REJOINED" : "LINKED";
+        status = daemon.replacement ? "REJOINED" : "LINKED";
 
-    const bots = botsOnLink(worker, index, frame, connected);
+    const bots = botsOnLink(daemon, index, frame, connected);
     return {lost, retired, connected, chip, since, flash, color, status, bots};
 }
 
@@ -319,7 +319,7 @@ function botnetHealth(frame) {
 
 // Each of the eight bars on a link represents four bots.
 const botsPerDaemon = 32;
-function botsOnLink(worker, index, frame, connected) {
+function botsOnLink(daemon, index, frame, connected) {
     const step = Math.floor(frame.clock * 1.35);
     const fluctuation = connected === 8 ? Math.floor(1.35 * (1 + Math.sin(step * 2.33 + index * 7.9))) : 0;
     const swarm = frame.incident === "swarm" && index === LEECH;
@@ -329,11 +329,11 @@ function botsOnLink(worker, index, frame, connected) {
     const live = Math.max(0, connected * 4 - fluctuation - drift - missing);
 
     let busted = 0;
-    if (worker.dead) {
-        const cut = T.span(frame.t, worker.lostAt, worker.lostAt + .37);
+    if (daemon.dead) {
+        const cut = T.span(frame.t, daemon.lostAt, daemon.lostAt + .37);
         busted = Math.round(6 + frame.tier + cut * (3 + index * 2));
-    } else if (worker.attacked && !frame.sessionOpen) {
-        const hits = Math.round((1 - worker.health) * (6 + frame.tier));
+    } else if (daemon.attacked && !frame.sessionOpen) {
+        const hits = Math.round((1 - daemon.health) * (6 + frame.tier));
         busted = Math.min(botsPerDaemon - live, hits);
     }
 
@@ -346,24 +346,24 @@ function botsOnLink(worker, index, frame, connected) {
     return {live, busted, offset};
 }
 
-function botRank(branch, slot) {
-    return (slot * 13 + branch * 7) % botsPerDaemon;
+function botRank(daemonIndex, slot) {
+    return (slot * 13 + daemonIndex * 7) % botsPerDaemon;
 }
 
-function botState({live, busted, offset}, branch, slot) {
-    const rank = botRank(branch, slot);
+function botState({live, busted, offset}, daemonIndex, slot) {
+    const rank = botRank(daemonIndex, slot);
     if (rank < busted)
         return "busted";
     const position = (rank - busted + offset) % (botsPerDaemon - busted);
     return position < live ? "online" : "standby";
 }
 
-function botName(branch, slot) {
-    return "B" + String(branch * botsPerDaemon + slot + 1).padStart(2, "0");
+function botName(daemonIndex, slot) {
+    return "B" + String(daemonIndex * botsPerDaemon + slot + 1).padStart(2, "0");
 }
 
 function watchText(frame, index, link) {
-    const name = programNames[index] + "  #" + frame.workers[index].pid;
+    const name = daemonNames[index] + "  #" + frame.daemons[index].pid;
     return name + "  " + link.status + (link.retired ? "" : "  " + link.bots.live + "/32");
 }
 
@@ -431,8 +431,8 @@ function decorate(model, generation, seed = model.seed, clock = 0, lastRepairTim
         frame.sight = frame.target = frame.probe;
     frame.route = sharedRoute(frame);
     frame.hops = frame.route.count;
-    frame.links = frame.workers.map((worker, index) => relay(worker, index, frame));
-    frame.tasks = frame.workers.map((_, index) => taskAt(frame, index));
+    frame.links = frame.daemons.map((daemon, index) => relay(daemon, index, frame));
+    frame.tasks = frame.daemons.map((_, index) => taskAt(frame, index));
     frame.free = botnetHealth(frame);
     frame.vitals = healthStyle(frame);
     return frame;
@@ -459,7 +459,7 @@ function headline(frame) {
 }
 
 function eventText(frame) {
-    return Narrative.eventText(frame, programNames);
+    return Narrative.eventText(frame, daemonNames);
 }
 
 function revealText(text, elapsed, duration) {
@@ -518,7 +518,7 @@ function channelState(frame, method, login, animate, serviceFailed) {
         owned = true;
         paint = Theme.ink;
     } else {
-        cue = Narrative.terminal(frame, method, serviceFailed, programNames);
+        cue = Narrative.terminal(frame, method, serviceFailed, daemonNames);
         owned = cue.prefix !== "ice@03";
         paint = owned && !frame.alarm ? Theme.ink : Theme.danger;
         if (frame.patching) {

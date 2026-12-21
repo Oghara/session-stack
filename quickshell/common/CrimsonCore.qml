@@ -13,8 +13,8 @@ Item {
     property bool cinematic: animate
     required property real pointerX
     required property real pointerY
-    readonly property int hoveredBranch: interactive ? branchAt(pointerX, pointerY) : -1
-    signal picked(int branch)
+    readonly property int hoveredDaemon: interactive ? daemonAt(pointerX, pointerY) : -1
+    signal picked(int daemonIndex)
 
     readonly property color bg: Theme.background
     readonly property color host: frame.alarm || frame.tracing ? Theme.danger : Theme.host
@@ -37,10 +37,10 @@ Item {
     }
 
     function impactAt(index) {
-        return frame.workers[index].plateImpact;
+        return frame.daemons[index].plateImpact;
     }
     function recoilXAt(index) {
-        const age = frame.workers[index].lossAge;
+        const age = frame.daemons[index].lossAge;
         if (age < 0 || age >= .65)
             return 0;
         const direction = index === 1 ? 1 : -1;
@@ -64,7 +64,7 @@ Item {
         const dx = Math.abs(px), dy = py - restY(i), u = 1 - dx / 122;
         return dx <= 122 && dy >= -53 * u && dy <= 26 + 56 * u;
     }
-    function branchAt(px, py) {
+    function daemonAt(px, py) {
         for (let i = 0; i < 3; i++)
             if (inside(px, py, i))
                 return i;
@@ -112,14 +112,14 @@ Item {
         property CrimsonPlate upperLayer: null
 
         layerIndex: index
-        readonly property var worker: core.frame.workers[index]
-        readonly property bool isDead: !!worker.dead
-        readonly property real hp: worker.health
+        readonly property var daemon: core.frame.daemons[index]
+        readonly property bool isDead: !!daemon.dead
+        readonly property real hp: daemon.health
         dead: isDead
         health: hp
         readonly property bool threatened: core.frame.threats.includes(index) || core.frame.probe === index
         intrusion: isDead ? 1 : threatened ? 1 - hp : 0
-        repair: worker.replacement ? worker.rebuild : 1
+        repair: daemon.replacement ? daemon.rebuild : 1
         arc: core.cinematic && threatened ? (Math.floor((core.t + core.frame.clock) * 12) + index) % 4 : -1
         impact: core.impactAt(index)
         scars: Math.min(3, core.frame.repairs)
@@ -128,9 +128,9 @@ Item {
 
         property real dim: core.watched >= 0 ? Number(core.watched !== index)
             : core.frame.target >= 0 && !threatened && core.frame.assist !== index ? .36 : 0
-        property real lift: core.hoveredBranch === index ? 1 : 0
-        property real gap: core.hoveredBranch < 0 || core.hoveredBranch === index ? 0
-            : index < core.hoveredBranch ? -1 : 1
+        property real lift: core.hoveredDaemon === index ? 1 : 0
+        property real gap: core.hoveredDaemon < 0 || core.hoveredDaemon === index ? 0
+            : index < core.hoveredDaemon ? -1 : 1
         property real knock: (isDead ? 10 : 9 * intrusion) * (index % 2 ? 1 : -1)
         property real eject: (index - 1) * 7 * intrusion
         Behavior on dim {
@@ -178,7 +178,7 @@ Item {
 
         ink: {
             const base = core.frame.fighting ? core.err : core.host;
-            const claimed = core.tint(base, Theme.branches[index], worker.claim);
+            const claimed = core.tint(base, Theme.daemonColors[index], daemon.claim);
             const shaded = core.tint(claimed, core.bg, .58 * dim + .14 * core.closure);
             const lit = core.tint(shaded, "#ffffff", .14 * lift);
             return core.tint(lit, core.err, .52 * impact);
@@ -590,7 +590,7 @@ Item {
         enabled: core.interactive
         containmentMask: QtObject {
             function contains(point: point): bool {
-                return core.branchAt(point.x - 130, point.y - 120) >= 0
+                return core.daemonAt(point.x - 130, point.y - 120) >= 0
             }
         }
         HoverHandler {
@@ -600,7 +600,7 @@ Item {
             gesturePolicy: TapHandler.ReleaseWithinBounds
             onTapped: eventPoint => {
                 const p = eventPoint.position;
-                const i = core.branchAt(p.x - 130, p.y - 120);
+                const i = core.daemonAt(p.x - 130, p.y - 120);
                 if (i >= 0)
                     core.picked(i);
             }

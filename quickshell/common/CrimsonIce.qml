@@ -4,7 +4,7 @@ import QtQuick.Shapes
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as Timeline
 
-// The eye tracks a target until the strike, then turns to the next live worker.
+// The eye tracks a target until the strike, then turns to the next live daemon.
 Item {
     id: eye
     required property var frame
@@ -34,8 +34,9 @@ Item {
     readonly property real anticipation: {
         if (!frame.fighting || frame.recovering || frame.accepted || t >= Timeline.lastProxyLost)
             return 0;
-        const hold = frame.resultVisible ? 0 : Timeline.span(t, Timeline.iceWindup, Timeline.authPending) * .72;
-        const target = frame.workers[frame.target];
+        const hold = frame.resultVisible ? 0
+            : Timeline.span(t, Timeline.iceWindup, Timeline.authPending) * .72;
+        const target = frame.daemons[frame.target];
         if (!target || target.dead)
             return hold;
         const windup = Timeline.span(t, target.lostAt - .44, target.lostAt - .03);
@@ -43,21 +44,21 @@ Item {
         return Math.max(hold, windup, damage);
     }
 
-    // Follow the worker that just fell, even after the reticle moves on.
-    readonly property int struckBranch: {
+    // Follow the daemon that just fell, even after the reticle moves on.
+    readonly property int struckDaemon: {
         if (!frame.fighting || frame.recovering)
             return -1;
-        for (let i = 0; i < frame.workers.length; ++i) {
-            const age = frame.workers[i].lossAge;
+        for (let i = 0; i < frame.daemons.length; ++i) {
+            const age = frame.daemons[i].lossAge;
             if (age > 0 && age < .38)
                 return i;
         }
         return -1;
     }
-    readonly property real strike: struckBranch < 0 ? 0
-        : Timeline.pulse(frame.workers[struckBranch].lossAge, .045, .38)
-    readonly property real strikeX: struckBranch === 1 ? 1 : -1
-    readonly property real strikeY: struckBranch === 2 ? 1 : -.35
+    readonly property real strike: struckDaemon < 0 ? 0
+        : Timeline.pulse(frame.daemons[struckDaemon].lossAge, .045, .38)
+    readonly property real strikeX: struckDaemon === 1 ? 1 : -1
+    readonly property real strikeY: struckDaemon === 2 ? 1 : -.35
     readonly property real seal: frame.recovering
         ? (1 - Timeline.span(t, Timeline.sessionReady, Timeline.bridgeReady)) * (1 - retreat)
         : frame.closure

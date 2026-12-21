@@ -2,35 +2,36 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
 
-// The effect each daemon plays on its socket. Branch 3 is ICEbreaker.
+// The effect each daemon plays on its socket. Index 3 is ICEbreaker.
 Item {
     id: fx
-    required property int branch
+    required property int daemonIndex
     required property var frame
     required property bool animate
-    property int direction: branch === 1 ? -1 : 1
-    readonly property color ink: branch < 3 ? Theme.branches[branch] : Theme.ink
+    property int direction: daemonIndex === 1 ? -1 : 1
+    readonly property color ink: daemonIndex < 3 ? Theme.daemonColors[daemonIndex] : Theme.ink
     readonly property bool casting: {
-        if (branch === 3)
+        if (daemonIndex === 3)
             return frame.route.patch > .2;
-        if (frame.assist === branch)
+        if (frame.assist === daemonIndex)
             return true;
-        if (branch === 0)
+        if (daemonIndex === 0)
             return frame.incident === "glitch";
-        if (branch === 1)
+        if (daemonIndex === 1)
             return frame.probe === 1 || (frame.jamming && frame.jammer === 1);
         return frame.incident === "swarm" || (frame.breaching && frame.iceIntegrity > 0);
     }
     // Based on scene time instead of a timer, so it survives seeking.
     readonly property real phase: ((frame.t + frame.clock) / .62) % 1
-    visible: animate && casting && (branch === 3 || !frame.workers[branch].dead) && !frame.sessionOpen
+    visible: animate && casting && !frame.sessionOpen
+        && (daemonIndex === 3 || !frame.daemons[daemonIndex].dead)
     transform: Scale {
         xScale: fx.direction
     }
 
     // Sparks across the ICEbreaker socket while its bridge is up.
     SwitchboardPath {
-        visible: fx.branch === 3
+        visible: fx.daemonIndex === 3
         path: fx.phase < .5
             ? "M-34 -2L-15 -8L-19 2L8 -4L4 5L27 0L42 2"
             : "M-34 -2L-20 1L-14 8L0 -5L18 3L24 -4L42 2"
@@ -40,7 +41,7 @@ Item {
     }
     // Wraith splits the connection into two intermittent copies.
     Repeater {
-        model: fx.visible && fx.branch === 0 ? 2 : 0
+        model: fx.visible && fx.daemonIndex === 0 ? 2 : 0
         Item {
             required property int index
             readonly property real offset: (fx.phase + index / 2) % 1
@@ -65,7 +66,7 @@ Item {
 
     // Ghost catches an incoming trace in a pair of hexagonal fields.
     Repeater {
-        model: fx.visible && fx.branch === 1 ? 2 : 0
+        model: fx.visible && fx.daemonIndex === 1 ? 2 : 0
         SwitchboardPath {
             required property int index
             readonly property real wave: (fx.phase + index / 2) % 1
@@ -78,7 +79,7 @@ Item {
         }
     }
     SwitchboardPath {
-        visible: fx.branch === 1
+        visible: fx.daemonIndex === 1
         path: "M18 -17L29 0L18 17M25 -18L37 0L25 18"
         stroke: Theme.terminal.text
         thickness: 2
@@ -86,7 +87,7 @@ Item {
 
     // Leech releases bots in staggered waves.
     Repeater {
-        model: fx.visible && fx.branch === 2 ? 12 : 0
+        model: fx.visible && fx.daemonIndex === 2 ? 12 : 0
         Rectangle {
             required property int index
             readonly property real progress: (fx.phase + index / 12) % 1

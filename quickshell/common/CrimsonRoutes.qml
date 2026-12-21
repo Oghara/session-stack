@@ -206,7 +206,7 @@ Item {
                         return Theme.danger;
                     if (routes.frame.sessionOpen)
                         return Theme.terminal.dim;
-                    return routes.frame.links[index].connected ? Theme.branches[index] : Theme.host;
+                    return routes.frame.links[index].connected ? Theme.daemonColors[index] : Theme.host;
                 }
                 readonly property string status: {
                     if (spare) {
@@ -218,7 +218,7 @@ Item {
                     }
                     if (routes.frame.sessionOpen)
                         return "RELEASED";
-                    return routes.frame.workers[index].dead ? "HOST CTRL" : task.label;
+                    return routes.frame.daemons[index].dead ? "HOST CTRL" : task.label;
                 }
                 property real emphasis: {
                     if (hot || spare)
@@ -247,12 +247,12 @@ Item {
                     hostile: wire.hostile
                     strength: wire.spare
                         ? wire.bridge
-                        : wire.task.danger && !routes.frame.workers[wire.index].running
+                        : wire.task.danger && !routes.frame.daemons[wire.index].running
                         ? .24
                         : 1
-                    dashed: !wire.spare && routes.frame.workers[wire.index].dead
+                    dashed: !wire.spare && routes.frame.daemons[wire.index].dead
                     animate: routes.animate && !routes.frame.sessionOpen
-                        && (wire.spare ? wire.patching : routes.frame.workers[wire.index].running)
+                        && (wire.spare ? wire.patching : routes.frame.daemons[wire.index].running)
                     period: wire.hostile ? 730 : 1460 + wire.index * 147
                     stream: wire.spare ? wire.patching : routes.frame.assist === wire.index
                 }
@@ -276,7 +276,7 @@ Item {
                         }
                     }
                     CrimsonProtocol {
-                        branch: wire.index
+                        daemonIndex: wire.index
                         frame: routes.frame
                         animate: routes.cinematic
                     }

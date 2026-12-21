@@ -34,7 +34,7 @@ Item {
                 && (spine.frame.threats.includes(index) || spine.frame.probe === index)
             readonly property bool chosen: spine.watched === index || hit
             readonly property color pen: spare ? (spine.route.patch ? Theme.ink : Theme.host)
-                : lost || hit ? Theme.danger : Theme.branches[index]
+                : lost || hit ? Theme.danger : Theme.daemonColors[index]
             opacity: spine.watched < 0 || chosen || spare ? 1 : .38
             CrimsonLink {
                 route: "M" + (800 + socket.side * 116) + " " + socket.topY
@@ -80,7 +80,7 @@ Item {
                     text: socket.spare ? "AUX–04" : spine.frame.tasks[socket.index].target
                 }
                 CrimsonProtocol {
-                    branch: socket.index
+                    daemonIndex: socket.index
                     frame: spine.frame
                     animate: spine.cinematic
                 }

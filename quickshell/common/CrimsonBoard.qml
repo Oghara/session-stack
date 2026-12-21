@@ -25,8 +25,8 @@ Item {
             return pinned;
         if (monitors.hovered >= 0)
             return monitors.hovered;
-        if (core.hoveredBranch >= 0)
-            return core.hoveredBranch;
+        if (core.hoveredDaemon >= 0)
+            return core.hoveredDaemon;
         return hoveredCard >= 0 ? hoveredCard : pinned;
     }
     readonly property int hoveredCard: {
@@ -111,7 +111,7 @@ Item {
                     id: card
                     required property int index
                     objectName: "daemon" + index
-                    branch: index
+                    daemonIndex: index
                     frame: board.frame
                     watched: board.watched
                     animate: board.animate
@@ -121,7 +121,7 @@ Item {
                     y: board.layout.rows[index >> 1] - 21
                     pointerX: board.mouseX - x - width / 2
                     pointerY: board.mouseY - y - height / 2
-                    onPicked: branch => board.pin(branch)
+                    onPicked: daemonIndex => board.pin(daemonIndex)
                 }
             }
             CrimsonBreaker {
@@ -145,7 +145,7 @@ Item {
                 cinematic: board.cinematic
                 pointerX: board.mouseX - x
                 pointerY: board.mouseY - y
-                onPicked: branch => board.pin(branch)
+                onPicked: daemonIndex => board.pin(daemonIndex)
             }
             Loader {
                 active: board.frame.encore && !!board.frame.payoff
@@ -186,8 +186,8 @@ Item {
             watched: board.watched
             animate: board.animate
             cinematic: board.cinematic
-            onPicked: branch => board.pin(branch)
-            onKeyboardPicked: branch => board.pinned = branch
+            onPicked: daemonIndex => board.pin(daemonIndex)
+            onKeyboardPicked: daemonIndex => board.pinned = daemonIndex
             onRoutePicked: board.pinned = -1
             onInspected: board.inspected()
         }

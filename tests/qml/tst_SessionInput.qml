@@ -1,6 +1,6 @@
 import QtQuick
 import QtTest
-import "../../quickshell/common/CrimsonDeck.js" as Art
+import "../../quickshell/common/CrimsonDeck.js" as Deck
 import "../../quickshell/common" as Common
 import "../../quickshell/session-stack-lock" as Lock
 
@@ -227,11 +227,11 @@ TestCase {
         const core = findChild(ui.screen, "sessionCore");
         for (const seed of [0, 1, 2]) {
             verify(ui.flow.seek({time: 4.11, seed, outcome: "failure"}));
-            const branch = ui.flow.visual.outer;
-            const direction = branch === 1 ? 1 : -1;
-            verify(core.recoilXAt(branch) * direction > 0);
+            const daemonIndex = ui.flow.visual.outer;
+            const direction = daemonIndex === 1 ? 1 : -1;
+            verify(core.recoilXAt(daemonIndex) * direction > 0);
             verify(ui.flow.seek({time: 4.9, seed, outcome: "failure"}));
-            compare(core.recoilXAt(branch), 0);
+            compare(core.recoilXAt(daemonIndex), 0);
         }
     }
 
@@ -250,7 +250,7 @@ TestCase {
             fuzzyCompare(policy.width / policy.extent, f.nodes.policy.claim, .001);
             compare(findChild(code, "inventoryNumber").text, "04–077 / B");
             for (let i = 0; i < 3; i++)
-                compare(fields[i].claim, f.workers[i].claim);
+                compare(fields[i].claim, f.daemons[i].claim);
             return fields.map(field => field.claim);
         }
         sample(.75);
@@ -346,7 +346,7 @@ TestCase {
         for (let i = 0; i < 3; i++) {
             const point = core.mapToItem(board, 0, [-41, 56, 107][i]);
             mouseMove(board, point.x, point.y);
-            tryCompare(core, "hoveredBranch", i);
+            tryCompare(core, "hoveredDaemon", i);
             compare(board.watched, i);
             mouseClick(board, point.x, point.y);
             compare(board.pinned, i);
@@ -369,7 +369,7 @@ TestCase {
             const card = findChild(board, "daemon" + i);
             const face = findChild(card, "daemonSprite");
             faces.push(face);
-            compare(face.branch, i);
+            compare(face.daemonIndex, i);
             compare(face.layers.length, 5);
             verify(face.layers.every(path => path.startsWith("M")));
             verify(!face.live);
@@ -403,7 +403,7 @@ TestCase {
         const board = readyBoard();
         const monitors = findChild(board, "monitors");
         for (let i = 0; i < 3; i++) {
-            mouseClick(monitors, Art.paneX[i] + 70, 12);
+            mouseClick(monitors, Deck.paneX[i] + 70, 12);
             compare(monitors.expanded, i);
             mouseClick(monitors, 70, 12);
             compare(monitors.expanded, -1);

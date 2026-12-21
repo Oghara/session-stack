@@ -2,7 +2,7 @@ import QtQuick
 import "CrimsonTheme.js" as Theme
 import "PortraitLayout.js" as Portrait
 import "Timeline.js" as Timeline
-import "CrimsonDeck.js" as Art
+import "CrimsonDeck.js" as Deck
 
 FocusScope {
     id: surface
@@ -34,7 +34,7 @@ FocusScope {
     readonly property bool portrait: width < height
     readonly property var layout: portrait
         ? Portrait.layout(stage.width, stage.height)
-        : Art.layout(stage.width, stage.height, stage.room)
+        : Deck.layout(stage.width, stage.height, stage.room)
     readonly property real panelScale: stage.scale * layout.accessScale
     readonly property real sceneTime: flow.sceneTime
     readonly property string terminalPhase: flow.terminalPhase

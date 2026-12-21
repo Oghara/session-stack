@@ -5,7 +5,7 @@ import "DaemonArt.js" as Art
 
 Item {
     id: sprite
-    required property int branch
+    required property int daemonIndex
     required property color ink
     property bool animate: false
     property bool dead: false
@@ -30,22 +30,22 @@ Item {
     height: width
 
     readonly property bool live: animate && visible && !dead && !retired
-    readonly property int safeBranch: Math.max(0, Math.min(2, branch))
+    readonly property int safeIndex: Math.max(0, Math.min(2, daemonIndex))
     readonly property color black: "#030913"
-    readonly property color light: dead ? "#ffc2ab" : safeBranch === 2 ? "#f8eaff" : "#e4fcff"
-    readonly property color middle: dead ? "#a94342" : ["#237097", "#5a54aa", "#ac398d"][safeBranch]
-    readonly property color shade: dead ? "#582639" : ["#13516c", "#234890", "#4d2e8c"][safeBranch]
+    readonly property color light: dead ? "#ffc2ab" : safeIndex === 2 ? "#f8eaff" : "#e4fcff"
+    readonly property color middle: dead ? "#a94342" : ["#237097", "#5a54aa", "#ac398d"][safeIndex]
+    readonly property color shade: dead ? "#582639" : ["#13516c", "#234890", "#4d2e8c"][safeIndex]
     readonly property color copper: "#ffb978"
     readonly property color copperBright: "#ffe2bd"
     readonly property color warnInk: "#ffb44b"
     readonly property color dangerInk: "#ff6b6b"
     readonly property var colors: [black, shade, middle, ink, light]
-    readonly property var layers: Art.portraits[safeBranch]
-    readonly property var scarSet: Art.scars[safeBranch]
+    readonly property var layers: Art.portraits[safeIndex]
+    readonly property var scarSet: Art.scars[safeIndex]
     readonly property bool tracking: pointerX > -5000 && !alert && !targeted
     readonly property real pointerDistance: tracking ? Math.hypot(pointerX, pointerY, 95) : 1
     readonly property real gazeX: tracking ? pointerX / pointerDistance
-        : targeted ? (safeBranch === 1 ? -0.65 : 0.65)
+        : targeted ? (safeIndex === 1 ? -0.65 : 0.65)
         : Math.sin(clock * (alert ? 4 : 1.5))
     readonly property real gazeY: tracking ? pointerY / pointerDistance
         : targeted ? -0.25
@@ -62,30 +62,30 @@ Item {
     // Paused previews use the requested load without waiting for the wing animation.
     readonly property real effectiveEnergy: live ? energy : Math.max(0, Math.min(1, load))
 
-    readonly property real ambientPhase: live && safeBranch === 0
+    readonly property real ambientPhase: live && safeIndex === 0
         ? Math.max(flicker, Math.sin(Math.PI * Math.min(1, (clock % 5.2) / .58)))
         : 0
-    readonly property real phase: safeBranch === 0
+    readonly property real phase: safeIndex === 0
         ? Math.max(ambientPhase, casting && !dead ? .42 : 0, damageLevel * .78, impact, mounting * .85)
         : 0
     readonly property real dropout: live && repairs >= 2 && !alert && !targeted
-        ? Math.sin(Math.PI * Math.min(1, ((clock + 3.3 * safeBranch + 5.2) % 11) / .23)) : 0
-    readonly property real breath: live ? Math.sin(clock * 2.7 + safeBranch) : 0
+        ? Math.sin(Math.PI * Math.min(1, ((clock + 3.3 * safeIndex + 5.2) % 11) / .23)) : 0
+    readonly property real breath: live ? Math.sin(clock * 2.7 + safeIndex) : 0
 
-    readonly property var recoil: Art.recoil[safeBranch]
+    readonly property var recoil: Art.recoil[safeIndex]
     readonly property real flinchX: impact * recoil.x
     readonly property real flinchY: impact * recoil.y
     readonly property real flinchRot: impact * recoil.angle + (dead ? recoil.tilt : 0)
 
-    onActiveChanged: if (active && live && safeBranch === 0) flicker = 1
+    onActiveChanged: if (active && live && safeIndex === 0) flicker = 1
     FrameAnimation {
         running: sprite.live
         onTriggered: {
             const dt = Math.min(.05, frameTime);
             sprite.clock += dt;
-            if (sprite.safeBranch === 0)
+            if (sprite.safeIndex === 0)
                 sprite.flicker = Math.max(0, sprite.flicker - dt * 1.85);
-            if (sprite.safeBranch === 2) {
+            if (sprite.safeIndex === 2) {
                 sprite.energy += (sprite.load - sprite.energy) * Math.min(1, dt * 7);
                 sprite.beat += dt * (3.7 + 11 * sprite.energy + (sprite.casting ? 4 : 0));
             }
@@ -107,7 +107,7 @@ Item {
         y: (sprite.height - 24) / 2 + sprite.height
             * (.019 * sprite.breath - .095 * sprite.jump + .09 * sprite.fatigue + sprite.flinchY / 24)
         scale: Math.min(sprite.width, sprite.height) / 24
-        rotation: 8 * sprite.fatigue + (sprite.safeBranch === 0 ? -7 : 7) * sprite.jump + sprite.flinchRot
+        rotation: 8 * sprite.fatigue + (sprite.safeIndex === 0 ? -7 : 7) * sprite.jump + sprite.flinchRot
         opacity: sprite.vanish ? 0 : (1 - .32 * sprite.mounting)
         Behavior on opacity {
             enabled: sprite.live
@@ -118,7 +118,7 @@ Item {
 
         // Wraith leaves two offset images when phasing.
         Repeater {
-            model: sprite.safeBranch === 0 ? 2 : 0
+            model: sprite.safeIndex === 0 ? 2 : 0
             PixelPath {
                 required property int index
                 visible: sprite.phase > .01 || sprite.dead
@@ -136,7 +136,7 @@ Item {
         }
 
         Repeater {
-            model: sprite.safeBranch === 2 && sprite.live ? 3 : 0
+            model: sprite.safeIndex === 2 && sprite.live ? 3 : 0
             Rectangle {
                 required property int index
                 readonly property real rise: (sprite.beat * .18 + index / 3) % 1
@@ -151,7 +151,7 @@ Item {
 
         // Mirror the wing geometry but let each side react differently to damage.
         Repeater {
-            model: sprite.safeBranch === 2 ? 2 : 0
+            model: sprite.safeIndex === 2 ? 2 : 0
             Item {
                 id: wing
                 required property int index
@@ -212,10 +212,10 @@ Item {
 
         Item {
             id: face
-            x: sprite.safeBranch === 0
+            x: sprite.safeIndex === 0
                 ? (sprite.live ? sprite.phase * Math.sin(sprite.clock * 44) * .9 : sprite.impact * -1.2)
                 : 0
-            opacity: sprite.safeBranch === 0 ? 1 - .22 * sprite.phase : 1
+            opacity: sprite.safeIndex === 0 ? 1 - .22 * sprite.phase : 1
             Repeater {
                 model: 5
                 PixelPath {
@@ -257,7 +257,7 @@ Item {
 
         // Wraith
         Item {
-            visible: sprite.safeBranch === 0
+            visible: sprite.safeIndex === 0
             PixelPath {
                 visible: !sprite.dead && (sprite.alert || sprite.casting || sprite.targeted || sprite.active)
                 path: "M6 12h2v1H6ZM8 13h2v1H8ZM16 12h2v1h-2ZM14 13h2v1h-2Z"
@@ -290,7 +290,7 @@ Item {
         // Ghost
         Item {
             id: iris
-            visible: sprite.safeBranch === 1
+            visible: sprite.safeIndex === 1
             // When Wraith checks for the fake, the real Ghost blinks
             // twice. The copy just stares.
             readonly property real blink: sprite.challenge >= 0
@@ -386,7 +386,7 @@ Item {
 
         // Leech
         Item {
-            visible: sprite.safeBranch === 2
+            visible: sprite.safeIndex === 2
             readonly property real pulse: sprite.live
                 ? .5 + .5 * Math.sin(sprite.beat)
                 : (sprite.casting ? .8 : 0)

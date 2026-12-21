@@ -17,10 +17,10 @@ pointer motion and local effects stay on the individual screen.
   same events until the result appears at 5.2. The first decoy's author and
   six-bit signature return in the ambush.
 - Compute the visible state in `SwitchboardModel.js`. The next casualty
-  is `target`. The eye can track any of the exposed workers in `threats`
-  by changing `sight`. Each worker's `lossAge` drives the card, plate and
-  eye reactions. It stays at -1 until that worker actually falls.
-- Change the simulated route, bots and worker tasks in `CrimsonDeck.js`.
+  is `target`. The eye can track any of the exposed daemons in `threats`
+  by changing `sight`. Each daemon's `lossAge` drives the card, plate and
+  eye reactions. It stays at -1 until that daemon actually falls.
+- Change the simulated route, bots and daemon tasks in `CrimsonDeck.js`.
   Edit the terminal dialogue and event log in `Narrative.js`. The animation
   receives the selected method and outcome. It never sees the password.
 - Draw the scene in the `Crimson*.qml` components. `CrimsonBoard.qml`

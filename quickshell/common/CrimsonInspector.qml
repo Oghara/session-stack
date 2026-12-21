@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "CrimsonDeck.js" as Art
+import "CrimsonDeck.js" as Deck
 import "CrimsonTheme.js" as Theme
 
 // The large terminal view in portrait. CrimsonMonitors keeps the selection, so it
@@ -9,11 +9,11 @@ Rectangle {
     id: view
     required property var frame
     required property int tab
-    required property int branch
+    required property int daemonIndex
     required property int hop
     required property int bot
     signal selectProxy(int slot)
-    signal selectBranch(int slot, int cell)
+    signal selectDaemon(int slot, int cell)
     color: Theme.terminal.base
     border.color: Theme.terminal.rule
     readonly property real row: (height - 60) / 3
@@ -44,8 +44,8 @@ Rectangle {
             readonly property var task: view.frame.tasks[index]
             readonly property var link: view.frame.links[index]
             readonly property color ink: route ? (proxy.burned ? Theme.danger : Theme.ink)
-                : task.danger ? Theme.danger : Theme.branches[index]
-            readonly property bool selected: (route ? view.hop : view.branch) === index
+                : task.danger ? Theme.danger : Theme.daemonColors[index]
+            readonly property bool selected: (route ? view.hop : view.daemonIndex) === index
             x: 12
             y: 48 + index * view.row
             width: view.width - 24
@@ -62,7 +62,7 @@ Rectangle {
                 font.pixelSize: 24
                 color: entry.ink
                 text: entry.route ? entry.proxy.id + "   " + entry.proxy.name
-                    : Art.programNames[entry.index] + "   /   " + entry.task.target
+                    : Deck.daemonNames[entry.index] + "   /   " + entry.task.target
             }
             DeckText {
                 x: 20
@@ -100,7 +100,7 @@ Rectangle {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
-                onClicked: entry.route ? view.selectProxy(entry.index) : view.selectBranch(entry.index, -1)
+                onClicked: entry.route ? view.selectProxy(entry.index) : view.selectDaemon(entry.index, -1)
             }
         }
     }
@@ -110,9 +110,9 @@ Rectangle {
             id: cell
             required property int index
             readonly property int group: Math.floor(index / 32)
-            readonly property string status: Art.botState(view.frame.links[group].bots, group, index % 32)
+            readonly property string status: Deck.botState(view.frame.links[group].bots, group, index % 32)
             readonly property color ink: status === "busted" ? Theme.danger
-                : status === "online" ? Theme.branches[group] : Theme.terminal.dim
+                : status === "online" ? Theme.daemonColors[group] : Theme.terminal.dim
             objectName: "botCell" + index
             x: 19 + (index % 16) * 54
             y: 48 + Math.floor(index / 16) * view.row / 2
@@ -123,7 +123,7 @@ Rectangle {
             DeckText {
                 anchors.centerIn: parent
                 font.pixelSize: 20
-                text: Art.botName(cell.group, cell.index % 32)
+                text: Deck.botName(cell.group, cell.index % 32)
                 font.strikeout: cell.status === "busted"
                 color: view.bot === cell.index ? Theme.background : cell.ink
             }
@@ -132,7 +132,7 @@ Rectangle {
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 hoverEnabled: true
-                onClicked: view.selectBranch(cell.group, cell.index)
+                onClicked: view.selectDaemon(cell.group, cell.index)
             }
         }
     }

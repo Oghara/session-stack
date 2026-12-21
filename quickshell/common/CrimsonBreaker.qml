@@ -33,7 +33,7 @@ Item {
         if (frame.recovering) {
             if (t < Timeline.bridgeReady)
                 return "BRIDGING";
-            return t < Timeline.residentReady ? "AUX POWER" : "UNPLUGGING";
+            return t < Timeline.daemonsReady ? "AUX POWER" : "UNPLUGGING";
         }
         if (frame.denied)
             return button.containsMouse ? "DEPLOY  ↵" : "ARMED";

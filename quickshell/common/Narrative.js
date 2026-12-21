@@ -20,8 +20,8 @@ function payoffLine(f) {
 }
 
 function terminal(f, method, serviceFailed, names) {
-    const {type, actor, hops} = f.event;
-    const jammer = f.workers[f.jammer].id + ":~";
+    const {type, daemonIndex, hops} = f.event;
+    const jammer = f.daemons[f.jammer].id + ":~";
     const command = (prefix, text, note) => ({prefix, text, note});
     switch (type) {
         case "trace":
@@ -33,7 +33,7 @@ function terminal(f, method, serviceFailed, names) {
             ][f.tier - 1]);
         case "lost":
             if (hops === 2)
-                return command("ice@03", "exit burned", names[actor] + " is down. "
+                return command("ice@03", "exit burned", names[daemonIndex] + " is down. "
                     + (f.tier === 1 ? "ICE copied the decoy." : "Two hops left."));
             if (hops === 1)
                 return command("ice@03", "proxy burned",
@@ -45,12 +45,12 @@ function terminal(f, method, serviceFailed, names) {
         case "patch":
             return command("deck:~", "load icebreaker", "ICEbreaker / I have local power. Give me the line.");
         case "jam":
-            return command(jammer, "jam trace", actor === 0
+            return command(jammer, "jam trace", daemonIndex === 0
                 ? "Wraith / I’ve got the scanner. Somebody get Ghost."
                 : "Ghost / Trace stalled. Two hops breathing.");
         case "restore":
-            return command(jammer, "restore " + f.workers[actor].id,
-                f.history[0].name + " → " + f.route.hops[2].name + ". Reloading " + names[actor] + ".");
+            return command(jammer, "restore " + f.daemons[daemonIndex].id,
+                f.history[0].name + " → " + f.route.hops[2].name + ". Reloading " + names[daemonIndex] + ".");
         case "flood":
             return command("leech:~", "flood relay", "Leech / Wings open. Take the relay.");
         case "open":
@@ -102,22 +102,22 @@ function eventText(f, names) {
     if (f.recovering) {
         if (f.t < T.bridgeReady)
             return "ICEbreaker / bridging isolated deck";
-        if (f.t < T.residentReady)
+        if (f.t < T.daemonsReady)
             return "rebuilding chain / " + f.hops + " hops online";
         return "ICEbreaker / Keep the stitches.";
     }
-    const {type, actor, hops} = f.event;
+    const {type, daemonIndex, hops} = f.event;
     switch (type) {
         case "trace": return ["cover / " + names[f.jammer] + " masks " + names[f.outer],
             "ambush / decoy traced to " + names[f.outer], "containment / split trace",
             "elite ICE / rotating sweep"][f.tier - 1];
         case "lost": return f.route.sealed ? "uplink severed / deck isolated"
-            : f.route.hops[hops].name + " burned / " + names[actor] + " offline";
+            : f.route.hops[hops].name + " burned / " + names[daemonIndex] + " offline";
         case "rejected": return "ICE / sealing the route";
         case "patch": return "loading emergency patch";
         case "denied": return "recovery image verified";
-        case "jam": return names[actor] + " / trace stalled";
-        case "restore": return names[actor] + " / new proxy";
+        case "jam": return names[daemonIndex] + " / trace stalled";
+        case "restore": return names[daemonIndex] + " / new proxy";
         case "flood": return "Leech / ICE integrity falling";
         case "open": return "relay offline / opening session";
         default: return "credential pending";
@@ -150,8 +150,8 @@ function recoveryCue(frame) {
     if (t >= T.rebind)
         return {start: T.rebind, prefix: "runner@03", text: "bind tty03",
             note: "The terminal is yours again"};
-    if (t >= T.residentReady)
-        return {start: T.residentReady, prefix: "breaker:~", text: "detach --clean",
+    if (t >= T.daemonsReady)
+        return {start: T.daemonsReady, prefix: "breaker:~", text: "detach --clean",
                 note: "ICEbreaker / Your bridge now. Stay ghost."};
     if (t >= T.reload[1]) {
         const note = [

@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "CrimsonTheme.js" as Theme
 import "Timeline.js" as Timeline
-import "CrimsonDeck.js" as Art
+import "CrimsonDeck.js" as Deck
 
 Item {
     id: access
@@ -63,7 +63,7 @@ Item {
     property bool animate: true
     property string userLabel: ""
     signal recoverRequested()
-    readonly property var copy: Art.channelState(frame, method, login, animate, serviceFailed)
+    readonly property var copy: Deck.channelState(frame, method, login, animate, serviceFailed)
     readonly property bool ready: frame.atPrompt
     readonly property bool sealed: frame.denied
     readonly property color tone: copy.paint

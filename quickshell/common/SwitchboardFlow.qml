@@ -1,6 +1,6 @@
 import QtQuick
 import "SwitchboardModel.js" as Model
-import "CrimsonDeck.js" as Art
+import "CrimsonDeck.js" as Deck
 import "Timeline.js" as Timeline
 
 QtObject {
@@ -55,7 +55,7 @@ QtObject {
     readonly property var encounter: Model.plan(visualSeed, generation, repairs, lastBurned,
         burnedGenerations)
     readonly property var frame: Model.frame(sceneTime, outcome, recovering, generation, encounter)
-    readonly property var visual: Art.decorate(frame, frame.generation, frame.seed, ambientTime,
+    readonly property var visual: Deck.decorate(frame, frame.generation, frame.seed, ambientTime,
         lastRepairTime, resumeNotice)
     readonly property bool inputReady: sceneTime === Timeline.credentialReady && !recovering && !accepted
         && !demoAccepted && !sleepPending
